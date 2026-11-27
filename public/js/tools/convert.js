@@ -21,7 +21,44 @@ const MAX_BYTES = 100 * 1024 * 1024; // 100 MB, same as the server limit
 const statusEl = document.getElementById('status');
 const runBtn = document.getElementById('run-btn');
 
-const slug = new URLSearchParams(window.location.search).get('cat') || '';
+const params = new URLSearchParams(window.location.search);
+// A deep link (/pdf-to-word) carries the task in data attributes the
+// server baked into the page; the same pair also works as a query
+// (?cat=convert-documents&from=pdf&to=docx). The query form is the
+// fallback — deep links win when both are present.
+const deep = document.body.dataset;
+const slug = deep.deepCat || params.get('cat') || '';
+const deepFrom = (deep.deepFrom || params.get('from') || '').toLowerCase();
+const deepTo = (deep.deepTo || params.get('to') || '').toLowerCase();
+const deepMode = deep.deepMode || '';
+const deepFormat = deep.deepFormat || '';
+const deepTitle = deep.deepTitle || '';
+const deepDesc = deep.deepDesc || '';
+// The target a deep link asked for. Applied once a file is picked
+// (the options only exist then) and then forgotten, so a later file
+// of another type is not forced into the old target.
+let pendingTarget = deepTo;
+
+// Display names for the pair heading on deep links and ?from=&to=
+// URLs (mirrors server/convert-urls.js — keep the two in step).
+const EXT_NAME = {
+  pdf: 'PDF', docx: 'Word', doc: 'Word', odt: 'ODT', rtf: 'RTF',
+  txt: 'Text', html: 'HTML', md: 'Markdown', eml: 'Email',
+  pptx: 'PowerPoint', xls: 'Excel', xlsx: 'Excel', csv: 'CSV',
+  json: 'JSON', xml: 'XML', sql: 'SQL', epub: 'EPUB', jpg: 'JPG',
+  jpeg: 'JPG', png: 'PNG', webp: 'WebP', tiff: 'TIFF', bmp: 'BMP',
+  gif: 'GIF', heic: 'HEIC', mp4: 'MP4', mkv: 'MKV', avi: 'AVI',
+  mov: 'MOV', wmv: 'WMV', webm: 'WebM', mp3: 'MP3', wav: 'WAV',
+  aac: 'AAC', flac: 'FLAC', ogg: 'OGG', m4a: 'M4A', zip: 'ZIP',
+  '7z': '7Z', tar: 'TAR', gz: 'TAR.GZ', rar: 'RAR', psd: 'PSD',
+  svg: 'SVG', ai: 'AI', kml: 'KML', kmz: 'KMZ', gpx: 'GPX',
+  obj: 'OBJ', stl: 'STL', srt: 'SRT', vtt: 'VTT', ass: 'ASS',
+  ttf: 'TTF', otf: 'OTF', woff: 'WOFF', woff2: 'WOFF2',
+};
+
+function pairLabel(from, to) {
+  return `${EXT_NAME[from] || from.toUpperCase()} to ${EXT_NAME[to] || to.toUpperCase()}`;
+}
 let family = null;
 let mode = 'convert';
 
@@ -172,7 +209,10 @@ function applyConvertFile() {
   }
   const ext = extOf(files[0].name);
   const targets = targetsFor(ext);
-  const previous = targetSelect.value;
+  // A deep link asked for one target in particular — take it when
+  // the file can go there, and forget it afterwards.
+  const previous = pendingTarget || targetSelect.value;
+  pendingTarget = '';
   targetSelect.innerHTML = '';
   if (!targets.length) {
     setStatus(statusEl, `".${ext}" files can't be converted here.`, 'error');
@@ -373,9 +413,20 @@ async function init() {
     document.getElementById('family-name').textContent = 'Unknown converter';
     return;
   }
-  document.getElementById('family-name').textContent = family.name;
-  document.getElementById('family-desc').textContent = family.description;
-  document.title = `${family.name} — ${document.title.split('—').pop().trim()}`;
+  // A deep link names the task itself ("PDF to Word Converter")
+  // instead of the family — heading, description and title all say
+  // the task, whether the pair came from the server or the query.
+  const pairTitle = deepTitle || (deepFrom && deepTo ? `${pairLabel(deepFrom, deepTo)} Converter` : '');
+  if (pairTitle) {
+    document.getElementById('family-name').textContent = pairTitle;
+    document.getElementById('family-desc').textContent =
+      deepDesc || `Convert .${deepFrom} to .${deepTo} — upload your file and download the result.`;
+    document.title = `${pairTitle} — Free Online | ${document.title.split('—').pop().trim()}`;
+  } else {
+    document.getElementById('family-name').textContent = family.name;
+    document.getElementById('family-desc').textContent = family.description;
+    document.title = `${family.name} — ${document.title.split('—').pop().trim()}`;
+  }
   const noteEl = document.getElementById('family-note');
   if (family.note) {
     noteEl.textContent = family.note;
@@ -391,6 +442,12 @@ async function init() {
     '.mp3,.wav,.aac,.flac,.ogg,.m4a,.mp4,.mov,.mkv,.webm,.avi,.wmv';
   document.getElementById('convert-hint').textContent =
     `Accepted: ${inputExts.map((ext) => `.${ext}`).join(', ')} · up to 100 MB · converted on our server`;
+  // A deep link is about one input format — say so, and only accept it.
+  if (deepFrom && family.modes.includes('convert')) {
+    document.getElementById('file-input').accept = `.${deepFrom}`;
+    document.getElementById('convert-hint').textContent =
+      `Upload a .${deepFrom} file — it will convert to .${deepTo} · up to 100 MB`;
+  }
 
   if (family.slug === 'convert-images') {
     document.getElementById('quality-row').hidden = false;
@@ -399,35 +456,53 @@ async function init() {
 
   // Visible list of everything this family can do, grouped by
   // input format — so the pairs are findable without uploading a
-  // file first. The archive and speech modes get plain-language
-  // lines instead of pairs.
+  // file first. Every target is a link to its own deep URL, so a
+  // pair found by browsing opens with that pair already selected.
+  // The archive and speech modes get plain-language lines instead.
   const pairsSection = document.getElementById('pairs-list');
   const pairsUl = document.getElementById('pairs-ul');
   const byFrom = new Map();
   for (const pair of family.pairs) {
     if (!byFrom.has(pair.from)) byFrom.set(pair.from, []);
-    byFrom.get(pair.from).push(pair.to);
+    byFrom.get(pair.from).push(pair);
   }
-  const lines = [];
-  for (const [from, tos] of byFrom) {
-    lines.push(`.${from} → ${tos.map((t) => `.${t}`).join(', ')}`);
+  const items = [];
+  for (const [from, pairs] of byFrom) {
+    const item = document.createElement('li');
+    item.append(`.${from} → `);
+    pairs.forEach((pair, index) => {
+      if (index > 0) item.append(', ');
+      const link = document.createElement('a');
+      link.href =
+        pair.url || `/tools/convert.html?cat=${family.slug}&from=${pair.from}&to=${pair.to}`;
+      link.textContent = `.${pair.to}`;
+      item.appendChild(link);
+    });
+    items.push(item);
   }
   if (family.modes.includes('create')) {
-    lines.push('Any files → .zip, .7z, .tar, .tar.gz (pack files into an archive)');
+    const item = document.createElement('li');
+    item.append('Any files → ');
+    const link = document.createElement('a');
+    link.href = '/files-to-zip';
+    link.textContent = '.zip, .7z, .tar, .tar.gz';
+    item.appendChild(link);
+    item.append(' (pack files into an archive)');
+    items.push(item);
   }
   if (family.modes.includes('extract')) {
-    lines.push('.zip, .7z, .tar, .tar.gz, .rar → extracted files (as a .zip)');
+    const item = document.createElement('li');
+    item.textContent = '.zip, .7z, .tar, .tar.gz, .rar → extracted files (as a .zip)';
+    items.push(item);
   }
   if (family.modes.includes('speech')) {
-    lines.push('Audio or video → transcript (.txt, .docx, or text on this page)');
+    const item = document.createElement('li');
+    item.textContent = 'Audio or video → transcript (.txt, .docx, or text on this page)';
+    items.push(item);
   }
-  if (lines.length) {
+  if (items.length) {
     pairsUl.innerHTML = '';
-    for (const line of lines) {
-      const item = document.createElement('li');
-      item.textContent = line;
-      pairsUl.appendChild(item);
-    }
+    for (const item of items) pairsUl.appendChild(item);
     pairsSection.hidden = false;
   }
 
@@ -456,6 +531,21 @@ async function init() {
     setStatus(statusEl, 'This tool is currently disabled.', 'error');
   }
   setMode(family.modes[0]);
+  // A deep link can open a mode other than the first: Files to ZIP
+  // opens Create with ZIP picked; an audio-to-text link opens
+  // Transcribe with the transcript format picked.
+  if (deepMode === 'create' && family.modes.includes('create')) {
+    if (deepFormat) archiveFormat.value = deepFormat;
+    setMode('create');
+  } else if (deepMode === 'speech' && family.modes.includes('speech')) {
+    if (
+      deepFormat &&
+      [...speechFormat.options].some((option) => option.value === deepFormat)
+    ) {
+      speechFormat.value = deepFormat;
+    }
+    setMode('speech');
+  }
   applyConvertFile();
 }
 

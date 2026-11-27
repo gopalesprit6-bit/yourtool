@@ -6,6 +6,12 @@
   <title>{{BRAND_NAME}} — {{BRAND_TAGLINE}}</title>
   <meta name="description" content="Merge, split, compress and protect PDFs — free, private, no uploads.">
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="canonical" href="https://pdfkaro.app/">
+  <meta property="og:title" content="{{BRAND_NAME}} — {{BRAND_TAGLINE}}">
+  <meta property="og:description" content="Free PDF tools and a universal file converter — merge, split, compress and protect PDFs in your browser, and convert documents, images, audio, video and more.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://pdfkaro.app/">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"{{BRAND_NAME}}","description":"Free PDF tools and a universal file converter — merge, split, compress and protect PDFs in your browser, and convert documents, images, audio, video and more.","url":"https://pdfkaro.app/","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"provider":{"@type":"Organization","name":"{{BRAND_NAME}}"}}</script>
 </head>
 <body>
 <header class="site-header">
@@ -16,6 +22,7 @@
     <a href="/tools/split.html">Split</a>
     <a href="/tools/compress.html">Compress</a>
     <a href="/tools/protect.html">Protect</a>
+    <a href="/convert.html">Converter</a>
     <a href="/about.html">About</a>
     <a href="/account.html">Account</a>
   </nav>
@@ -24,7 +31,7 @@
     <section class="hero">
       <h1 data-brand-name>{{BRAND_NAME}}</h1>
       <p class="tagline" data-brand-tagline>{{BRAND_TAGLINE}}</p>
-      <p>Merge, split, compress and protect PDFs — free, private, and without uploading your files anywhere.</p>
+      <p>Merge, split, compress and protect PDFs — free and private, without uploading your files anywhere. And convert any file to any format — documents, images, audio, video and more.</p>
     </section>
 
     <div class="tool-grid">
@@ -101,7 +108,146 @@
     </div>
 
     <h2>File Converter</h2>
-    <p>One file in, another format out — <a href="/convert.html">open the File Converter</a>. Documents, spreadsheets, images, audio, video, archives, design files, maps, subtitles, fonts, and speech to text. Converter tools run on our server (up to 100 MB) and delete your file after converting.</p>
+    <p>One file in, another format out — documents, spreadsheets, images, audio, video, archives, design files, maps, subtitles, fonts, and speech to text. Converter tools run on our server (up to 100 MB) and delete your file after converting.</p>
+
+    <div class="tool-grid">
+      <a class="tool-card" href="/tools/convert.html?cat=convert-documents">
+        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
+        <h3>Document Converter</h3>
+        <p>Word, PowerPoint, text, HTML, Markdown and email between PDF, Word, PowerPoint, text, HTML and EPUB — including PDF to Word and Word to PowerPoint.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=convert-spreadsheets">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M9 4v16M14 4v16"/></svg>
+        <h3>Spreadsheet &amp; Data Converter</h3>
+        <p>Excel and CSV to PDF, HTML or text and back; JSON, XML and SQL tables to CSV, Excel, PDF or text.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=convert-images">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
+        <h3>Image Converter</h3>
+        <p>Photos between JPG, PNG, WebP, TIFF, BMP and GIF — HEIC in, plus an image compressor.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=convert-media">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M10 9l5 3-5 3z"/></svg>
+        <h3>Audio &amp; Video Converter</h3>
+        <p>Video between MP4, MKV, AVI, MOV, WMV and WebM; audio between MP3, WAV, AAC, FLAC, OGG and M4A.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=convert-archives">
+        <svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>
+        <h3>Archive Converter</h3>
+        <p>Pack files into ZIP, 7Z, TAR or TAR.GZ; open ZIP, 7Z, TAR, TAR.GZ and RAR archives.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=convert-design">
+        <svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+        <h3>Design File Converter</h3>
+        <p>Photoshop, SVG and Illustrator files to PNG, JPG or PDF.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=convert-maps">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg>
+        <h3>Maps &amp; 3D Converter</h3>
+        <p>Map files between KML, KMZ and GPX, or to CSV — and OBJ models to STL.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=convert-subtitles">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M7 10h10M7 14h7"/></svg>
+        <h3>Subtitle Converter</h3>
+        <p>Subtitles between SRT, VTT and ASS — or out to plain text or Word.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=convert-fonts">
+        <svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M9 9h6M9 13h6"/></svg>
+        <h3>Font Converter</h3>
+        <p>Fonts between TTF, OTF, WOFF and WOFF2.</p>
+      </a>
+      <a class="tool-card" href="/tools/convert.html?cat=speech-to-text">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <h3>Speech to Text</h3>
+        <p>Turn spoken audio or video into a written transcript — text, .txt or Word.</p>
+      </a>
+    </div>
+
+    <h3>Popular conversions</h3>
+    <div class="tool-grid">
+      <a class="tool-card" href="/pdf-to-word">
+        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
+        <h3>PDF to Word</h3>
+        <p>Turn a PDF into an editable Word document.</p>
+      </a>
+      <a class="tool-card" href="/word-to-pdf">
+        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
+        <h3>Word to PDF</h3>
+        <p>Turn a Word document into a PDF.</p>
+      </a>
+      <a class="tool-card" href="/pdf-to-ppt">
+        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
+        <h3>PDF to PowerPoint</h3>
+        <p>Turn a PDF into a PowerPoint presentation.</p>
+      </a>
+      <a class="tool-card" href="/ppt-to-word">
+        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
+        <h3>PowerPoint to Word</h3>
+        <p>Turn a presentation into a Word document.</p>
+      </a>
+      <a class="tool-card" href="/pdf-to-txt">
+        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
+        <h3>PDF to Text</h3>
+        <p>Pull the plain text out of a PDF.</p>
+      </a>
+      <a class="tool-card" href="/word-to-txt">
+        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
+        <h3>Word to Text</h3>
+        <p>Turn a Word document into plain text.</p>
+      </a>
+      <a class="tool-card" href="/ppt-to-pdf">
+        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
+        <h3>PowerPoint to PDF</h3>
+        <p>Turn a presentation into a PDF.</p>
+      </a>
+      <a class="tool-card" href="/jpg-to-png">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
+        <h3>JPG to PNG</h3>
+        <p>Convert a JPG photo to PNG.</p>
+      </a>
+      <a class="tool-card" href="/png-to-jpg">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
+        <h3>PNG to JPG</h3>
+        <p>Convert a PNG image to JPG.</p>
+      </a>
+      <a class="tool-card" href="/mp4-to-mp3">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M10 9l5 3-5 3z"/></svg>
+        <h3>MP4 to MP3</h3>
+        <p>Pull the audio out of a video.</p>
+      </a>
+      <a class="tool-card" href="/mp4-to-gif">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M10 9l5 3-5 3z"/></svg>
+        <h3>MP4 to GIF</h3>
+        <p>Turn a video clip into an animated GIF.</p>
+      </a>
+      <a class="tool-card" href="/files-to-zip">
+        <svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>
+        <h3>Files to ZIP</h3>
+        <p>Pack several files into one ZIP archive.</p>
+      </a>
+      <a class="tool-card" href="/excel-to-csv">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M9 4v16M14 4v16"/></svg>
+        <h3>Excel to CSV</h3>
+        <p>Turn an Excel sheet into a CSV file.</p>
+      </a>
+      <a class="tool-card" href="/csv-to-excel">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M9 4v16M14 4v16"/></svg>
+        <h3>CSV to Excel</h3>
+        <p>Turn a CSV file into an Excel sheet.</p>
+      </a>
+      <a class="tool-card" href="/png-to-webp">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
+        <h3>PNG to WebP</h3>
+        <p>Convert a PNG image to WebP.</p>
+      </a>
+      <a class="tool-card" href="/mp3-to-wav">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <h3>MP3 to WAV</h3>
+        <p>Convert an MP3 to uncompressed WAV audio.</p>
+      </a>
+    </div>
+
+    <p><a href="/convert.html">View all converters →</a></p>
 
     <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
          site/ads document is enabled; stays hidden otherwise. -->

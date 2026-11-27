@@ -72,7 +72,8 @@ async function runTool(browser, { name, url, files, fill = {}, downloadLinks = f
 
 const browser = await chromium.launch();
 
-// Landing page lists all 14 tools.
+// Landing page lists all 14 tools, all 10 converter families, the
+// popular conversion cards, and Converter in the nav.
 {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -80,8 +81,18 @@ const browser = await chromium.launch();
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     const links = await page.$$eval('a[href^="/tools/"]', (els) => els.map((e) => e.getAttribute('href')));
     const unique = [...new Set(links)];
-    const ok = unique.length === 14;
-    console.log(`${ok ? 'PASS' : 'FAIL'}  landing page lists 14 tool links (got ${unique.length})`);
+    const toolLinks = unique.filter(
+      (href) => /^\/tools\/[a-z-]+\.html$/.test(href) && href !== '/tools/convert.html',
+    );
+    const familyLinks = unique.filter((href) => href.startsWith('/tools/convert.html?cat='));
+    const pairCard = (await page.$('a[href="/pdf-to-word"]')) !== null;
+    const viewAll = (await page.$('a[href="/convert.html"]')) !== null;
+    const navConverter = (await page.$('nav a[href="/convert.html"]')) !== null;
+    const ok =
+      toolLinks.length === 14 && familyLinks.length === 10 && pairCard && viewAll && navConverter;
+    console.log(
+      `${ok ? 'PASS' : 'FAIL'}  landing page lists 14 tools, 10 families, pair cards, nav (tools ${toolLinks.length}, families ${familyLinks.length})`,
+    );
     if (!ok) failures.push('landing page');
   } catch (err) {
     console.log(`FAIL  landing page -> ${err.message}`);
@@ -106,6 +117,8 @@ for (const tool of [
   { name: 'extract', url: '/tools/extract.html', files: [pdf], fill: { '#pages': '2,4' } },
   { name: 'reorder', url: '/tools/reorder.html', files: [pdf], fill: { '#order': '5,4,3,2,1' } },
   { name: 'pdf-to-word', url: '/tools/pdf-to-word.html', files: [pdf] },
+  // Same tool at its pretty URL — the deep link Google would show.
+  { name: 'pdf-to-word-deep', url: '/pdf-to-word', files: [pdf] },
 ]) {
   await runTool(browser, tool);
 }
@@ -260,6 +273,116 @@ for (const tool of [
     console.log(`FAIL  converter create archive -> ${err.message}`);
     results.push({ name: 'convert-create-zip', ok: false, error: err.message });
     failures.push('converter create archive');
+  } finally {
+    await context.close();
+  }
+}
+
+// Deep link /word-to-ppt: opens the Document Converter with Word
+// to PowerPoint already selected — a file in, a .pptx out, without
+// picking the target first.
+{
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${BASE}/word-to-ppt`, { waitUntil: 'domcontentloaded' });
+    const h1 = (await page.textContent('#family-name')) || '';
+    const doc = new Document({
+      sections: [{
+        children: [
+          new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun('Deep Link Test')] }),
+          new Paragraph({ children: [new TextRun('Hello from a deep link.')] }),
+        ],
+      }],
+    });
+    const docxPath = path.join(outDir, 'e2e-deep-link.docx');
+    await writeFile(docxPath, await Packer.toBuffer(doc));
+    await page.setInputFiles('#file-input', [docxPath]);
+    await page.waitForFunction(
+      () => !document.getElementById('run-btn').disabled,
+      null,
+      { timeout: 10000 },
+    );
+    // The pair was pre-selected by the deep link — no manual pick.
+    const selected = await page.$eval('#target-select', (el) => el.value);
+    const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
+    await page.click('#run-btn');
+    const download = await downloadPromise;
+    const savePath = path.join(outDir, `deep-word-ppt-${Date.now()}.pptx`);
+    await download.saveAs(savePath);
+    const size = (await stat(savePath)).size;
+    const status = (await page.textContent('#status')) || '';
+    const ok =
+      /Word to PowerPoint Converter/.test(h1) &&
+      selected === 'pptx' &&
+      size > 0 &&
+      /done/i.test(status) &&
+      download.suggestedFilename().endsWith('.pptx');
+    console.log(`${ok ? 'PASS' : 'FAIL'}  deep link /word-to-ppt -> h1: ${JSON.stringify(h1.trim())}, target: ${selected}, ${download.suggestedFilename()} (${size} bytes)`);
+    results.push({ name: 'deep-word-to-ppt', ok, size });
+    if (!ok) failures.push('deep link /word-to-ppt');
+  } catch (err) {
+    console.log(`FAIL  deep link /word-to-ppt -> ${err.message}`);
+    results.push({ name: 'deep-word-to-ppt', ok: false, error: err.message });
+    failures.push('deep link /word-to-ppt');
+  } finally {
+    await context.close();
+  }
+}
+
+// Homepage popular card: clicking "PDF to Word" lands on the deep
+// URL with the task's own heading.
+{
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+    await page.click('a[href="/pdf-to-word"]');
+    await page.waitForURL('**/pdf-to-word', { timeout: 10000 });
+    const h1 = (await page.textContent('h1')) || '';
+    const ok = /PDF to Word/.test(h1);
+    console.log(`${ok ? 'PASS' : 'FAIL'}  homepage card -> /pdf-to-word, h1: ${JSON.stringify(h1.trim())}`);
+    results.push({ name: 'homepage-card-click', ok });
+    if (!ok) failures.push('homepage card click');
+  } catch (err) {
+    console.log(`FAIL  homepage card click -> ${err.message}`);
+    results.push({ name: 'homepage-card-click', ok: false, error: err.message });
+    failures.push('homepage card click');
+  } finally {
+    await context.close();
+  }
+}
+
+// Query form: ?from=pdf&to=docx on the category page pre-selects
+// Word as the target for a PDF, the same way a deep link does.
+{
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${BASE}/tools/convert.html?cat=convert-documents&from=pdf&to=docx`, { waitUntil: 'domcontentloaded' });
+    await page.setInputFiles('#file-input', [path.join(fixtures, 'text-5page.pdf')]);
+    await page.waitForFunction(
+      () => !document.getElementById('run-btn').disabled,
+      null,
+      { timeout: 10000 },
+    );
+    const selected = await page.$eval('#target-select', (el) => el.value);
+    const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
+    await page.click('#run-btn');
+    const download = await downloadPromise;
+    const savePath = path.join(outDir, `query-pdf-docx-${Date.now()}.docx`);
+    await download.saveAs(savePath);
+    const size = (await stat(savePath)).size;
+    const status = (await page.textContent('#status')) || '';
+    const ok =
+      selected === 'docx' && size > 0 && /done/i.test(status) && download.suggestedFilename().endsWith('.docx');
+    console.log(`${ok ? 'PASS' : 'FAIL'}  query ?from=pdf&to=docx -> target: ${selected}, ${download.suggestedFilename()} (${size} bytes)`);
+    results.push({ name: 'query-pdf-to-docx', ok, size });
+    if (!ok) failures.push('query ?from=pdf&to=docx');
+  } catch (err) {
+    console.log(`FAIL  query ?from=pdf&to=docx -> ${err.message}`);
+    results.push({ name: 'query-pdf-to-docx', ok: false, error: err.message });
+    failures.push('query ?from=pdf&to=docx');
   } finally {
     await context.close();
   }

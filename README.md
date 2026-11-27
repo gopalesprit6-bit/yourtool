@@ -68,6 +68,64 @@ What works and what does not (each engine file says why):
 
 Phone numbers: the site used to collect an optional phone number at signup so the owner could message users on WhatsApp. That was removed (27 Nov 2026): no phone field on signup, no phone column or WhatsApp button in the admin Users list, no phone in the CSV export, and the `phone` column is dropped from the `users` table (with a migration for existing databases). The admin "Email users" box and CSV export are the way to reach users now.
 
+## SEO: deep links, sitemap, robots (Phase 5)
+
+Every tool and every converter pair has its own direct URL, so a
+search result can land on the task itself instead of the homepage:
+
+- Tools: `/merge-pdf`, `/split-pdf`, `/compress-pdf`, `/rotate-pdf`,
+  `/jpg-to-pdf`, `/pdf-to-jpg`, `/watermark-pdf`, `/page-numbers`,
+  `/protect-pdf`, `/unlock-pdf`, `/extract-pages`, `/reorder-pages`,
+  `/pdf-to-word`, `/ocr` — each serves its tool page.
+- Converter pairs: `/word-to-pdf`, `/pdf-to-ppt`, `/ppt-to-word`,
+  `/pdf-to-txt`, `/jpg-to-png`, `/mp4-to-mp3`, … — one per pair (255
+  of them), each opening the converter with that pair already
+  selected. The same pair also works under `/convert/` (e.g.
+  `/convert/pdf-to-word`). Files to an archive have their own links
+  too: `/files-to-zip`, `/files-to-7z`, `/files-to-tar`,
+  `/files-to-gz`.
+- The query form works as well:
+  `/tools/convert.html?cat=convert-documents&from=pdf&to=docx`.
+
+Each deep link carries its own `<title>`, meta description, H1,
+canonical URL, Open Graph tags and JSON-LD (`WebApplication`). The
+pair URLs are built from the same pair list the converter itself
+uses (`server/convert-urls.js` is the single place that turns a
+pair into a slug), so the sitemap, the `/api/convert/supported`
+response and the pair links on the category pages can never drift
+apart. Two pairs can share a slug (doc and docx are both "Word") —
+the everyday format wins the pretty URL and the other pair stays
+reachable through the query form.
+
+- `GET /sitemap.xml` lists every canonical URL (tools, pairs,
+  category pages, plain pages). `GET /robots.txt` allows crawling,
+  keeps `/admin` and `/api/` out, and points at the sitemap.
+- The homepage shows all ten converter families as cards (like the
+  PDF tool cards), plus popular conversion cards, a "View all
+  converters" link, and "Converter" in the nav on every page — the
+  converter is no longer behind one button.
+
+### Go-live checklist (when the domain + hosting are ready)
+
+The site currently runs on localhost, which Google cannot index.
+This phase is the groundwork; on go-live day:
+
+1. Buy the domain (`pdfkaro.app`) and point its DNS at the host.
+2. Deploy the site (see "Deploy it" below) and set `SITE_URL` to
+   the live address (e.g. `https://pdfkaro.app`) — canonical URLs
+   and the sitemap use it. Until it is set they default to
+   `https://pdfkaro.app`.
+3. In Google Search Console, add the site and submit
+   `https://pdfkaro.app/sitemap.xml`.
+4. Add the production Google OAuth redirect URI
+   `https://pdfkaro.app/api/auth/google/callback` to the OAuth
+   client (see the `GOOGLE_CLIENT_ID` row below).
+
+No ranking is promised: where a page lands depends on the live
+domain, time, and competition. What is promised is that every page
+is reachable, has its own title and description, and is listed in
+the sitemap from day one.
+
 ## Ads & premium
 
 - Ad slots: every tool page has one placeholder slot (`<div class="ad-slot">`). It stays hidden until ads are switched on in the admin dashboard. When the time comes, paste the network's snippet into that slot — one place per page, or fill it from `public/js/common.js` in one go.
@@ -153,6 +211,8 @@ scripts/setup-admin.js   creates the admin user from .env
 server/                  backend (admin portal, /api/site, /api/events)
 server/limits.js         ads/premium settings + the daily conversion allowance
 server/routes-convert.js the server-side tools (PDF to Word, OCR, file converter)
+server/seo.js         pretty URLs per tool/pair, sitemap.xml, robots.txt (Phase 5)
+server/convert-urls.js  pair → pretty-URL slug + display names (single source of truth)
 server/converters/     converter engines, one file per family (see "Universal file converter")
 tests/                   fixtures + the Node test suite
 e2e/                     Playwright browser checks (all 14 tools + converter hub and pages)
@@ -188,6 +248,7 @@ Environment variables (set these on the host; locally they live in `.env`, which
 
 | Variable | What it does |
 | --- | --- |
+| `SITE_URL` | Public address the canonical URLs and sitemap use (default `https://pdfkaro.app`). Set it to the live domain on go-live. |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | Admin login for `/admin`. Set both, then run `node scripts/setup-admin.js` once on the host (or once locally — the admin lives in `data/pdfkaro.db`, which is not in Git, so a fresh host needs its own setup run). |
 | `SESSION_SECRET` | Random string mixed into session token hashes. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Changing it signs everyone out. |
 | `PORT` | Port to listen on (hosts usually set this themselves; default 3000). |

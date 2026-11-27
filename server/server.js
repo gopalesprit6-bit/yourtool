@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defaultDbPath, openDatabase } from './db.js';
 import { publicRouter } from './routes-public.js';
-import { convertRouter } from './routes-convert.js';
+import { convertRouter, CONVERTER_FAMILIES } from './routes-convert.js';
+import { seoRouter, siteUrl } from './seo.js';
 import { adminRouter } from './routes-admin.js';
 import { authRouter } from './routes-auth.js';
 import { aiRouter } from './routes-ai.js';
@@ -68,16 +69,30 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
     fs.readFile(file, 'utf8', (err, html) => {
       if (err) return next();
       const brand = readBrand();
-      res
-        .type('html')
-        .send(
-          html
-            .replaceAll('{{BRAND_NAME}}', brand.name)
-            .replaceAll('{{BRAND_TAGLINE}}', brand.tagline),
-        );
+      let out = html
+        .replaceAll('{{BRAND_NAME}}', brand.name)
+        .replaceAll('{{BRAND_TAGLINE}}', brand.tagline);
+      // The converter category page is one file serving ten families;
+      // its canonical address carries the family in the query string.
+      if (page === '/tools/convert.html') {
+        const cat = String(req.query.cat || '');
+        if (CONVERTER_FAMILIES.some((family) => family.slug === cat)) {
+          out = out.replace(
+            '</head>',
+            `<link rel="canonical" href="${siteUrl()}/tools/convert.html?cat=${cat}">\n</head>`,
+          );
+        }
+      }
+      res.type('html').send(out);
     });
   });
   app.use(express.static(publicDir));
+
+  // Pretty URLs for every tool and converter pair (/pdf-to-word,
+  // /word-to-ppt, ...), plus /sitemap.xml and /robots.txt. These are
+  // not files on disk, so they fall through the static middleware
+  // above and land here. Unknown paths fall through to the 404.
+  app.use(seoRouter());
 
   app.use('/api', publicRouter(db));
   app.use('/api', convertRouter(db, { sessionSecret: secret }));

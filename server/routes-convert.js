@@ -12,6 +12,7 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createCanvas } from '@napi-rs/canvas';
 import { pdfToDocx } from './pdf-to-docx.js';
 import Tesseract from 'tesseract.js';
+import { deepUrlFor } from './convert-urls.js';
 import { recordToolUse, requireToolLimit } from './tiers.js';
 import { projectRoot } from './paths.js';
 // Phase 4 converter engines. Each module owns one family and exports
@@ -169,7 +170,9 @@ function familyPairs(module, keep) {
 //   create   — several files in, one archive out
 //   extract  — one archive in, its contents out as a zip
 //   speech   — audio/video in, transcript out (POST /api/convert/speech)
-const CONVERTER_FAMILIES = [
+// Exported for the SEO routes (server/seo.js), which give every
+// pair its own pretty URL like /pdf-to-word.
+export const CONVERTER_FAMILIES = [
   {
     slug: 'convert-documents',
     name: 'Document Converter',
@@ -499,7 +502,12 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         note: family.note,
         modes: family.modes,
         enabled: enabledBySlug.get(family.slug) ?? false,
-        pairs: family.pairs,
+        // Each pair carries its own direct URL (e.g. /pdf-to-word)
+        // so the category pages can link every pair to its own page.
+        pairs: family.pairs.map((pair) => ({
+          ...pair,
+          url: deepUrlFor(pair.from, pair.to),
+        })),
       })),
     });
   });
