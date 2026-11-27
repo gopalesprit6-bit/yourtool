@@ -30,6 +30,10 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
+// Windows ships Python as `python`, not `python3` (and the `python3`
+// name there can be a Microsoft Store stub), so pick by platform.
+const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
+
 const MIME = {
   ttf: 'font/ttf',
   otf: 'font/otf',
@@ -124,7 +128,7 @@ export async function convertFile({ buffer, fromExt, toExt, workdir }) {
     await writeFile(scriptPath, CONVERT_SCRIPT, 'utf8');
     await writeFile(inPath, buffer);
     try {
-      await execFileAsync('python3', [scriptPath, inPath, outPath, to], {
+      await execFileAsync(PYTHON, [scriptPath, inPath, outPath, to], {
         timeout: 30000,
         maxBuffer: 10 * 1024 * 1024,
       });

@@ -34,7 +34,8 @@ const execFileAsync = promisify(execFile);
 
 const FFMPEG = process.env.FFMPEG_BIN || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE_BIN || 'ffprobe';
-const PYTHON = process.env.SPEECH_PYTHON_BIN || 'python3';
+const PYTHON =
+  process.env.SPEECH_PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
 const MODEL = process.env.SPEECH_MODEL || 'tiny';
 const TIMEOUT_MS = 600 * 1000; // 10 minutes (covers first-run download)
 export const MAX_SECONDS = 600; // 10 minutes of audio
