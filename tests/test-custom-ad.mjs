@@ -89,8 +89,17 @@ check(
   120,
 );
 
-// Config: the placeholder file counts as "not set up yet".
-check('placeholder config -> not configured', isConfigured(FIREBASE_CONFIG), false);
+// Config: placeholder values count as "not set up yet".
+check('placeholder config -> not configured', isConfigured({
+  apiKey: 'YOUR_API_KEY',
+  authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
+  projectId: 'YOUR_PROJECT_ID',
+  storageBucket: 'YOUR_PROJECT_ID.appspot.com',
+  messagingSenderId: 'YOUR_SENDER_ID',
+  appId: 'YOUR_APP_ID',
+}), false);
+// The live file now holds the real project, so it counts as configured.
+check('live config -> configured', isConfigured(FIREBASE_CONFIG), true);
 check('empty config -> not configured', isConfigured({}), false);
 check('empty projectId -> not configured', isConfigured({ projectId: '' }), false);
 check('real-looking config -> configured', isConfigured({ projectId: 'pdfkaro' }), true);
