@@ -40,7 +40,12 @@ Both tools are capped per visitor per day — 5 conversions a day on the free ti
 This is scaffolding, not a finished business: no ad network is wired in, there are no user accounts, and no payments are taken.
 
 - Ad slots: every tool page has one placeholder slot (`<div class="ad-slot">`). It stays hidden until ads are switched on in the admin dashboard. When the time comes, paste the network's snippet into that slot — one place per page, or fill it from `public/js/common.js` in one go.
+- Custom ad (Firebase): your own poster or video, controlled from Firebase, not from the admin dashboard. The panel (`public/js/custom-ad.js`, slot `<div class="custom-ad">` on the homepage and every tool page) reads one Firestore document — collection `site`, document `ads` — with fields `enabled` (boolean), `type` (`image` or `video`), `mediaUrl` (public https link to the poster/video), `linkUrl` (where a click goes), `title`. When the document is enabled with a usable media URL the panel shows it; otherwise it renders nothing — no empty box. The Firebase web config lives in `public/js/firebase-config.js` (public keys by design, never in `.env`); the Firestore rules must keep the document publicly readable and writable by nobody (write: `if false`) so only the Firebase console can change it. To run an ad: upload the poster/video somewhere public (Firebase Storage works, any public https link works), paste the link into `mediaUrl`, set `enabled` to true — the panel updates the next time any page loads.
 - Premium: the admin dashboard ("Ads & Premium") switches premium mode on or off and sets the two daily limits (free and premium) for the server-side tools. With no accounts, "premium mode" is a single site-wide switch — real per-user premium needs accounts plus a payment gateway, which is a separate piece of work.
+
+### AdSense readiness (for later — nothing wired in yet)
+
+Real Google ads need three things, none of which exist yet: (1) the site live on a public domain (`pdfkaro.app`, not localhost — AdSense does not approve localhost sites); (2) an AdSense account with the site approved (sign up at adsense.google.com, add the site, wait for Google's review); (3) the AdSense ad code pasted into the `.ad-slot` divs and ads switched on in the admin dashboard. The slots, the admin switch, and the CSP are already in place — only the account, approval, and snippet are missing.
 
 ## Project layout
 
@@ -48,6 +53,8 @@ This is scaffolding, not a finished business: no ad network is wired in, there a
 config/brand.json        brand name, tagline, description (single source of truth)
 config/.env.example      every environment variable, with comments
 public/                  the site: index, tool pages, css, js
+public/js/custom-ad.js   Firebase custom ad panel (reads site/ads, shows poster/video)
+public/js/firebase-config.js  Firebase web config (public keys; fill in from the console)
 public/vendor/           browser libraries (built by npm install, gitignored)
 scripts/vendor-copy.js   copies libraries from node_modules into public/vendor/
 scripts/start-prod.js    production start (sets NODE_ENV=production, runs the server)

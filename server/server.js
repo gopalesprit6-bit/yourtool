@@ -17,9 +17,16 @@ const publicDir = path.join(projectRoot, 'public');
 // pages and admin pages use small inline handlers. blob: is needed for
 // workers (the PDF libraries run in a worker) and for the object URLs
 // tools create for downloads. object-src 'none' blocks plugins outright.
+//
+// The custom ad panel (public/js/custom-ad.js) is the one exception:
+// it reads its config from firestore.googleapis.com and shows media
+// from any https: URL — the media URL comes from the site owner's own
+// Firestore document (which nobody but the console can write), never
+// from a visitor. The Firebase SDK itself is vendored in public/vendor/,
+// so no CDN host is needed here.
 const CSP =
   "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-  "connect-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'";
+  "connect-src 'self' https://firestore.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'";
 
 // Builds the app without starting it, so tests can import it and listen
 // on an ephemeral port. The database handle is kept on app.locals.db.

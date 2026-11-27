@@ -71,6 +71,7 @@
   <section>
     <h2>Ads &amp; Premium</h2>
     <p class="note">Ad slots on the tool pages stay hidden until ads are switched on. No ad network is wired in yet — the slot is a placeholder for later. Premium mode only changes the daily limit for the server-side tools (PDF to Word, OCR); there are no accounts and no payments yet.</p>
+    <p class="note">Custom ad (your own poster or video): this is controlled from Firebase, not from here. Open the <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase console</a>, edit the <code>site/ads</code> document — <code>enabled</code> to switch it on or off, <code>type</code> to <code>image</code> or <code>video</code>, <code>mediaUrl</code> to the poster/video link, <code>linkUrl</code> to where a click goes — and the panel updates the next time any page loads. The Firebase project settings live in <code>public/js/firebase-config.js</code>.</p>
     <form id="ads-form">
       <label class="checkbox-row"><input name="adsEnabled" type="checkbox"> Show ad slots on tool pages</label>
       <label class="checkbox-row"><input name="premiumEnabled" type="checkbox"> Premium mode (higher daily limit)</label>

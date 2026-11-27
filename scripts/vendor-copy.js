@@ -19,6 +19,11 @@ const files = [
   // jszip ships no ESM build, so the UMD bundle is copied and loaded
   // with a plain <script> tag (window.JSZip) on the pages that need it.
   ['jszip/dist/jszip.min.js', 'jszip.min.js'],
+  // Firebase compat builds: single-file UMD bundles, so the custom ad
+  // panel loads them from our own origin instead of a CDN. The app
+  // build must come first — firestore-compat needs window.firebase.
+  ['firebase/firebase-app-compat.js', 'firebase-app-compat.js'],
+  ['firebase/firebase-firestore-compat.js', 'firebase-firestore-compat.js'],
 ];
 
 await mkdir(vendorDir, { recursive: true });

@@ -159,6 +159,152 @@ for (const tool of [
   }
 }
 
+// Custom ad panel: with a stubbed Firebase config and a mocked
+// window.firebase, the panel shows when the ad is enabled and stays
+// hidden when it is disabled. The mock stands in for the Firestore
+// SDK here because the SDK reads over a streaming channel that cannot
+// be stubbed with a canned response — the panel logic (config check,
+// document validation, rendering) is what this exercises. Nothing
+// here touches a real Firebase project.
+{
+  const testConfig = {
+    apiKey: 'test-key',
+    authDomain: 'pdfkaro-test.firebaseapp.com',
+    projectId: 'pdfkaro-test',
+    storageBucket: 'pdfkaro-test.appspot.com',
+    messagingSenderId: '1234567890',
+    appId: '1:1234567890:web:abcdef',
+  };
+
+  // A fake window.firebase: the real compat scripts are blocked from
+  // loading in these checks, so this fake is the one custom-ad.js sees.
+  // The fake answers get() with the document given and records that
+  // it ran, so a panel that never ran cannot pass by accident.
+
+  // The vendored SDK files themselves must be served — if one is
+  // missing, the panel can never work in production.
+  {
+    const context = await browser.newContext();
+    try {
+      for (const file of ['firebase-app-compat.js', 'firebase-firestore-compat.js']) {
+        const response = await context.request.get(`${BASE}/vendor/${file}`);
+        const ok = response.ok();
+        console.log(`${ok ? 'PASS' : 'FAIL'}  custom ad vendor file ${file} -> ${response.status()}`);
+        if (!ok) failures.push(`custom ad vendor ${file}`);
+      }
+    } finally {
+      await context.close();
+    }
+  }
+
+  // Enabled ad: the panel appears with the poster and an "Ad" label.
+  {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    try {
+      await page.route('**/js/firebase-config.js', (route) =>
+        route.fulfill({
+          contentType: 'text/javascript',
+          body: `export const FIREBASE_CONFIG = ${JSON.stringify(testConfig)};`,
+        }),
+      );
+      await page.route('**/vendor/firebase-*-compat.js', (route) => route.abort());
+      await page.addInitScript(() => {
+        window.__firebaseMockCalled = false;
+        window.firebase = {
+          apps: [],
+          initializeApp() { this.apps.push({}); },
+          firestore: () => ({
+            collection: () => ({
+              doc: () => ({
+                get: async () => {
+                  window.__firebaseMockCalled = true;
+                  return {
+                    exists: true,
+                    data: () => ({
+                      enabled: true,
+                      type: 'image',
+                      mediaUrl: 'https://example.com/poster.jpg',
+                      linkUrl: 'https://example.com/shop',
+                      title: 'Test ad',
+                    }),
+                  };
+                },
+              }),
+            }),
+          }),
+        };
+      });
+      await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.custom-ad:not([hidden])', { timeout: 15000 });
+      const imgSrc = await page.getAttribute('.custom-ad img', 'src');
+      const badge = await page.textContent('.custom-ad-badge');
+      const ok = imgSrc === 'https://example.com/poster.jpg' && (badge || '').trim() === 'Ad';
+      console.log(`${ok ? 'PASS' : 'FAIL'}  custom ad enabled -> panel shows poster with Ad label`);
+      if (!ok) failures.push('custom ad enabled');
+    } catch (err) {
+      console.log(`FAIL  custom ad enabled -> ${err.message}`);
+      failures.push('custom ad enabled');
+    } finally {
+      await context.close();
+    }
+  }
+
+  // Disabled ad: the panel stays hidden. The test also checks the mock
+  // was really called, so a panel that never ran cannot pass by accident.
+  {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    try {
+      await page.route('**/js/firebase-config.js', (route) =>
+        route.fulfill({
+          contentType: 'text/javascript',
+          body: `export const FIREBASE_CONFIG = ${JSON.stringify(testConfig)};`,
+        }),
+      );
+      await page.route('**/vendor/firebase-*-compat.js', (route) => route.abort());
+      await page.addInitScript(() => {
+        window.__firebaseMockCalled = false;
+        window.firebase = {
+          apps: [],
+          initializeApp() { this.apps.push({}); },
+          firestore: () => ({
+            collection: () => ({
+              doc: () => ({
+                get: async () => {
+                  window.__firebaseMockCalled = true;
+                  return {
+                    exists: true,
+                    data: () => ({
+                      enabled: false,
+                      type: 'image',
+                      mediaUrl: 'https://example.com/poster.jpg',
+                      linkUrl: '',
+                      title: 'Test ad',
+                    }),
+                  };
+                },
+              }),
+            }),
+          }),
+        };
+      });
+      await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => window.__firebaseMockCalled === true, null, { timeout: 15000 });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const hidden = await page.isHidden('.custom-ad');
+      const ok = hidden;
+      console.log(`${ok ? 'PASS' : 'FAIL'}  custom ad disabled -> panel stays hidden`);
+      if (!ok) failures.push('custom ad disabled');
+    } catch (err) {
+      console.log(`FAIL  custom ad disabled -> ${err.message}`);
+      failures.push('custom ad disabled');
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 await browser.close();
 
 const passed = results.filter((r) => r.ok).length;

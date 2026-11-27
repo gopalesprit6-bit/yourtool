@@ -99,6 +99,10 @@
       </a>
     </div>
 
+    <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
+         site/ads document is enabled; stays hidden otherwise. -->
+    <div class="custom-ad" hidden></div>
+
     <h2>How it works</h2>
     <div class="steps">
       <div class="step">
@@ -128,5 +132,8 @@
     import { applyBrand } from '/js/common.js';
     applyBrand();
   </script>
+  <script src="/vendor/firebase-app-compat.js"></script>
+  <script src="/vendor/firebase-firestore-compat.js"></script>
+  <script type="module" src="/js/custom-ad.js"></script>
 </body>
 </html>

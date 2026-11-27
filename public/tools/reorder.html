@@ -56,6 +56,10 @@
          placeholder for a network snippet later. -->
     <div class="ad-slot" data-ad-slot="leaderboard" hidden><span>Advertisement</span></div>
 
+    <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
+         site/ads document is enabled; stays hidden otherwise. -->
+    <div class="custom-ad" hidden></div>
+
     <section class="how-it-works">
       <h2>How it works</h2>
       <ol>
@@ -71,5 +75,8 @@
   <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
 </footer>
   <script type="module" src="/js/tools/reorder.js"></script>
+  <script src="/vendor/firebase-app-compat.js"></script>
+  <script src="/vendor/firebase-firestore-compat.js"></script>
+  <script type="module" src="/js/custom-ad.js"></script>
 </body>
 </html>
