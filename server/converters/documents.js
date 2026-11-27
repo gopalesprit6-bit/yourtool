@@ -13,7 +13,19 @@
 //     dependency), then LibreOffice (html -> pdf/txt/epub) or the
 //     project's `docx` package (md -> docx).
 //   - eml -> pdf: headers + body are rendered to HTML, then
-//     LibreOffice html -> pdf.
+//     LibreOffice html -> pdf. eml -> txt keeps the headers and the
+//     plain body; eml -> docx goes through that HTML.
+//   - docx/doc/odt/rtf/txt -> pptx: LibreOffice's Writer-to-Impress
+//     export writes an empty deck (verified: 0 slides), so the
+//     slides are built in code from the document's text — headings
+//     become slide titles, body text flows eight lines to a slide.
+//   - pptx -> docx: the slide text is read out of the .pptx XML
+//     and rebuilt as a Word document (one "Slide N" heading per
+//     slide); LibreOffice cannot convert Impress to Writer at all.
+//   - csv -> txt: a CSV already is plain text, so the file is
+//     returned as-is with a .txt name. json/xml/sql/xlsx/xls -> txt
+//     go through CSV the same way, and json/xml/sql -> pdf go
+//     through CSV -> PDF.
 //   - json/xml/sql -> csv: pure-JS parsers; -> xlsx goes through the
 //     CSV and then LibreOffice csv -> xlsx.
 //
@@ -21,14 +33,20 @@
 //   - epub as an INPUT: LibreOffice 24.2 on this machine cannot open
 //     EPUB files at all ("source file could not be loaded", even with
 //     an explicit --infilter). EPUB is output-only here.
-//   - pdf -> docx: that is the existing PDF-to-Word tool; not
-//     duplicated.
 //   - msg -> pdf: .msg is a proprietary OLE Compound file and
 //     LibreOffice has no import filter for it; there is no parser
 //     for it in the project either.
 //   - mobi: deprecated format, not offered.
-//   - jpg/png -> pdf, pdf -> jpg, pdf -> docx, OCR: already exist
-//     elsewhere; not duplicated.
+//   - pptx -> html: LibreOffice writes a frameset, not a standalone
+//     page — the slide text is not in the file at all.
+//   - xls -> docx: Calc has no Word export filter; spreadsheets go
+//     to PDF, CSV or Excel instead.
+//   - pptx -> epub: Impress has no EPUB export.
+//   - jpg/png -> pdf, pdf -> jpg, OCR: already exist elsewhere;
+//     not duplicated.
+//   - pdf -> docx IS offered in the hub — it reuses the standalone
+//     PDF-to-Word engine (server/pdf-to-docx.js), so the two never
+//     drift apart.
 //
 // LibreOffice notes (all verified against 24.2.7.2 on this VM):
 //   - Every call gets a DEDICATED user profile
@@ -60,6 +78,7 @@ import {
   TextRun,
 } from 'docx';
 import JSZip from 'jszip';
+import { pdfToDocx } from '../pdf-to-docx.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -75,7 +94,9 @@ const MIME = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   txt: 'text/plain; charset=utf-8',
   epub: 'application/epub+zip',
+  html: 'text/html; charset=utf-8',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
   csv: 'text/csv; charset=utf-8',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   jpg: 'image/jpeg',
@@ -90,21 +111,30 @@ export const SUPPORTED = [
   { from: 'docx', to: 'pdf', mime: MIME.pdf },
   { from: 'docx', to: 'txt', mime: MIME.txt },
   { from: 'docx', to: 'epub', mime: MIME.epub },
+  { from: 'docx', to: 'pptx', mime: MIME.pptx },
+  { from: 'docx', to: 'html', mime: MIME.html },
   { from: 'doc', to: 'pdf', mime: MIME.pdf },
   { from: 'doc', to: 'docx', mime: MIME.docx },
   { from: 'doc', to: 'txt', mime: MIME.txt },
   { from: 'doc', to: 'epub', mime: MIME.epub },
+  { from: 'doc', to: 'pptx', mime: MIME.pptx },
+  { from: 'doc', to: 'html', mime: MIME.html },
   { from: 'odt', to: 'pdf', mime: MIME.pdf },
   { from: 'odt', to: 'docx', mime: MIME.docx },
   { from: 'odt', to: 'txt', mime: MIME.txt },
   { from: 'odt', to: 'epub', mime: MIME.epub },
+  { from: 'odt', to: 'pptx', mime: MIME.pptx },
+  { from: 'odt', to: 'html', mime: MIME.html },
   { from: 'rtf', to: 'pdf', mime: MIME.pdf },
   { from: 'rtf', to: 'docx', mime: MIME.docx },
   { from: 'rtf', to: 'txt', mime: MIME.txt },
   { from: 'rtf', to: 'epub', mime: MIME.epub },
+  { from: 'rtf', to: 'pptx', mime: MIME.pptx },
+  { from: 'rtf', to: 'html', mime: MIME.html },
   { from: 'txt', to: 'pdf', mime: MIME.pdf },
   { from: 'txt', to: 'docx', mime: MIME.docx },
   { from: 'txt', to: 'epub', mime: MIME.epub },
+  { from: 'txt', to: 'pptx', mime: MIME.pptx },
   // HTML: explicit filter names (see header note).
   { from: 'html', to: 'pdf', mime: MIME.pdf },
   { from: 'html', to: 'docx', mime: MIME.docx },
@@ -115,8 +145,11 @@ export const SUPPORTED = [
   { from: 'md', to: 'docx', mime: MIME.docx },
   { from: 'md', to: 'txt', mime: MIME.txt },
   { from: 'md', to: 'epub', mime: MIME.epub },
+  { from: 'md', to: 'html', mime: MIME.html },
   // Email: headers + body rendered to HTML, then LibreOffice.
   { from: 'eml', to: 'pdf', mime: MIME.pdf },
+  { from: 'eml', to: 'txt', mime: MIME.txt },
+  { from: 'eml', to: 'docx', mime: MIME.docx },
   // Presentations: pptx -> pdf is LibreOffice; txt/jpg go through
   // that PDF with pdfjs-dist.
   { from: 'pptx', to: 'pdf', mime: MIME.pdf },
@@ -125,24 +158,39 @@ export const SUPPORTED = [
   // of slide-01.jpg, slide-02.jpg, ... for a multi-slide deck (the
   // single-buffer contract cannot hold several JPEGs any other way).
   { from: 'pptx', to: 'jpg', mime: MIME.jpg },
+  { from: 'pptx', to: 'docx', mime: MIME.docx },
   // PDF out: text via pdfjs-dist; slides via rendered page images.
   { from: 'pdf', to: 'txt', mime: MIME.txt },
   { from: 'pdf', to: 'pptx', mime: MIME.pptx },
+  { from: 'pdf', to: 'docx', mime: MIME.docx },
   // Spreadsheets: LibreOffice direct.
   { from: 'xls', to: 'pdf', mime: MIME.pdf },
   { from: 'xls', to: 'xlsx', mime: MIME.xlsx },
   { from: 'xls', to: 'csv', mime: MIME.csv },
+  { from: 'xls', to: 'html', mime: MIME.html },
+  { from: 'xls', to: 'txt', mime: MIME.txt },
   { from: 'xlsx', to: 'pdf', mime: MIME.pdf },
   { from: 'xlsx', to: 'csv', mime: MIME.csv },
+  { from: 'xlsx', to: 'html', mime: MIME.html },
+  { from: 'xlsx', to: 'xls', mime: MIME.xls },
+  { from: 'xlsx', to: 'txt', mime: MIME.txt },
   { from: 'csv', to: 'pdf', mime: MIME.pdf },
   { from: 'csv', to: 'xlsx', mime: MIME.xlsx },
+  { from: 'csv', to: 'txt', mime: MIME.txt },
+  { from: 'csv', to: 'html', mime: MIME.html },
   // Structured data: pure-JS parsers to CSV, then LibreOffice for xlsx.
   { from: 'json', to: 'csv', mime: MIME.csv },
   { from: 'json', to: 'xlsx', mime: MIME.xlsx },
+  { from: 'json', to: 'pdf', mime: MIME.pdf },
+  { from: 'json', to: 'txt', mime: MIME.txt },
   { from: 'xml', to: 'csv', mime: MIME.csv },
   { from: 'xml', to: 'xlsx', mime: MIME.xlsx },
+  { from: 'xml', to: 'pdf', mime: MIME.pdf },
+  { from: 'xml', to: 'txt', mime: MIME.txt },
   { from: 'sql', to: 'csv', mime: MIME.csv },
   { from: 'sql', to: 'xlsx', mime: MIME.xlsx },
+  { from: 'sql', to: 'pdf', mime: MIME.pdf },
+  { from: 'sql', to: 'txt', mime: MIME.txt },
 ];
 
 const SUPPORTED_MAP = new Map(SUPPORTED.map((p) => [`${p.from}>${p.to}`, p]));
@@ -423,29 +471,29 @@ function pptxRelsXml(relationships) {
   );
 }
 
-async function pdfToPptx(buffer) {
-  let pdf;
-  try {
-    pdf = await loadPdf(buffer);
-  } catch {
-    throw new Error('Could not read this PDF file');
-  }
-  if (pdf.numPages > MAX_PDF_PAGES_PPTX) {
-    throw new Error(`PDFs over ${MAX_PDF_PAGES_PPTX} pages are not supported for PPTX export`);
-  }
-  // Render every page first: the slide size comes from page 1, and
-  // later pages are stretched to fill it (mixed page sizes are rare;
-  // the image is never cropped).
-  const pages = [];
-  for (let i = 1; i <= pdf.numPages; i += 1) {
-    pages.push(await renderPdfPage(pdf, i, 2, 'image/png'));
-  }
-  if (!pages.length) throw new Error('Could not read this PDF file');
-  const EMU_PER_POINT = 12700; // 914400 EMU per inch / 72 points
-  const cx = Math.round(pages[0].width * EMU_PER_POINT);
-  const cy = Math.round(pages[0].height * EMU_PER_POINT);
+// One slide that shows a whole page image, edge to edge. Used by
+// pdf -> pptx; the slide size comes from the PDF page.
+function imageSlideXml(index, cx, cy) {
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+    '<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+    '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>' +
+    `<p:pic><p:nvPicPr><p:cNvPr id="2" name="Page ${index + 1}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>` +
+    '<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>' +
+    `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>` +
+    '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
+  );
+}
+
+// Slides -> a .pptx: master, layout, theme, one slide part per
+// slide, and the media each slide references (pass an empty array
+// when slides have none). The two callers only differ in what a
+// slide holds — a page image (pdf -> pptx) or text (documents ->
+// pptx).
+async function buildPptx(slideXmls, cx, cy, media = []) {
   const zip = new JSZip();
-  const slideOverrides = pages
+  const slideOverrides = slideXmls
     .map(
       (_, i) =>
         `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`,
@@ -463,14 +511,14 @@ async function pdfToPptx(buffer) {
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
       '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>' +
-      `<p:sldIdLst>${pages.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`).join('')}</p:sldIdLst>` +
+      `<p:sldIdLst>${slideXmls.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`).join('')}</p:sldIdLst>` +
       `<p:sldSz cx="${cx}" cy="${cy}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
   );
   zip.file(
     'ppt/_rels/presentation.xml.rels',
     pptxRelsXml(
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>' +
-        pages
+        slideXmls
           .map(
             (_, i) =>
               `<Relationship Id="rId${i + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i + 1}.xml"/>`,
@@ -494,28 +542,208 @@ async function pdfToPptx(buffer) {
     ),
   );
   zip.file('ppt/theme/theme1.xml', PPTX_THEME);
-  pages.forEach((page, i) => {
-    zip.file(`ppt/media/image${i + 1}.png`, page.buffer);
-    zip.file(
-      `ppt/slides/slide${i + 1}.xml`,
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-        '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
-        '<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
-        '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>' +
-        `<p:pic><p:nvPicPr><p:cNvPr id="2" name="Page ${i + 1}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>` +
-        '<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>' +
-        `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>` +
-        '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>',
-    );
+  slideXmls.forEach((slideXml, i) => {
+    zip.file(`ppt/slides/slide${i + 1}.xml`, slideXml);
+    const image = media[i];
+    if (image) zip.file(`ppt/media/image${i + 1}.png`, image);
     zip.file(
       `ppt/slides/_rels/slide${i + 1}.xml.rels`,
       pptxRelsXml(
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>' +
-          `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${i + 1}.png"/>`,
+          (image
+            ? `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${i + 1}.png"/>`
+            : ''),
       ),
     );
   });
   return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+async function pdfToPptx(buffer) {
+  let pdf;
+  try {
+    pdf = await loadPdf(buffer);
+  } catch {
+    throw new Error('Could not read this PDF file');
+  }
+  if (pdf.numPages > MAX_PDF_PAGES_PPTX) {
+    throw new Error(`PDFs over ${MAX_PDF_PAGES_PPTX} pages are not supported for PPTX export`);
+  }
+  // Render every page first: the slide size comes from page 1, and
+  // later pages are stretched to fill it (mixed page sizes are rare;
+  // the image is never cropped).
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i += 1) {
+    pages.push(await renderPdfPage(pdf, i, 2, 'image/png'));
+  }
+  if (!pages.length) throw new Error('Could not read this PDF file');
+  const EMU_PER_POINT = 12700; // 914400 EMU per inch / 72 points
+  const cx = Math.round(pages[0].width * EMU_PER_POINT);
+  const cy = Math.round(pages[0].height * EMU_PER_POINT);
+  return buildPptx(
+    pages.map((_, i) => imageSlideXml(i, cx, cy)),
+    cx,
+    cy,
+    pages.map((page) => page.buffer),
+  );
+}
+
+// --- Text slides (docx/doc/odt/rtf/txt -> pptx) ---
+
+// A whole book does not belong in a slide deck: at most 50 slides,
+// eight body lines to a slide.
+const MAX_TEXT_SLIDES = 50;
+const TEXT_SLIDE_LINES = 8;
+const TEXT_SLIDE_CX = 9144000; // 10 in
+const TEXT_SLIDE_CY = 6858000; // 7.5 in
+
+function unescapeXml(value) {
+  return String(value ?? '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+// Paragraphs of a .docx, in order, with heading flags. Only <w:p>
+// blocks and their <w:t> runs are read — styles, tables and images
+// are dropped, which the family note says plainly.
+async function docxParagraphs(buffer) {
+  const zip = await JSZip.loadAsync(buffer);
+  const xmlFile = zip.file('word/document.xml');
+  if (!xmlFile) throw new Error('Could not read this Word document');
+  const xml = await xmlFile.async('string');
+  const paras = [];
+  for (const match of xml.matchAll(/<w:p[\s>][\s\S]*?<\/w:p>/g)) {
+    const block = match[0];
+    const heading = /<w:pStyle[^>]*w:val="Heading[12]"/.test(block);
+    const text = [...block.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)]
+      .map((m) => unescapeXml(m[1]))
+      .join('')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text) paras.push({ text, heading });
+  }
+  return paras;
+}
+
+// One slide's paragraphs, in slide order. Slide files are numbered
+// in the order PowerPoint and LibreOffice write them, so sorting by
+// number is the slide order.
+async function pptxSlideTexts(buffer) {
+  const zip = await JSZip.loadAsync(buffer);
+  const names = Object.keys(zip.files)
+    .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+    .sort((a, b) => {
+      const na = Number(a.match(/slide(\d+)\.xml/)[1]);
+      const nb = Number(b.match(/slide(\d+)\.xml/)[1]);
+      return na - nb;
+    });
+  if (!names.length) throw new Error('Could not read this presentation');
+  if (names.length > 50) {
+    throw new Error('Presentations over 50 slides are not supported for Word export');
+  }
+  const slides = [];
+  for (const name of names) {
+    const xml = await zip.file(name).async('string');
+    const paras = [];
+    for (const p of xml.matchAll(/<a:p>[\s\S]*?<\/a:p>/g)) {
+      const text = [...p[0].matchAll(/<a:t>([^<]*)<\/a:t>/g)]
+        .map((m) => unescapeXml(m[1]))
+        .join('')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (text) paras.push(text);
+    }
+    slides.push(paras);
+  }
+  return slides;
+}
+
+// Paragraphs (headings flagged) -> slides: a heading starts a new
+// slide and becomes its title; body paragraphs flow eight to a
+// slide. A document with no headings at all takes its first
+// paragraph as the title, the way a plain text file does.
+function parasToSlides(paras) {
+  const items = paras.map((p) => ({ text: p.text, heading: !!p.heading }));
+  if (items.length && !items.some((p) => p.heading)) items[0].heading = true;
+  const slides = [];
+  let current = null;
+  const flush = () => {
+    if (current && (current.title || current.lines.length)) slides.push(current);
+    current = null;
+  };
+  for (const para of items) {
+    if (para.heading) {
+      flush();
+      current = { title: para.text, lines: [] };
+    } else {
+      if (!current) current = { title: null, lines: [] };
+      if (current.lines.length >= TEXT_SLIDE_LINES) {
+        flush();
+        current = { title: null, lines: [] };
+      }
+      current.lines.push(para.text);
+    }
+  }
+  flush();
+  if (!slides.length) throw new Error('Nothing to put on slides');
+  if (slides.length > MAX_TEXT_SLIDES) {
+    throw new Error(`Documents over ${MAX_TEXT_SLIDES} slides are not supported for PowerPoint export`);
+  }
+  return slides;
+}
+
+function textSlideXml(title, lines) {
+  const paras = [];
+  if (title) {
+    paras.push(`<a:p><a:r><a:rPr lang="en-US" sz="3200" b="1"/><a:t>${escapeXml(title)}</a:t></a:r></a:p>`);
+  }
+  for (const line of lines) {
+    paras.push(`<a:p><a:r><a:rPr lang="en-US" sz="1800"/><a:t>${escapeXml(line)}</a:t></a:r></a:p>`);
+  }
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+    '<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+    '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>' +
+    '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
+    '<p:spPr><a:xfrm><a:off x="457200" y="274638"/><a:ext cx="8229600" cy="6148350"/></a:xfrm>' +
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>' +
+    `<p:txBody><a:bodyPr/><a:lstStyle/>${paras.join('')}</p:txBody></p:sp></p:spTree></p:cSld>` +
+    '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
+  );
+}
+
+async function textToPptx(paras) {
+  const slides = parasToSlides(paras);
+  return buildPptx(
+    slides.map((slide) => textSlideXml(slide.title, slide.lines)),
+    TEXT_SLIDE_CX,
+    TEXT_SLIDE_CY,
+  );
+}
+
+// --- Presentation to Word (pptx -> docx) ---
+
+async function pptxToDocx(buffer) {
+  const slides = await pptxSlideTexts(buffer);
+  const children = [];
+  slides.forEach((paras, index) => {
+    children.push(
+      new Paragraph({
+        heading: HeadingLevel.HEADING_1,
+        children: [new TextRun(`Slide ${index + 1}`)],
+      }),
+    );
+    for (const para of paras) {
+      children.push(new Paragraph({ children: [new TextRun(para)] }));
+    }
+  });
+  if (!children.length) throw new Error('Could not read this presentation');
+  const doc = new Document({ sections: [{ children }] });
+  return Packer.toBuffer(doc);
 }
 
 // --- Markdown ---
@@ -793,6 +1021,34 @@ function emlToHtml(source) {
     '<!DOCTYPE html><html><head><meta charset="utf-8"></head>' +
     `<body>${headHtml}${body}</body></html>`
   );
+}
+
+// Plain-text form of an email: headers, then the plain body when
+// there is one. An HTML-only mail falls back to its HTML body with
+// the tags stripped — rough, but the text is all there.
+function emlToText(source) {
+  const { headers, bodyText, bodyHtml } = parseEml(source);
+  const lines = [];
+  for (const label of ['from', 'to', 'subject', 'date']) {
+    if (headers[label]) lines.push(`${label[0].toUpperCase()}${label.slice(1)}: ${headers[label]}`);
+  }
+  if (lines.length) lines.push('');
+  if (bodyText !== null && bodyText !== undefined) {
+    lines.push(bodyText.trim());
+  } else if (bodyHtml) {
+    const stripped = bodyHtml
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<(p|div|br|tr|li|h[1-6])[^>]*>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .split('\n')
+      .map((line) => unescapeXml(line).trim())
+      .filter(Boolean);
+    lines.push(...stripped);
+  } else {
+    lines.push('(No message body.)');
+  }
+  return Buffer.from(`${lines.join('\n')}\n`, 'utf8');
 }
 
 // --- CSV and structured data (json/xml/sql -> csv/xlsx) ---
@@ -1117,6 +1373,57 @@ export async function convertFile({ buffer, fromExt, toExt, workdir }) {
     } else if (DATA_TO_CSV[from] && to === 'xlsx') {
       const csvBuffer = DATA_TO_CSV[from](buffer.toString('utf8'));
       outBuffer = await sofficeConvert(dir, csvBuffer, 'csv', 'xlsx');
+    } else if (from === 'pdf' && to === 'docx') {
+      // Same engine as the standalone PDF-to-Word tool.
+      outBuffer = Buffer.from(await pdfToDocx(buffer));
+    } else if (from === 'pptx' && to === 'docx') {
+      outBuffer = Buffer.from(await pptxToDocx(buffer));
+    } else if (
+      to === 'pptx' &&
+      (from === 'docx' || from === 'doc' || from === 'odt' || from === 'rtf' || from === 'txt')
+    ) {
+      // Writer-to-Impress export writes an empty deck, so the
+      // slides are built from the document's text instead. .docx
+      // keeps its headings; the others go through their plain-text
+      // form first (those conversions already exist above).
+      let paras;
+      if (from === 'docx') {
+        paras = await docxParagraphs(buffer);
+      } else if (from === 'txt') {
+        paras = buffer
+          .toString('utf8')
+          .split(/\r\n?|\n/)
+          .map((line) => ({ text: line.trim(), heading: false }))
+          .filter((p) => p.text);
+      } else {
+        const txt = await sofficeConvert(dir, buffer, from, 'txt');
+        paras = txt
+          .toString('utf8')
+          .split(/\r\n?|\n/)
+          .map((line) => ({ text: line.trim(), heading: false }))
+          .filter((p) => p.text);
+      }
+      outBuffer = await textToPptx(paras);
+    } else if (from === 'md' && to === 'html') {
+      outBuffer = Buffer.from(markdownToHtml(buffer.toString('utf8')), 'utf8');
+    } else if (from === 'eml' && to === 'txt') {
+      outBuffer = emlToText(buffer.toString('utf8'));
+    } else if (from === 'eml' && to === 'docx') {
+      const html = Buffer.from(emlToHtml(buffer.toString('utf8')), 'utf8');
+      outBuffer = await sofficeConvert(dir, html, 'html', 'docx');
+    } else if (DATA_TO_CSV[from] && to === 'pdf') {
+      // Table -> PDF goes through CSV, the way -> xlsx already does.
+      const csvBuffer = DATA_TO_CSV[from](buffer.toString('utf8'));
+      outBuffer = await sofficeConvert(dir, csvBuffer, 'csv', 'pdf');
+    } else if (DATA_TO_CSV[from] && to === 'txt') {
+      // A CSV already is plain text.
+      outBuffer = DATA_TO_CSV[from](buffer.toString('utf8'));
+    } else if ((from === 'xlsx' || from === 'xls') && to === 'txt') {
+      const csvBuffer = await sofficeConvert(dir, buffer, from, 'csv');
+      outBuffer = csvBuffer;
+    } else if (from === 'csv' && to === 'txt') {
+      // A CSV already is plain text.
+      outBuffer = Buffer.from(buffer);
     } else {
       // Everything else is a direct LibreOffice conversion.
       outBuffer = await sofficeConvert(dir, buffer, from, to);

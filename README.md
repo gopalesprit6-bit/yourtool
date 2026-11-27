@@ -54,11 +54,11 @@ Limits: 100 MB per upload (archives: 100 files / 100 MB in, 500 files / 200 MB o
 
 What works and what does not (each engine file says why):
 
-- Documents: Word, text, HTML, Markdown, email → PDF/Word/text/EPUB; presentations → PDF/text/slide images; PDF → text/PowerPoint (image slides). EPUB and MSG cannot be read in; MOBI is not offered.
-- Spreadsheets & data: Excel/CSV → PDF/each other; JSON/XML/SQL tables → CSV/Excel.
+- Documents: Word, PowerPoint, text, HTML, Markdown, email → PDF/Word/PowerPoint/text/HTML/EPUB; PDF → Word/text/PowerPoint (image slides). Word ↔ PowerPoint keeps editable text (headings become slide titles). EPUB and MSG cannot be read in; MOBI is not offered. PowerPoint → HTML is not offered (LibreOffice writes a frameset, not a page); spreadsheets cannot become Word files.
+- Spreadsheets & data: Excel/CSV → PDF/HTML/text/each other; JSON/XML/SQL tables → CSV/Excel/PDF/text.
 - Images: JPG/PNG/WebP/TIFF/BMP/GIF both ways; HEIC in only (no HEIC output); animated GIFs convert from the first frame.
 - Audio & video: all 30 video pairs and 30 audio pairs, video→MP3, video→GIF (first 10 s); videos up to 10 minutes, audio up to 60.
-- Archives: ZIP/7Z/TAR/TAR.GZ both ways; RAR opens but cannot be created; ISO cannot be created.
+- Archives: ZIP/7Z/TAR/TAR.GZ both ways; RAR opens but cannot be created; ISO cannot be created. Files → ZIP/7Z/TAR/TAR.GZ packs several files into one archive (the archive page's Create mode).
 - Design: PSD/SVG/PDF-based AI → PNG/JPG/PDF. EPS, CDR, Figma and DWG cannot be converted. DXF is not offered: LibreCAD's console converter hangs headless (a guarded `dxfToPdf()` exists in `design.js` but is unverified — verify it on the target machine before ever registering it).
 - Maps & 3D: KML/KMZ/GPX between each other or to CSV; OBJ → STL. FBX is not supported.
 - Subtitles: SRT/VTT/ASS between each other or to text/Word (ASS styling is dropped).

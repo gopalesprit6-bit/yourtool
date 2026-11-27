@@ -4,12 +4,13 @@
 //   node e2e/e2e.mjs            (server must be running on :3000)
 // Exits non-zero if any check fails.
 
-import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { chromium } from 'playwright';
+import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
 import { createApp } from '../server/server.js';
 
 const BASE = process.env.PDFKARO_BASE_URL || 'http://127.0.0.1:3000';
@@ -172,6 +173,96 @@ for (const tool of [
   { name: 'convert-png-jpg', url: '/tools/convert.html?cat=convert-images', files: ['sample.png'] },
 ]) {
   await runTool(browser, tool);
+}
+
+// Converter category page: the pairs list is visible before any
+// file is picked, and a real Word file converts to PowerPoint.
+{
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${BASE}/tools/convert.html?cat=convert-documents`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#pairs-list:not([hidden])', { timeout: 10000 });
+    const pairsText = (await page.textContent('#pairs-ul')) || '';
+    const listOk =
+      /\.docx → \.pdf, \.txt, \.epub, \.pptx, \.html/.test(pairsText) &&
+      /\.pdf → \.txt, \.pptx, \.docx/.test(pairsText);
+    // A small .docx built on the fly (no binary fixture committed).
+    const doc = new Document({
+      sections: [{
+        children: [
+          new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun('PDFKaro Test Document')] }),
+          new Paragraph({ children: [new TextRun('Hello from PDFKaro. This is a test document.')] }),
+        ],
+      }],
+    });
+    const docxPath = path.join(outDir, 'e2e-test.docx');
+    await writeFile(docxPath, await Packer.toBuffer(doc));
+    await page.setInputFiles('#file-input', [docxPath]);
+    await page.waitForFunction(
+      () => !document.getElementById('run-btn').disabled,
+      null,
+      { timeout: 10000 },
+    );
+    await page.selectOption('#target-select', 'pptx');
+    const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
+    await page.click('#run-btn');
+    const download = await downloadPromise;
+    const savePath = path.join(outDir, `convert-docx-pptx-${Date.now()}.pptx`);
+    await download.saveAs(savePath);
+    const size = (await stat(savePath)).size;
+    const status = (await page.textContent('#status')) || '';
+    const ok = listOk && size > 0 && /done/i.test(status) && download.suggestedFilename().endsWith('.pptx');
+    console.log(`${ok ? 'PASS' : 'FAIL'}  converter docx->pptx via UI -> ${download.suggestedFilename()} (${size} bytes, pairs list: ${listOk})`);
+    results.push({ name: 'convert-docx-pptx', ok, size });
+    if (!ok) failures.push('converter docx->pptx');
+  } catch (err) {
+    console.log(`FAIL  converter docx->pptx -> ${err.message}`);
+    results.push({ name: 'convert-docx-pptx', ok: false, error: err.message });
+    failures.push('converter docx->pptx');
+  } finally {
+    await context.close();
+  }
+}
+
+// Archive create mode: several files in, one ZIP out — and the
+// mode is listed on the page before anything is uploaded.
+{
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${BASE}/tools/convert.html?cat=convert-archives`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#pairs-list:not([hidden])', { timeout: 10000 });
+    const pairsText = (await page.textContent('#pairs-ul')) || '';
+    const listOk = /Any files → \.zip, \.7z, \.tar, \.tar\.gz/.test(pairsText);
+    await page.click('button[data-mode="create"]');
+    await page.setInputFiles('#file-input-create', [
+      path.join(fixtures, 'conv-a.txt'),
+      path.join(fixtures, 'conv-b.txt'),
+    ]);
+    await page.waitForFunction(
+      () => !document.getElementById('run-btn').disabled,
+      null,
+      { timeout: 10000 },
+    );
+    const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
+    await page.click('#run-btn');
+    const download = await downloadPromise;
+    const savePath = path.join(outDir, `convert-create-zip-${Date.now()}.zip`);
+    await download.saveAs(savePath);
+    const size = (await stat(savePath)).size;
+    const status = (await page.textContent('#status')) || '';
+    const ok = listOk && size > 0 && /done/i.test(status) && download.suggestedFilename().endsWith('.zip');
+    console.log(`${ok ? 'PASS' : 'FAIL'}  converter create archive via UI -> ${download.suggestedFilename()} (${size} bytes, listed: ${listOk})`);
+    results.push({ name: 'convert-create-zip', ok, size });
+    if (!ok) failures.push('converter create archive');
+  } catch (err) {
+    console.log(`FAIL  converter create archive -> ${err.message}`);
+    results.push({ name: 'convert-create-zip', ok: false, error: err.message });
+    failures.push('converter create archive');
+  } finally {
+    await context.close();
+  }
 }
 
 // Admin login page: loads, and a wrong password shows an error.

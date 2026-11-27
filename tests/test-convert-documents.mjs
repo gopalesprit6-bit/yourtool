@@ -297,35 +297,73 @@ async function convertThrows(name, buffer, fromExt, toExt, message) {
   check(`${name}: no temp files left after failure`, leftovers.length, 0);
 }
 
+// Pulls the text out of a PDF (round-trip checks below).
+async function pdfTextHas(buffer, needle) {
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer), disableWorker: true }).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i += 1) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map((item) => item.str || '').join(' ');
+    page.cleanup();
+  }
+  return { pages: pdf.numPages, has: text.includes(needle) };
+}
+
+// A .pptx built in code must open in LibreOffice and come back as
+// a PDF with the text still in it.
+async function pptxRoundTrip(name, pptxBuffer, expectText, expectPages = 1) {
+  const back = await sofficeFixture(pptxBuffer, 'pptx', 'pdf', root);
+  check(`${name}: round-trips through LibreOffice`, isPdf(back), true);
+  const info = await pdfTextHas(back, expectText);
+  check(`${name}: round-trip has ${expectPages} page(s)`, info.pages, expectPages);
+  check(`${name}: round-trip keeps text`, info.has, true);
+}
+
 // --- SUPPORTED list invariants ---
 const keys = SUPPORTED.map((p) => `${p.from}>${p.to}`);
 check('supported: no duplicate pairs', new Set(keys).size, keys.length);
-check('supported: 45 pairs', SUPPORTED.length, 45);
+check('supported: 72 pairs', SUPPORTED.length, 72);
 check('supported: no epub input', SUPPORTED.some((p) => p.from === 'epub'), false);
 check('supported: no mobi anywhere', SUPPORTED.some((p) => p.from === 'mobi' || p.to === 'mobi'), false);
 check('supported: no msg anywhere', SUPPORTED.some((p) => p.from === 'msg' || p.to === 'msg'), false);
-check('supported: pdf->docx not duplicated', SUPPORTED.some((p) => p.from === 'pdf' && p.to === 'docx'), false);
+check('supported: pdf->docx offered in hub', SUPPORTED.some((p) => p.from === 'pdf' && p.to === 'docx'), true);
 check('supported: all lowercase exts', SUPPORTED.every((p) => p.from === p.from.toLowerCase() && p.to === p.to.toLowerCase()), true);
 
 // --- Documents ---
 await convertOk('docx->pdf', docxBuf, 'docx', 'pdf', isPdf);
 await convertOk('docx->txt', docxBuf, 'docx', 'txt', (b) => !isZip(b), 'PDFKaro');
 await convertOk('docx->epub', docxBuf, 'docx', 'epub', isZip);
+const docxPptx = await convertOk('docx->pptx', docxBuf, 'docx', 'pptx', isZip);
+if (docxPptx) await pptxRoundTrip('docx->pptx', docxPptx.buffer, 'PDFKaro', 1);
+await convertOk('docx->html', docxBuf, 'docx', 'html', (b) => !isZip(b), 'PDFKaro');
 await convertOk('doc->pdf', docBuf, 'doc', 'pdf', isPdf);
 await convertOk('doc->docx', docBuf, 'doc', 'docx', isZip);
 await convertOk('doc->txt', docBuf, 'doc', 'txt', (b) => !isZip(b), 'PDFKaro');
 await convertOk('doc->epub', docBuf, 'doc', 'epub', isZip);
+const docPptx = await convertOk('doc->pptx', docBuf, 'doc', 'pptx', isZip);
+if (docPptx) await pptxRoundTrip('doc->pptx', docPptx.buffer, 'PDFKaro', 1);
+await convertOk('doc->html', docBuf, 'doc', 'html', (b) => !isZip(b), 'PDFKaro');
 await convertOk('odt->pdf', odtBuf, 'odt', 'pdf', isPdf);
 await convertOk('odt->docx', odtBuf, 'odt', 'docx', isZip);
 await convertOk('odt->txt', odtBuf, 'odt', 'txt', (b) => !isZip(b), 'PDFKaro');
 await convertOk('odt->epub', odtBuf, 'odt', 'epub', isZip);
+const odtPptx = await convertOk('odt->pptx', odtBuf, 'odt', 'pptx', isZip);
+if (odtPptx) await pptxRoundTrip('odt->pptx', odtPptx.buffer, 'PDFKaro', 1);
+await convertOk('odt->html', odtBuf, 'odt', 'html', (b) => !isZip(b), 'PDFKaro');
 await convertOk('rtf->pdf', rtfBuf, 'rtf', 'pdf', isPdf);
 await convertOk('rtf->docx', rtfBuf, 'rtf', 'docx', isZip);
 await convertOk('rtf->txt', rtfBuf, 'rtf', 'txt', (b) => !isZip(b), 'PDFKaro');
 await convertOk('rtf->epub', rtfBuf, 'rtf', 'epub', isZip);
+const rtfPptx = await convertOk('rtf->pptx', rtfBuf, 'rtf', 'pptx', isZip);
+if (rtfPptx) await pptxRoundTrip('rtf->pptx', rtfPptx.buffer, 'PDFKaro', 1);
+await convertOk('rtf->html', rtfBuf, 'rtf', 'html', (b) => !isZip(b), 'PDFKaro');
 await convertOk('txt->pdf', txtBuf, 'txt', 'pdf', isPdf);
 await convertOk('txt->docx', txtBuf, 'txt', 'docx', isZip);
 await convertOk('txt->epub', txtBuf, 'txt', 'epub', isZip);
+const txtPptx = await convertOk('txt->pptx', txtBuf, 'txt', 'pptx', isZip);
+if (txtPptx) await pptxRoundTrip('txt->pptx', txtPptx.buffer, 'Hello from PDFKaro', 1);
 await convertOk('html->pdf', htmlBuf, 'html', 'pdf', isPdf);
 await convertOk('html->docx', htmlBuf, 'html', 'docx', isZip);
 await convertOk('html->txt', htmlBuf, 'html', 'txt', (b) => !isZip(b), 'PDFKaro');
@@ -334,7 +372,10 @@ await convertOk('md->pdf', mdBuf, 'md', 'pdf', isPdf);
 await convertOk('md->docx', mdBuf, 'md', 'docx', isZip);
 await convertOk('md->txt', mdBuf, 'md', 'txt', (b) => !isZip(b), 'PDFKaro');
 await convertOk('md->epub', mdBuf, 'md', 'epub', isZip);
+await convertOk('md->html', mdBuf, 'md', 'html', (b) => !isZip(b), 'PDFKaro');
 await convertOk('eml->pdf', emlBuf, 'eml', 'pdf', isPdf);
+await convertOk('eml->txt', emlBuf, 'eml', 'txt', (b) => !isZip(b), 'Hello Mili');
+await convertOk('eml->docx', emlBuf, 'eml', 'docx', isZip);
 
 // --- Presentations ---
 await convertOk('pptx->pdf', pptxBuf, 'pptx', 'pdf', isPdf);
@@ -348,6 +389,15 @@ if (jpg2) {
   check('pptx->jpg (2 slides): first entry is a JPEG', isJpeg(first), true);
 }
 await convertOk('pptx->jpg (1 slide)', pptx1Buf, 'pptx', 'jpg', isJpeg);
+const pptxDocx = await convertOk('pptx->docx', pptxBuf, 'pptx', 'docx', isZip);
+if (pptxDocx) {
+  const zip = await JSZip.loadAsync(pptxDocx.buffer);
+  const docXml = await zip.file('word/document.xml').async('string');
+  check('pptx->docx: has slide text', docXml.includes('Slide One'), true);
+  check('pptx->docx: has slide headings', docXml.includes('Slide 1'), true);
+  const back = await sofficeFixture(pptxDocx.buffer, 'docx', 'pdf', root);
+  check('pptx->docx: round-trips through LibreOffice', isPdf(back), true);
+}
 
 // --- PDF out ---
 await convertOk('pdf->txt', pdfBuf, 'pdf', 'txt', (b) => !isZip(b), 'quick brown fox');
@@ -361,28 +411,46 @@ if (pptxOut) {
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(back), disableWorker: true }).promise;
   check('pdf->pptx: round-trip has 5 pages', pdf.numPages, 5);
 }
+const pdfDocx = await convertOk('pdf->docx', pdfBuf, 'pdf', 'docx', isZip);
+if (pdfDocx) {
+  const zip = await JSZip.loadAsync(pdfDocx.buffer);
+  const docXml = await zip.file('word/document.xml').async('string');
+  check('pdf->docx: has PDF text', docXml.includes('quick brown fox'), true);
+}
 
 // --- Spreadsheets ---
 await convertOk('xls->pdf', xlsBuf, 'xls', 'pdf', isPdf);
 await convertOk('xls->xlsx', xlsBuf, 'xls', 'xlsx', isZip);
 await convertOk('xls->csv', xlsBuf, 'xls', 'csv', (b) => !isZip(b), 'Gopal');
+await convertOk('xls->html', xlsBuf, 'xls', 'html', (b) => !isZip(b), 'Gopal');
+await convertOk('xls->txt', xlsBuf, 'xls', 'txt', (b) => !isZip(b), 'Gopal');
 await convertOk('xlsx->pdf', xlsxBuf, 'xlsx', 'pdf', isPdf);
 await convertOk('xlsx->csv', xlsxBuf, 'xlsx', 'csv', (b) => !isZip(b), 'Gopal');
+await convertOk('xlsx->html', xlsxBuf, 'xlsx', 'html', (b) => !isZip(b), 'Gopal');
+await convertOk('xlsx->xls', xlsxBuf, 'xlsx', 'xls', (b) => b.subarray(0, 4).toString('hex') === 'd0cf11e0');
+await convertOk('xlsx->txt', xlsxBuf, 'xlsx', 'txt', (b) => !isZip(b), 'Gopal');
 await convertOk('csv->pdf', csvBuf, 'csv', 'pdf', isPdf);
 await convertOk('csv->xlsx', csvBuf, 'csv', 'xlsx', isZip);
+await convertOk('csv->txt', csvBuf, 'csv', 'txt', (b) => !isZip(b), 'Gopal');
+await convertOk('csv->html', csvBuf, 'csv', 'html', (b) => !isZip(b), 'Gopal');
 
 // --- Structured data ---
 await convertOk('json->csv', jsonBuf, 'json', 'csv', (b) => !isZip(b), 'Gopal');
 await convertOk('json->xlsx', jsonBuf, 'json', 'xlsx', isZip);
+await convertOk('json->pdf', jsonBuf, 'json', 'pdf', isPdf);
+await convertOk('json->txt', jsonBuf, 'json', 'txt', (b) => !isZip(b), 'Gopal');
 await convertOk('xml->csv', xmlBuf, 'xml', 'csv', (b) => !isZip(b), 'Gopal');
 await convertOk('xml->xlsx', xmlBuf, 'xml', 'xlsx', isZip);
+await convertOk('xml->pdf', xmlBuf, 'xml', 'pdf', isPdf);
+await convertOk('xml->txt', xmlBuf, 'xml', 'txt', (b) => !isZip(b), 'Gopal');
 await convertOk('sql->csv', sqlBuf, 'sql', 'csv', (b) => !isZip(b), 'Gopal');
 await convertOk('sql->xlsx', sqlBuf, 'sql', 'xlsx', isZip);
+await convertOk('sql->pdf', sqlBuf, 'sql', 'pdf', isPdf);
+await convertOk('sql->txt', sqlBuf, 'sql', 'txt', (b) => !isZip(b), 'Gopal');
 
 // --- Rejections ---
 await convertThrows('unsupported: epub->pdf', epubBuf, 'epub', 'pdf', 'Unsupported conversion');
 await convertThrows('unsupported: msg->pdf', Buffer.from('garbage', 'utf8'), 'msg', 'pdf', 'Unsupported conversion');
-await convertThrows('unsupported: pdf->docx (existing tool)', pdfBuf, 'pdf', 'docx', 'Unsupported conversion');
 await convertThrows('unsupported: docx->mobi', docxBuf, 'docx', 'mobi', 'Unsupported conversion');
 await convertThrows('unsupported: txt->txt', txtBuf, 'txt', 'txt', 'Unsupported conversion');
 await convertThrows('unsupported: uppercase ext normalised, still unsupported', docxBuf, 'DOCX', 'MOBI', 'Unsupported conversion');

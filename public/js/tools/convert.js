@@ -140,8 +140,8 @@ function targetsFor(ext) {
   // document a PDF, a subtitle a VTT), then the rest alphabetically —
   // plain alphabetical order would offer BMP first for a PNG.
   const PREFERRED = [
-    'pdf', 'jpg', 'png', 'vtt', 'webm', 'mp4', 'mp3', 'docx', 'txt',
-    'gpx', 'csv', 'zip', '7z', 'xlsx', 'epub', 'stl', 'woff2', 'gif',
+    'pdf', 'jpg', 'png', 'vtt', 'webm', 'mp4', 'mp3', 'docx', 'pptx', 'txt',
+    'gpx', 'csv', 'zip', '7z', 'xlsx', 'epub', 'html', 'stl', 'woff2', 'gif',
   ];
   const rank = (target) => {
     const index = PREFERRED.indexOf(target);
@@ -395,6 +395,40 @@ async function init() {
   if (family.slug === 'convert-images') {
     document.getElementById('quality-row').hidden = false;
     document.getElementById('size-row').hidden = false;
+  }
+
+  // Visible list of everything this family can do, grouped by
+  // input format — so the pairs are findable without uploading a
+  // file first. The archive and speech modes get plain-language
+  // lines instead of pairs.
+  const pairsSection = document.getElementById('pairs-list');
+  const pairsUl = document.getElementById('pairs-ul');
+  const byFrom = new Map();
+  for (const pair of family.pairs) {
+    if (!byFrom.has(pair.from)) byFrom.set(pair.from, []);
+    byFrom.get(pair.from).push(pair.to);
+  }
+  const lines = [];
+  for (const [from, tos] of byFrom) {
+    lines.push(`.${from} → ${tos.map((t) => `.${t}`).join(', ')}`);
+  }
+  if (family.modes.includes('create')) {
+    lines.push('Any files → .zip, .7z, .tar, .tar.gz (pack files into an archive)');
+  }
+  if (family.modes.includes('extract')) {
+    lines.push('.zip, .7z, .tar, .tar.gz, .rar → extracted files (as a .zip)');
+  }
+  if (family.modes.includes('speech')) {
+    lines.push('Audio or video → transcript (.txt, .docx, or text on this page)');
+  }
+  if (lines.length) {
+    pairsUl.innerHTML = '';
+    for (const line of lines) {
+      const item = document.createElement('li');
+      item.textContent = line;
+      pairsUl.appendChild(item);
+    }
+    pairsSection.hidden = false;
   }
 
   const modeRow = document.getElementById('mode-row');

@@ -124,6 +124,15 @@
     <button type="button" id="run-btn" class="btn-primary" disabled>Convert</button>
     <p id="status" class="status" role="status"></p>
 
+    <!-- Every conversion this category offers, grouped by input
+         format — visible before any file is picked, so the pairs
+         are findable by browsing. Filled in by /js/tools/convert.js
+         from GET /api/convert/supported. -->
+    <section id="pairs-list" hidden>
+      <h2>Everything you can convert here</h2>
+      <ul id="pairs-ul"></ul>
+    </section>
+
     <!-- Ad slot. Hidden until ads are switched on in the admin
          dashboard. No ad network is wired in yet — this box is a
          placeholder for a network snippet later. -->

@@ -90,6 +90,23 @@ try {
       true,
     );
     check('supported: documents enabled', docs?.enabled, true);
+    check(
+      'supported: documents has docx->pptx',
+      docs?.pairs.some((p) => p.from === 'docx' && p.to === 'pptx'),
+      true,
+    );
+    check(
+      'supported: documents has pdf->docx',
+      docs?.pairs.some((p) => p.from === 'pdf' && p.to === 'docx'),
+      true,
+    );
+    check(
+      'supported: archives has zip->7z',
+      body.families
+        .find((f) => f.slug === 'convert-archives')
+        ?.pairs.some((p) => p.from === 'zip' && p.to === '7z'),
+      true,
+    );
   }
 
   // --- /api/tools lists the new families ---
@@ -118,6 +135,24 @@ try {
     check(
       'convert pdf->txt: disposition',
       (res.headers.get('Content-Disposition') || '').includes('converted.txt'),
+      true,
+    );
+  }
+
+  // --- generic convert: pdf -> docx (hub pair, shared engine) ---
+  {
+    const pdf = await readFile(path.join(fixturesDir, 'text-5page.pdf'));
+    const res = await postForm(
+      '/api/convert',
+      { to: 'docx' },
+      [{ field: 'file', blob: fileBlob(pdf, 'application/pdf'), name: 'text-5page.pdf' }],
+    );
+    check('convert pdf->docx: status', res.status, 200);
+    const buf = Buffer.from(await res.arrayBuffer());
+    check('convert pdf->docx: docx magic', isZip(buf), true);
+    check(
+      'convert pdf->docx: disposition',
+      (res.headers.get('Content-Disposition') || '').includes('converted.docx'),
       true,
     );
   }
@@ -241,8 +276,9 @@ try {
     check('convert no file: status', res.status, 400);
   }
 
-  // --- archive create + extract ---
-  {
+  // --- archive create + extract (needs 7z; skipped without it,
+  // like the zip->7z check above) ---
+  if (sevenZ) {
     const res = await postForm(
       '/api/convert/archive',
       { format: 'zip' },
@@ -266,6 +302,8 @@ try {
       true,
     );
     check('archive extract: zip magic', isZip(Buffer.from(await res2.arrayBuffer())), true);
+  } else {
+    skip('archive create + extract', '7z not found');
   }
 
   // --- image compress ---
