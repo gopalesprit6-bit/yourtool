@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin sign in — {{BRAND_NAME}}</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #f4f4f5; color: #18181b; margin: 0; display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+  .card { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 2rem; width: 320px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+  h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
+  p { color: #52525b; margin: 0 0 1.25rem; }
+  label { display: block; font-size: .9rem; margin-bottom: 1rem; }
+  input { display: block; width: 100%; box-sizing: border-box; margin-top: .35rem; padding: .55rem .65rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; }
+  button { width: 100%; padding: .65rem; border: 0; border-radius: 6px; background: #18181b; color: #fff; font: inherit; cursor: pointer; }
+  button:hover { background: #3f3f46; }
+  .error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; padding: .6rem .75rem; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>{{BRAND_NAME}} admin</h1>
+  <p>Sign in to manage tools and see usage.</p>
+  <form id="login-form">
+    <label>Username
+      <input name="username" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <p id="error" class="error" role="alert" hidden></p>
+    <button type="submit">Sign in</button>
+  </form>
+</main>
+<script>
+  document.getElementById('login-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errorBox = document.getElementById('error');
+    errorBox.hidden = true;
+    const form = new FormData(event.target);
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ username: form.get('username'), password: form.get('password') }),
+    });
+    if (res.ok) {
+      window.location.href = '/admin/';
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    errorBox.textContent = data.error || 'Sign in failed.';
+    errorBox.hidden = false;
+  });
+</script>
+</body>
+</html>

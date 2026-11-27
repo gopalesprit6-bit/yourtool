@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin — {{BRAND_NAME}}</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #f4f4f5; color: #18181b; margin: 0; }
+  header { background: #fff; border-bottom: 1px solid #e4e4e7; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.15rem; margin: 0; }
+  header p { margin: 0; color: #52525b; font-size: .9rem; }
+  main { max-width: 880px; margin: 0 auto; padding: 1.5rem; }
+  section { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
+  h2 { font-size: 1rem; margin: 0 0 1rem; }
+  .cards { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .stat { flex: 1; min-width: 160px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; padding: 1rem; }
+  .stat strong { display: block; font-size: 1.6rem; }
+  .stat span { color: #52525b; font-size: .9rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { text-align: left; padding: .5rem .25rem; border-bottom: 1px solid #f4f4f5; }
+  th { color: #52525b; font-weight: 600; }
+  .switch { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; }
+  dl { display: grid; grid-template-columns: 140px 1fr; gap: .4rem 1rem; margin: 0; font-size: .95rem; }
+  dt { color: #52525b; }
+  dd { margin: 0; }
+  label { display: block; font-size: .9rem; margin-bottom: .9rem; }
+  input { display: block; width: 100%; max-width: 320px; box-sizing: border-box; margin-top: .35rem; padding: .55rem .65rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; }
+  button { padding: .6rem 1rem; border: 0; border-radius: 6px; background: #18181b; color: #fff; font: inherit; cursor: pointer; }
+  button:hover { background: #3f3f46; }
+  button.secondary { background: #fff; color: #18181b; border: 1px solid #d4d4d8; }
+  .note { font-size: .9rem; color: #52525b; }
+  .ok { color: #15803d; }
+  .error { color: #b91c1c; }
+  .recent { color: #52525b; font-size: .9rem; }
+  .recent li { margin-bottom: .25rem; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>{{BRAND_NAME}} admin</h1>
+    <p id="signed-in"></p>
+  </div>
+  <button id="logout" class="secondary" type="button">Sign out</button>
+</header>
+<main>
+  <section>
+    <h2>Usage</h2>
+    <div class="cards">
+      <div class="stat"><strong id="total-uses">—</strong><span>Total uses (all time)</span></div>
+      <div class="stat"><strong id="week-uses">—</strong><span>Uses in the last 7 days</span></div>
+      <div class="stat"><strong id="month-uses">—</strong><span>Uses in the last 30 days</span></div>
+    </div>
+    <h2 style="margin-top: 1.5rem;">Recent activity</h2>
+    <ul id="recent" class="recent"></ul>
+  </section>
+
+  <section>
+    <h2>Tools</h2>
+    <table>
+      <thead>
+        <tr><th>Tool</th><th>Uses (30 days)</th><th>Uses (7 days)</th><th>Success rate</th><th>Enabled</th></tr>
+      </thead>
+      <tbody id="tool-rows"></tbody>
+    </table>
+    <p id="tools-error" class="error" role="alert" hidden></p>
+  </section>
+
+  <section>
+    <h2>Settings</h2>
+    <dl id="settings"></dl>
+  </section>
+
+  <section>
+    <h2>Change password</h2>
+    <form id="password-form">
+      <label>Current password
+        <input name="currentPassword" type="password" autocomplete="current-password" required>
+      </label>
+      <label>New password (at least 10 characters)
+        <input name="newPassword" type="password" autocomplete="new-password" required minlength="10">
+      </label>
+      <p id="password-message" class="note" role="status" hidden></p>
+      <button type="submit">Change password</button>
+    </form>
+    <p class="note">Changing the password signs everyone out, including this browser.</p>
+  </section>
+</main>
+<script src="/js/admin.js"></script>
+</body>
+</html>

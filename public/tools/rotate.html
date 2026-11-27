@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rotate PDF — {{BRAND_NAME}}</title>
+  <meta name="description" content="Rotate PDF pages by 90, 180, or 270 degrees, free and in your browser.">
+  <link rel="stylesheet" href="/css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "pdf-lib": "/vendor/pdf-lib.esm.js",
+    "@cantoo/pdf-lib": "/vendor/pdf-lib.esm.js",
+    "pdfjs-dist": "/vendor/pdf.mjs"
+  }
+}
+</script>
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html">Home</a>
+    <a href="/tools/merge.html">Merge</a>
+    <a href="/tools/split.html">Split</a>
+    <a href="/tools/compress.html">Compress</a>
+    <a href="/tools/protect.html">Protect</a>
+    <a href="/about.html">About</a>
+  </nav>
+</header>
+  <main>
+    <h1>Rotate PDF</h1>
+    <p class="lede">Turn pages the right way up — all of them, or just the ones you list.</p>
+
+    <section class="drop-zone" id="drop-zone">
+      <p><strong>Drop your PDF files here</strong></p>
+      <p>or <span class="link-btn">choose files</span></p>
+      <p class="hint">PDF files only · up to 50 MB per file · processed in your browser</p>
+      <input type="file" id="file-input" accept=".pdf" hidden>
+      <ul class="file-list"></ul>
+    </section>
+
+<section class="options">
+      <div>
+        <label for="degrees">Rotation</label>
+        <select id="degrees">
+          <option value="90">90° clockwise</option>
+          <option value="180">180° (upside down)</option>
+          <option value="270">270° clockwise</option>
+        </select>
+      </div>
+      <div>
+        <label for="pages">Pages <span class="field-note">(optional — leave blank for all pages)</span></label>
+        <input type="text" id="pages" placeholder="e.g. 2,5-6">
+      </div>
+</section>
+    <button type="button" id="run-btn" class="btn-primary" disabled>Rotate PDF</button>
+    <p id="status" class="status" role="status"></p>
+    <section id="result" class="result" hidden></section>
+
+    <section class="how-it-works">
+      <h2>How it works</h2>
+      <ol>
+        <li>Add your PDF.</li>
+        <li>Pick a rotation, and pages if you only want some rotated.</li>
+        <li>Click Rotate PDF and download the result.</li>
+      </ol>
+    </section>
+    <p class="privacy-note">Your files never leave your device. Everything on this page runs in your browser — nothing is uploaded, and closing the tab deletes your files from memory.</p>
+  </main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+</footer>
+  <script type="module" src="/js/tools/rotate.js"></script>
+</body>
+</html>

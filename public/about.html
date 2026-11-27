@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About — {{BRAND_NAME}}</title>
+  <meta name="description" content="What {{BRAND_NAME}} is and how it works.">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html">Home</a>
+    <a href="/tools/merge.html">Merge</a>
+    <a href="/tools/split.html">Split</a>
+    <a href="/tools/compress.html">Compress</a>
+    <a href="/tools/protect.html">Protect</a>
+    <a href="/about.html">About</a>
+  </nav>
+</header>
+  <main>
+    <h1>About {{BRAND_NAME}}</h1>
+    <p class="lede">{{BRAND_TAGLINE}}</p>
+    <p>{{BRAND_NAME}} is a set of free PDF tools — merge, split, compress, rotate, convert, watermark, number, protect, unlock, extract, and reorder. Everything runs in your browser, so your files are never uploaded to a server.</p>
+    <h2>Why it works this way</h2>
+    <p>Most PDF tools upload your file, process it on a server, and send it back. That means your documents leave your device, sit on someone else's computer, and have to be deleted afterwards. {{BRAND_NAME}} skips all of that: the same work happens locally, in the tab you already have open. It is faster, it works offline once loaded, and there is nothing to trust us with — we never see your files.</p>
+    <h2>What it costs</h2>
+    <p>Nothing. The tools are free, with no account and no file limit beyond a 50 MB per-file cap that keeps the browser responsive.</p>
+    <h2>What it cannot do</h2>
+    <p>Compressing a PDF re-renders its pages as images, so the text in a compressed file is no longer selectable. Very large or complex PDFs can be slow on older devices. Password-protected PDFs need their password before any tool can open them.</p>
+  </main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+</footer>
+  <script type="module">
+    import { applyBrand } from '/js/common.js';
+    applyBrand();
+  </script>
+</body>
+</html>

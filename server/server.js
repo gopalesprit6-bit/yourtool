@@ -1,0 +1,95 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { defaultDbPath, openDatabase } from './db.js';
+import { publicRouter } from './routes-public.js';
+import { adminRouter } from './routes-admin.js';
+import { readBrand } from './brand.js';
+import { loadEnv } from './env.js';
+import { projectRoot } from './paths.js';
+
+const publicDir = path.join(projectRoot, 'public');
+
+// Content-Security-Policy: everything comes from our own origin.
+// 'unsafe-inline' is allowed for scripts and styles because the tool
+// pages and admin pages use small inline handlers. blob: is needed for
+// workers (the PDF libraries run in a worker) and for the object URLs
+// tools create for downloads. object-src 'none' blocks plugins outright.
+const CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+  "connect-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'";
+
+// Builds the app without starting it, so tests can import it and listen
+// on an ephemeral port. The database handle is kept on app.locals.db.
+export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
+  loadEnv();
+  const secret = sessionSecret ?? process.env.SESSION_SECRET ?? '';
+  const port = Number(process.env.PORT) || 3000;
+  const db = openDatabase(dbPath);
+
+  const app = express();
+  app.locals.db = db;
+  app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', CSP);
+    next();
+  });
+
+  app.use(express.json({ limit: '100kb' }));
+
+  // Serve HTML pages with the brand name filled in. Other files fall
+  // through to express.static unchanged.
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const page = req.path === '/' ? '/index.html' : req.path;
+    if (!page.endsWith('.html')) return next();
+    const file = path.resolve(publicDir, `.${page}`);
+    if (!file.startsWith(publicDir + path.sep)) return next();
+    fs.readFile(file, 'utf8', (err, html) => {
+      if (err) return next();
+      const brand = readBrand();
+      res
+        .type('html')
+        .send(
+          html
+            .replaceAll('{{BRAND_NAME}}', brand.name)
+            .replaceAll('{{BRAND_TAGLINE}}', brand.tagline),
+        );
+    });
+  });
+  app.use(express.static(publicDir));
+
+  app.use('/api', publicRouter(db));
+  app.use('/api/admin', adminRouter(db, { sessionSecret: secret, dbPath, port }));
+
+  // Never leak internals to the client — log the real error here and
+  // send a generic message instead.
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    console.error(err);
+    if (err.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Invalid JSON' });
+    }
+    const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
+    res.status(status).json({ error: 'Something went wrong' });
+  });
+
+  return app;
+}
+
+// Only listen when this file is run directly (node server/server.js),
+// not when it is imported.
+const isMain =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) {
+  const port = Number(process.env.PORT) || 3000;
+  const app = createApp();
+  app.listen(port, () => {
+    console.log(`${readBrand().name} listening on http://localhost:${port}`);
+  });
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reorder Pages — {{BRAND_NAME}}</title>
+  <meta name="description" content="Rearrange the pages of a PDF, free and in your browser.">
+  <link rel="stylesheet" href="/css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "pdf-lib": "/vendor/pdf-lib.esm.js",
+    "@cantoo/pdf-lib": "/vendor/pdf-lib.esm.js",
+    "pdfjs-dist": "/vendor/pdf.mjs"
+  }
+}
+</script>
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html">Home</a>
+    <a href="/tools/merge.html">Merge</a>
+    <a href="/tools/split.html">Split</a>
+    <a href="/tools/compress.html">Compress</a>
+    <a href="/tools/protect.html">Protect</a>
+    <a href="/about.html">About</a>
+  </nav>
+</header>
+  <main>
+    <h1>Reorder Pages</h1>
+    <p class="lede">Rearrange pages into a new order. Pages you leave out are deleted.</p>
+
+    <section class="drop-zone" id="drop-zone">
+      <p><strong>Drop your PDF files here</strong></p>
+      <p>or <span class="link-btn">choose files</span></p>
+      <p class="hint">PDF files only · up to 50 MB per file · processed in your browser</p>
+      <input type="file" id="file-input" accept=".pdf" hidden>
+      <ul class="file-list"></ul>
+    </section>
+
+<section class="options">
+      <div>
+        <label for="order">New page order</label>
+        <input type="text" id="order" placeholder="e.g. 3,1,2">
+        <p class="field-note">List every page once, in the new order. Pages left out are deleted.</p>
+      </div>
+</section>
+    <button type="button" id="run-btn" class="btn-primary" disabled>Reorder pages</button>
+    <p id="status" class="status" role="status"></p>
+    <section id="result" class="result" hidden></section>
+
+    <section class="how-it-works">
+      <h2>How it works</h2>
+      <ol>
+        <li>Add your PDF.</li>
+        <li>Enter the new page order, e.g. 3,1,2.</li>
+        <li>Click Reorder pages and download the result.</li>
+      </ol>
+    </section>
+    <p class="privacy-note">Your files never leave your device. Everything on this page runs in your browser — nothing is uploaded, and closing the tab deletes your files from memory.</p>
+  </main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+</footer>
+  <script type="module" src="/js/tools/reorder.js"></script>
+</body>
+</html>
