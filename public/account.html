@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your account — {{BRAND_NAME}}</title>
+  <meta name="description" content="Your PDFKaro plan, usage, and settings.">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html">Home</a>
+    <a href="/tools/merge.html">Merge</a>
+    <a href="/tools/split.html">Split</a>
+    <a href="/tools/compress.html">Compress</a>
+    <a href="/tools/protect.html">Protect</a>
+    <a href="/about.html">About</a>
+    <a href="/account.html">Account</a>
+  </nav>
+</header>
+<main>
+  <h1>Your account</h1>
+
+  <div id="signed-out" class="auth-card" hidden>
+    <p>You're not signed in.</p>
+    <p><a class="btn-primary" href="/login.html">Sign in</a>
+    <a class="btn-secondary" href="/signup.html">Create a free account</a></p>
+  </div>
+
+  <div id="signed-in" hidden>
+    <div class="auth-card">
+      <p><strong id="user-name"></strong><br><span id="user-email"></span></p>
+      <p>Plan: <strong id="user-plan"></strong><br>
+      <span id="user-expiry"></span></p>
+      <p>Tool uses today: <strong id="uses-today"></strong><br>
+      AI chat messages today: <strong id="ai-today"></strong></p>
+      <button id="sign-out" class="btn-secondary" type="button">Sign out</button>
+    </div>
+
+    <h2>Phone number</h2>
+    <div class="auth-card">
+      <form id="phone-form">
+        <label>Phone number (optional)
+          <input name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210">
+          <span class="hint">For WhatsApp updates about the site, if you want them. Leave it empty to remove it.</span>
+        </label>
+        <p id="phone-message" class="hint" role="status" hidden></p>
+        <button type="submit" class="btn-primary">Save phone number</button>
+      </form>
+    </div>
+
+    <h2 id="pricing">Go Premium</h2>
+    <div class="pricing">
+      <div class="price-card">
+        <h3>Free</h3>
+        <p class="price">₹0</p>
+        <ul>
+          <li>15 uses of every tool, every day</li>
+          <li>30 AI chat messages a day</li>
+          <li>No card needed</li>
+        </ul>
+        <p>You're on this plan now.</p>
+      </div>
+      <div class="price-card premium">
+        <h3>Premium</h3>
+        <p class="price">₹99 <span class="hint">/ month</span></p>
+        <p class="price">₹799 <span class="hint">/ year</span></p>
+        <ul>
+          <li>100 uses of every tool, every day</li>
+          <li>200 AI chat messages a day</li>
+          <li>Tied to your email, for 30 or 365 days</li>
+        </ul>
+        <p id="payments-note" class="hint" hidden>Payments are not set up yet — check back soon.</p>
+        <p>
+          <button id="buy-monthly" class="btn-primary" type="button" hidden>Buy 1 month — ₹99</button>
+          <button id="buy-yearly" class="btn-primary" type="button" hidden>Buy 1 year — ₹799</button>
+        </p>
+        <p id="payment-message" class="hint" role="status" hidden></p>
+      </div>
+    </div>
+  </div>
+</main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+</footer>
+<script type="module">
+  import { applyBrand } from '/js/common.js';
+  applyBrand();
+
+  const me = await (await fetch('/api/auth/me')).json().catch(() => ({ signedIn: false }));
+  if (!me.signedIn) {
+    document.getElementById('signed-out').hidden = false;
+  } else {
+    document.getElementById('signed-in').hidden = false;
+    document.getElementById('user-name').textContent = me.user.name;
+    document.getElementById('user-email').textContent = me.user.email;
+    document.getElementById('user-plan').textContent =
+      me.user.plan === 'premium' ? 'Premium' : 'Free';
+    document.getElementById('user-expiry').textContent = me.user.planExpiresAt
+      ? `Premium until ${new Date(me.user.planExpiresAt).toLocaleDateString()}`
+      : 'No expiry — free accounts never expire.';
+    document.getElementById('uses-today').textContent = me.usedToday;
+    document.getElementById('ai-today').textContent = `${me.aiUsedToday} of ${me.aiLimit}`;
+    const phoneForm = document.getElementById('phone-form');
+    phoneForm.phone.value = me.phone || '';
+
+    // Upgrade buttons appear only once payments are wired up.
+    const status = await (await fetch('/api/payments/status')).json().catch(() => ({ configured: false }));
+    if (status.configured) {
+      document.getElementById('buy-monthly').hidden = false;
+      document.getElementById('buy-yearly').hidden = false;
+    } else {
+      document.getElementById('payments-note').hidden = false;
+    }
+  }
+
+  document.getElementById('sign-out')?.addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/index.html';
+  });
+
+  document.getElementById('phone-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const message = document.getElementById('phone-message');
+    message.hidden = true;
+    const form = new FormData(event.target);
+    const res = await fetch('/api/auth/me/phone', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: form.get('phone') || '' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    message.textContent = res.ok ? 'Saved.' : data.error || 'Could not save the phone number.';
+    message.className = res.ok ? 'hint ok' : 'hint error';
+    message.hidden = false;
+  });
+
+  // Razorpay checkout: loaded only when the user clicks Buy, and only
+  // when payments are configured. The order is created server-side;
+  // the plan activates only after the payment signature checks out.
+  async function loadCheckout() {
+    if (window.Razorpay) return;
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  }
+
+  async function buy(plan) {
+    const message = document.getElementById('payment-message');
+    message.hidden = true;
+    const orderRes = await fetch('/api/payments/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan }),
+    });
+    const order = await orderRes.json().catch(() => ({}));
+    if (!orderRes.ok) {
+      message.textContent = order.error || 'Could not start the payment.';
+      message.className = 'hint error';
+      message.hidden = false;
+      return;
+    }
+    try {
+      await loadCheckout();
+    } catch {
+      message.textContent = 'Could not load the payment page. Check your connection and try again.';
+      message.className = 'hint error';
+      message.hidden = false;
+      return;
+    }
+    const checkout = new window.Razorpay({
+      key: order.keyId,
+      amount: order.amount,
+      currency: order.currency,
+      name: 'PDFKaro',
+      description: plan === 'yearly' ? 'Premium — 1 year' : 'Premium — 1 month',
+      order_id: order.orderId,
+      handler: async (response) => {
+        const verifyRes = await fetch('/api/payments/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(response),
+        });
+        const verified = await verifyRes.json().catch(() => ({}));
+        if (verifyRes.ok) {
+          message.textContent = 'Payment done — Premium is active. Refreshing…';
+          message.className = 'hint ok';
+          message.hidden = false;
+          setTimeout(() => window.location.reload(), 1500);
+        } else {
+          message.textContent = verified.error || 'Payment could not be verified.';
+          message.className = 'hint error';
+          message.hidden = false;
+        }
+      },
+      theme: { color: '#0f5257' },
+    });
+    checkout.open();
+  }
+
+  document.getElementById('buy-monthly')?.addEventListener('click', () => buy('monthly'));
+  document.getElementById('buy-yearly')?.addEventListener('click', () => buy('yearly'));
+</script>
+<script type="module" src="/js/chat.js"></script>
+</body>
+</html>

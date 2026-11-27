@@ -4,10 +4,13 @@
 //   node e2e/e2e.mjs            (server must be running on :3000)
 // Exits non-zero if any check fails.
 
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import bcrypt from 'bcryptjs';
 import { chromium } from 'playwright';
+import { createApp } from '../server/server.js';
 
 const BASE = process.env.PDFKARO_BASE_URL || 'http://127.0.0.1:3000';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -306,6 +309,198 @@ for (const tool of [
 }
 
 await browser.close();
+
+// --- Phase 3: auth, chat widget, limit prompts, admin Users ---
+// Self-contained: starts its own app on an ephemeral port with a
+// temporary database and the AI mock (AI_CHAT_MOCK=1), so no real
+// Gemini key is needed and nothing touches the live :3000 server.
+{
+  process.env.AI_CHAT_MOCK = '1';
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-e2e-phase3-'));
+  const dbPath = path.join(dir, 'test.db');
+  const app = createApp({ dbPath, sessionSecret: 'e2e-secret' });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const base3 = `http://127.0.0.1:${server.address().port}`;
+  const db3 = app.locals.db;
+  const browser3 = await chromium.launch();
+  try {
+    // Signup: fills the form (phone included), lands on the account
+    // page showing the Free plan.
+    {
+      const context = await browser3.newContext();
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base3}/signup.html`, { waitUntil: 'domcontentloaded' });
+        await page.fill('input[name="name"]', 'E2E User');
+        await page.fill('input[name="email"]', 'e2e@example.com');
+        await page.fill('input[name="password"]', 'longenoughpassword');
+        await page.fill('input[name="phone"]', '+91 98765 43210');
+        await page.click('button[type="submit"]');
+        await page.waitForURL('**/account.html*', { timeout: 10000 });
+        const body = await page.textContent('body');
+        const ok = /Free/.test(body || '') && /e2e@example.com/.test(body || '');
+        console.log(`${ok ? 'PASS' : 'FAIL'}  signup flow -> account page shows Free plan`);
+        if (!ok) failures.push('signup flow');
+      } catch (err) {
+        console.log(`FAIL  signup flow -> ${err.message}`);
+        failures.push('signup flow');
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Login: sign out, then sign back in with the same account.
+    {
+      const context = await browser3.newContext();
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base3}/login.html`, { waitUntil: 'domcontentloaded' });
+        await page.fill('input[name="email"]', 'e2e@example.com');
+        await page.fill('input[name="password"]', 'longenoughpassword');
+        await page.click('button[type="submit"]');
+        await page.waitForURL('**/account.html*', { timeout: 10000 });
+        const body = await page.textContent('body');
+        const ok = /e2e@example.com/.test(body || '');
+        console.log(`${ok ? 'PASS' : 'FAIL'}  login flow -> account page after sign in`);
+        if (!ok) failures.push('login flow');
+      } catch (err) {
+        console.log(`FAIL  login flow -> ${err.message}`);
+        failures.push('login flow');
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Chat widget: opens, answers with the mocked reply.
+    {
+      const context = await browser3.newContext();
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base3}/`, { waitUntil: 'domcontentloaded' });
+        await page.click('.chat-fab');
+        await page.waitForSelector('.chat-panel:not([hidden])', { timeout: 10000 });
+        await page.fill('.chat-form input', 'How do I merge PDFs?');
+        await page.click('.chat-form button[type="submit"]');
+        await page.waitForFunction(
+          () =>
+            [...document.querySelectorAll('.chat-msg.bot')].some((el) =>
+              el.textContent.includes('PDFKaro'),
+            ),
+          null,
+          { timeout: 15000 },
+        );
+        console.log('PASS  chat widget -> opens and answers (mocked reply)');
+      } catch (err) {
+        console.log(`FAIL  chat widget -> ${err.message}`);
+        failures.push('chat widget');
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Limit prompt: with the anonymous limit at 1, the second merge
+    // shows the upgrade banner instead of running.
+    {
+      db3.prepare("UPDATE settings SET value = '1' WHERE key = 'anon_daily_limit'").run();
+      const context = await browser3.newContext({ acceptDownloads: true });
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base3}/tools/merge.html`, { waitUntil: 'domcontentloaded' });
+        await page.setInputFiles('#file-input', [
+          path.join(fixtures, 'text-5page.pdf'),
+          path.join(fixtures, 'text-5page.pdf'),
+        ]);
+        await page.waitForFunction(
+          () => !document.getElementById('run-btn').disabled,
+          null,
+          { timeout: 10000 },
+        );
+        const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
+        await page.click('#run-btn');
+        await downloadPromise;
+        await page.waitForFunction(
+          () => !document.getElementById('run-btn').disabled,
+          null,
+          { timeout: 10000 },
+        );
+        await page.click('#run-btn');
+        await page.waitForSelector('.upgrade-banner', { timeout: 10000 });
+        const bannerText = await page.textContent('.upgrade-banner');
+        const ok = /Sign up free/.test(bannerText || '');
+        console.log(`${ok ? 'PASS' : 'FAIL'}  limit prompt -> upgrade banner on 2nd merge`);
+        if (!ok) failures.push('limit prompt');
+      } catch (err) {
+        console.log(`FAIL  limit prompt -> ${err.message}`);
+        failures.push('limit prompt');
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Admin Users section: loads after an admin login, lists the
+    // signed-up user with their phone and a wa.me link, and the CSV
+    // export downloads a file with the user's email and phone.
+    {
+      db3
+        .prepare('INSERT INTO admin (username, password_hash) VALUES (?, ?)')
+        .run('admin', bcrypt.hashSync('admin-password-123', 10));
+      const context = await browser3.newContext({ acceptDownloads: true });
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base3}/admin/login.html`, { waitUntil: 'domcontentloaded' });
+        await page.fill('input[name="username"]', 'admin');
+        await page.fill('input[name="password"]', 'admin-password-123');
+        await page.click('button[type="submit"]');
+        await page.waitForSelector('#user-rows', { timeout: 10000 });
+        await page.waitForFunction(
+          () => document.querySelectorAll('#user-rows tr').length > 0,
+          null,
+          { timeout: 10000 },
+        );
+        const rowsText = await page.textContent('#user-rows');
+        const waLink = await page.getAttribute('#user-rows a[href^="https://wa.me/"]', 'href');
+        const ok =
+          /e2e@example.com/.test(rowsText || '') &&
+          waLink === 'https://wa.me/919876543210';
+        console.log(`${ok ? 'PASS' : 'FAIL'}  admin users -> lists user with wa.me link`);
+        if (!ok) failures.push('admin users');
+        const downloadPromise = page.waitForEvent('download', { timeout: 10000 });
+        await page.click('#users-export');
+        const download = await downloadPromise;
+        const savePath = path.join(dir, download.suggestedFilename());
+        await download.saveAs(savePath);
+        const csv = await readFile(savePath, 'utf8');
+        const csvOk =
+          download.suggestedFilename().endsWith('.csv') &&
+          csv.includes('e2e@example.com') &&
+          csv.includes('919876543210');
+        console.log(`${csvOk ? 'PASS' : 'FAIL'}  admin users -> CSV export has email and phone`);
+        if (!csvOk) failures.push('admin csv export');
+      } catch (err) {
+        console.log(`FAIL  admin users -> ${err.message}`);
+        failures.push('admin users');
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Users list without an admin login is refused (401).
+    {
+      const res = await fetch(`${base3}/api/admin/users`);
+      const ok = res.status === 401;
+      console.log(`${ok ? 'PASS' : 'FAIL'}  admin users -> 401 without admin login`);
+      if (!ok) failures.push('admin users 401');
+    }
+  } finally {
+    await browser3.close();
+    await new Promise((resolve) => server.close(resolve));
+    db3.close();
+    await rm(dir, { recursive: true, force: true });
+    delete process.env.AI_CHAT_MOCK;
+  }
+}
 
 const passed = results.filter((r) => r.ok).length;
 console.log(`\nE2E: ${passed}/${results.length} tools passed${failures.length ? `; failures: ${failures.join(', ')}` : ''}`);

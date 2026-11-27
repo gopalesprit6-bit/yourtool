@@ -27,25 +27,30 @@ export async function verifyAdminPassword(db, username, password) {
   return bcrypt.compare(password, admin ? admin.password_hash : dummyHash);
 }
 
-export function createSession(db, secret = '') {
+export function createSession(db, secret = '', userId = null) {
   const id = crypto.randomUUID();
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  db.prepare('INSERT INTO sessions (id, token_hash, expires_at) VALUES (?, ?, ?)').run(
+  db.prepare('INSERT INTO sessions (id, token_hash, expires_at, user_id) VALUES (?, ?, ?, ?)').run(
     id,
     hashToken(token, secret),
     expiresAt,
+    userId,
   );
   return { cookieValue: `${id}.${token}`, expiresAt };
 }
 
 // Returns the session row when the cookie holds a valid, unexpired
 // token, otherwise null. Expired rows are cleaned up when seen.
+// user_id is null for an admin session and a user id for a user
+// session — the two are never interchangeable.
 export function verifySession(db, cookieValue, secret = '') {
   if (typeof cookieValue !== 'string') return null;
   const [id, token] = cookieValue.split('.');
   if (!id || !token) return null;
-  const row = db.prepare('SELECT token_hash, expires_at FROM sessions WHERE id = ?').get(id);
+  const row = db
+    .prepare('SELECT token_hash, expires_at, user_id FROM sessions WHERE id = ?')
+    .get(id);
   if (!row) return null;
   if (Date.now() > Date.parse(row.expires_at)) {
     db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
@@ -84,12 +89,28 @@ export function sessionCookieOptions() {
 }
 
 // Middleware for /api/admin/* (except login): rejects the request
-// unless the session cookie checks out.
+// unless the session cookie checks out as an ADMIN session. A user
+// session (user_id set) is not an admin session, even though both
+// live in the same table and share the cookie name.
 export function requireAdmin(db, secret = '') {
   return (req, res, next) => {
-    if (!verifySession(db, readSessionCookie(req), secret)) {
+    const session = verifySession(db, readSessionCookie(req), secret);
+    if (!session || session.user_id) {
       return res.status(401).json({ error: 'Not signed in' });
     }
+    next();
+  };
+}
+
+// Middleware for user-only endpoints: rejects unless the cookie
+// holds a valid USER session, and puts the user id on the request.
+export function requireUser(db, secret = '') {
+  return (req, res, next) => {
+    const session = verifySession(db, readSessionCookie(req), secret);
+    if (!session || !session.user_id) {
+      return res.status(401).json({ error: 'Please sign in' });
+    }
+    req.userId = session.user_id;
     next();
   };
 }

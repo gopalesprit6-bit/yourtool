@@ -11,7 +11,17 @@ export function publicRouter(db) {
   router.get('/site', (req, res) => {
     const brand = readBrand();
     const settings = readSettings(db);
-    res.json({ name: brand.name, tagline: brand.tagline, adsEnabled: settings.adsEnabled });
+    res.json({
+      name: brand.name,
+      tagline: brand.tagline,
+      adsEnabled: settings.adsEnabled,
+      // So the login page can hide the Google button and the account
+      // page can hide the upgrade buttons until they are set up.
+      googleConfigured: Boolean(process.env.GOOGLE_CLIENT_ID),
+      paymentsConfigured: Boolean(
+        process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET,
+      ),
+    });
   });
 
   router.get('/tools', (req, res) => {

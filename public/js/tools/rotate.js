@@ -1,6 +1,8 @@
 // Rotate tool page: rotates all pages, or just the ones listed.
 import {
   applyBrand,
+  checkToolUse,
+  showUpgradePrompt,
   downloadBytes,
   readFileBytes,
   reportEvent,
@@ -24,6 +26,11 @@ const picker = setupDropZone({
 runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();
   if (!files.length) return;
+  const allowance = await checkToolUse('rotate');
+  if (!allowance.allowed) {
+    showUpgradePrompt(allowance);
+    return;
+  }
   runBtn.disabled = true;
   setStatus(statusEl, 'Rotating…');
   try {

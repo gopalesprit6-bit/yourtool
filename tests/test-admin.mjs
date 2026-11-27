@@ -177,7 +177,8 @@ try {
   check('settings: port is a number', typeof settingsBody.port, 'number');
   check('settings: ads off by default', settingsBody.ads.adsEnabled, false);
   check('settings: premium off by default', settingsBody.ads.premiumEnabled, false);
-  check('settings: free daily limit default', settingsBody.ads.freeDailyLimit, 5);
+  check('settings: anon daily limit default', settingsBody.ads.anonDailyLimit, 5);
+  check('settings: free daily limit default', settingsBody.ads.freeDailyLimit, 15);
   check('settings: premium daily limit default', settingsBody.ads.premiumDailyLimit, 100);
 
   const settingsAnon = await fetch(`${base}/api/admin/settings`);

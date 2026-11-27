@@ -1,6 +1,8 @@
 // Watermark tool page: stamps diagonal text on every page.
 import {
   applyBrand,
+  checkToolUse,
+  showUpgradePrompt,
   downloadBytes,
   readFileBytes,
   reportEvent,
@@ -30,6 +32,11 @@ const picker = setupDropZone({
 runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();
   if (!files.length) return;
+  const allowance = await checkToolUse('watermark');
+  if (!allowance.allowed) {
+    showUpgradePrompt(allowance);
+    return;
+  }
   runBtn.disabled = true;
   setStatus(statusEl, 'Adding the watermark…');
   try {

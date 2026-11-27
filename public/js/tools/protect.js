@@ -2,6 +2,8 @@
 // used in the browser to encrypt — it is never sent anywhere.
 import {
   applyBrand,
+  checkToolUse,
+  showUpgradePrompt,
   downloadBytes,
   readFileBytes,
   reportEvent,
@@ -30,6 +32,11 @@ runBtn.addEventListener('click', async () => {
   const ownerPassword = document.getElementById('owner-password').value;
   if (!userPassword) {
     showToast('Enter a password first.', 'error');
+    return;
+  }
+  const allowance = await checkToolUse('protect');
+  if (!allowance.allowed) {
+    showUpgradePrompt(allowance);
     return;
   }
   runBtn.disabled = true;

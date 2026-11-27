@@ -5,6 +5,7 @@ import {
   reportEvent,
   setStatus,
   setupDropZone,
+  showUpgradePrompt,
 } from '../common.js';
 
 const MAX_BYTES = 25 * 1024 * 1024; // 25 MB, same as the server limit
@@ -35,6 +36,19 @@ runBtn.addEventListener('click', async () => {
     const form = new FormData();
     form.append('file', file);
     const res = await fetch('/api/convert/pdf-to-word', { method: 'POST', body: form });
+    if (res.status === 429) {
+      // Daily limit reached — the server says which upgrade applies.
+      const body = await res.json().catch(() => ({}));
+      showUpgradePrompt({
+        allowed: false,
+        upgrade: body.upgrade || 'signup',
+        limit: body.limit,
+        message: body.error,
+      });
+      setStatus(statusEl, body.error || 'Daily limit reached for this tool.', 'error');
+      reportEvent('pdf-to-word', false);
+      return;
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(body.error || 'Conversion failed');

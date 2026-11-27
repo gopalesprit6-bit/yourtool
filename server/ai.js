@@ -1,0 +1,66 @@
+import { buildSystemPrompt } from './knowledge.js';
+
+// Talks to Google Gemini (free tier) for the chat widget. The API key
+// lives only in .env and only on the server — the browser never sees
+// it, and this module never logs it. The fetch implementation can be
+// swapped in tests, so no test ever calls Google.
+
+export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const GEMINI_URL = (model) =>
+  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+export function isChatConfigured() {
+  return Boolean(process.env.GEMINI_API_KEY);
+}
+
+// Asks Gemini one question. history is an array of {role, text}
+// pairs ('user' or 'model') for the conversation so far — the newest
+// question is message, and history holds everything before it.
+// Throws an Error with a short, user-safe message when Gemini cannot
+// be reached or the key is missing.
+export async function askGemini({ message, history = [] }, { fetchImpl = fetch } = {}) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    const err = new Error('AI chat is not set up yet');
+    err.code = 'NOT_CONFIGURED';
+    throw err;
+  }
+  const contents = [
+    ...history
+      .filter((item) => item && typeof item.text === 'string' && item.text.trim())
+      .slice(-10)
+      .map((item) => ({
+        role: item.role === 'model' ? 'model' : 'user',
+        parts: [{ text: item.text }],
+      })),
+    { role: 'user', parts: [{ text: message }] },
+  ];
+  const res = await fetchImpl(GEMINI_URL(process.env.GEMINI_MODEL || GEMINI_MODEL), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: buildSystemPrompt() }] },
+      contents,
+      generationConfig: { temperature: 0.7, maxOutputTokens: 600 },
+    }),
+  });
+  if (!res.ok) {
+    // The body may hold a Google error message — log it server-side
+    // in the caller, never send it to the browser as-is.
+    const err = new Error('The AI service did not answer');
+    err.code = 'AI_FAILED';
+    err.status = res.status;
+    throw err;
+  }
+  const data = await res.json();
+  const reply = data?.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text || '')
+    .join('')
+    .trim();
+  if (!reply) {
+    const err = new Error('The AI service gave an empty answer');
+    err.code = 'AI_EMPTY';
+    throw err;
+  }
+  return reply;
+}

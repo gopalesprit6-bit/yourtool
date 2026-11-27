@@ -69,16 +69,53 @@
   </section>
 
   <section>
+    <h2>Users</h2>
+    <p class="note">Every email and phone number users sign up with, in one place — for website-related messages only. Never share this list, and never paste it anywhere public. <span id="users-count"></span></p>
+    <p>
+      <input id="users-search" type="search" placeholder="Search name, email, or phone…" aria-label="Search users">
+      <button id="users-search-btn" class="secondary" type="button">Search</button>
+      <a id="users-export" class="secondary" href="/api/admin/users/export" style="text-decoration:none; display:inline-block; padding:.6rem 1rem; border:1px solid #d4d4d8; border-radius:6px; background:#fff; color:#18181b;">Download CSV</a>
+    </p>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Email</th><th>Phone</th><th>Method</th><th>Plan</th><th>Expires</th><th>Last active</th><th>Signed up</th><th></th></tr>
+      </thead>
+      <tbody id="user-rows"></tbody>
+    </table>
+    <p id="users-error" class="error" role="alert" hidden></p>
+    <p id="users-empty" class="note" hidden>No users yet — accounts appear here as soon as someone signs up.</p>
+  </section>
+
+  <section>
+    <h2>Email users</h2>
+    <p class="note" id="email-status">One email to every registered user, all addresses in BCC so nobody sees anyone else's address.</p>
+    <form id="email-form">
+      <label>Subject
+        <input name="subject" type="text" required maxlength="200">
+      </label>
+      <label>Message
+        <textarea name="message" required maxlength="5000" rows="5" style="display:block; width:100%; max-width:640px; box-sizing:border-box; margin-top:.35rem; padding:.55rem .65rem; border:1px solid #d4d4d8; border-radius:6px; font:inherit;"></textarea>
+      </label>
+      <p id="email-message" class="note" role="status" hidden></p>
+      <button type="submit">Send to all users</button>
+    </form>
+    <p class="note">If sending is not set up yet, use the CSV download above and mail users from your own Gmail instead. To set it up, add SMTP_HOST, SMTP_USER and SMTP_PASS (a Gmail app password) to .env — see the README.</p>
+  </section>
+
+  <section>
     <h2>Ads &amp; Premium</h2>
-    <p class="note">Ad slots on the tool pages stay hidden until ads are switched on. No ad network is wired in yet — the slot is a placeholder for later. Premium mode only changes the daily limit for the server-side tools (PDF to Word, OCR); there are no accounts and no payments yet.</p>
+    <p class="note">Ad slots on the tool pages stay hidden until ads are switched on. No ad network is wired in yet — the slot is a placeholder for later. The daily limits below are per tool, per day (the day ends at midnight IST): anonymous visitors get the first limit, signed-up free users the second, Premium users the third.</p>
     <p class="note">Custom ad (your own poster or video): this is controlled from Firebase, not from here. Open the <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase console</a>, edit the <code>site/ads</code> document — <code>enabled</code> to switch it on or off, <code>type</code> to <code>image</code> or <code>video</code>, <code>mediaUrl</code> to the poster/video link, <code>linkUrl</code> to where a click goes — and the panel updates the next time any page loads. The Firebase project settings live in <code>public/js/firebase-config.js</code>.</p>
     <form id="ads-form">
       <label class="checkbox-row"><input name="adsEnabled" type="checkbox"> Show ad slots on tool pages</label>
       <label class="checkbox-row"><input name="premiumEnabled" type="checkbox"> Premium mode (higher daily limit)</label>
-      <label>Free daily limit (server-side conversions per visitor)
+      <label>Anonymous daily limit (per tool, no account)
+        <input name="anonDailyLimit" type="number" min="0" max="10000" step="1" required>
+      </label>
+      <label>Free daily limit (per tool, signed-up users)
         <input name="freeDailyLimit" type="number" min="0" max="10000" step="1" required>
       </label>
-      <label>Premium daily limit (server-side conversions per visitor)
+      <label>Premium daily limit (per tool, Premium users)
         <input name="premiumDailyLimit" type="number" min="0" max="10000" step="1" required>
       </label>
       <p id="ads-message" class="note" role="status" hidden></p>

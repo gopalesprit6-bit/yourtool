@@ -14,6 +14,13 @@ import {
 import { readBrand } from './brand.js';
 import { readSettings } from './limits.js';
 import { TOOLS } from './tools.js';
+import {
+  findUserById,
+  hashUserPassword,
+  setPlan,
+  userAdminRow,
+} from './users.js';
+import { isMailConfigured, sendMailToUsers } from './mail.js';
 
 const genericLoginError = 'Invalid username or password';
 
@@ -111,13 +118,139 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
       port,
       dbPath,
       toolsCount: db.prepare('SELECT COUNT(*) AS n FROM tools').get().n,
+      usersCount: db.prepare('SELECT COUNT(*) AS n FROM users').get().n,
+      mailConfigured: isMailConfigured(),
       ads: settings,
     });
   });
 
+  // --- Users: every registered email and phone number, in one place.
+  // Admin-only, always. These addresses never appear on a public page,
+  // never in the repo, and never in logs — they are for
+  // website-related messages to users only.
+
+  router.get('/users', adminOnly, (req, res) => {
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const rows = search
+      ? db
+          .prepare(
+            'SELECT * FROM users WHERE name LIKE ? OR email LIKE ? OR phone LIKE ? ORDER BY created_at DESC',
+          )
+          .all(`%${search}%`, `%${search}%`, `%${search}%`)
+      : db.prepare('SELECT * FROM users ORDER BY created_at DESC').all();
+    res.json({ users: rows.map(userAdminRow) });
+  });
+
+  // CSV download: name, email, phone — the list Gopal mails from his
+  // own Gmail. A plain download, so the admin's own cookie sends the
+  // request; the filename carries the date.
+  router.get('/users/export', adminOnly, (req, res) => {
+    const rows = db.prepare('SELECT * FROM users ORDER BY created_at DESC').all();
+    const escape = (value) => {
+      const text = value === null || value === undefined ? '' : String(value);
+      return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+    };
+    const lines = ['name,email,phone,signup_method,plan,plan_expires_at,signup_date'];
+    for (const user of rows) {
+      const row = userAdminRow(user);
+      lines.push(
+        [
+          escape(row.name),
+          escape(row.email),
+          escape(row.phone || ''),
+          escape(row.method),
+          escape(row.plan),
+          escape(row.planExpiresAt || ''),
+          escape(row.createdAt),
+        ].join(','),
+      );
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="pdfkaro-users-${day}.csv"`);
+    res.send(lines.join('\n') + '\n');
+  });
+
+  // Change a user's plan. Premium needs a number of days (the plan
+  // runs that long from today); 'free' clears the plan and its expiry.
+  router.post('/users/:id/plan', adminOnly, (req, res) => {
+    const user = findUserById(db, Number(req.params.id));
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+    const { plan, days } = req.body ?? {};
+    if (plan === 'premium') {
+      const n = Number(days);
+      if (!Number.isInteger(n) || n < 1 || n > 3650) {
+        return res.status(400).json({ error: '"days" must be a whole number from 1 to 3650.' });
+      }
+      const expires = new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString();
+      setPlan(db, user.id, 'premium', expires);
+    } else if (plan === 'free') {
+      setPlan(db, user.id, 'free');
+    } else {
+      return res.status(400).json({ error: 'Plan must be "free" or "premium".' });
+    }
+    res.json({ ok: true, user: userAdminRow(findUserById(db, user.id)) });
+  });
+
+  // Sets a new password for a user (for example when they forgot
+  // theirs — there is no reset email yet). Signs that user out
+  // everywhere, so an old session cannot keep working.
+  router.post('/users/:id/reset-password', adminOnly, async (req, res) => {
+    const user = findUserById(db, Number(req.params.id));
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+    const { newPassword } = req.body ?? {};
+    if (typeof newPassword !== 'string' || newPassword.length < 10) {
+      return res.status(400).json({ error: 'New password must be at least 10 characters.' });
+    }
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+      await hashUserPassword(newPassword),
+      user.id,
+    );
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+    res.json({ ok: true });
+  });
+
+  // --- Email users ---
+
+  // Sends one email to every registered user (all addresses in BCC).
+  // Only works when SMTP is configured in .env; otherwise it says so
+  // and the admin uses the CSV export instead. One send a minute at
+  // most, so a double-click cannot mail everyone twice.
+  let lastEmailAt = 0;
+  router.post('/email', adminOnly, async (req, res) => {
+    const { subject, message } = req.body ?? {};
+    if (typeof subject !== 'string' || !subject.trim() || subject.length > 200) {
+      return res.status(400).json({ error: 'Subject is required (up to 200 characters).' });
+    }
+    if (typeof message !== 'string' || !message.trim() || message.length > 5000) {
+      return res.status(400).json({ error: 'Message is required (up to 5000 characters).' });
+    }
+    if (!isMailConfigured()) {
+      return res.status(503).json({
+        error:
+          'Email sending is not set up yet. Download the CSV export and mail users from your own Gmail instead.',
+        configured: false,
+      });
+    }
+    if (Date.now() - lastEmailAt < 60 * 1000) {
+      return res.status(429).json({ error: 'Wait a minute before sending another email.' });
+    }
+    try {
+      const result = await sendMailToUsers(db, { subject: subject.trim(), message: message.trim() });
+      lastEmailAt = Date.now();
+      res.json({ ok: true, recipients: result.recipients });
+    } catch (err) {
+      console.error('Admin email failed:', err.code || err.message);
+      if (err.code === 'NOT_CONFIGURED') {
+        return res.status(503).json({ error: 'Email sending is not set up yet.', configured: false });
+      }
+      res.status(502).json({ error: 'The email could not be sent. Check the SMTP settings.' });
+    }
+  });
+
   // Ads and premium settings. Every field is optional — only the ones
   // sent are changed. Limits must be whole numbers between 0 and 10000;
-  // a limit of 0 switches the server-side tools off for that tier.
+  // a limit of 0 switches the tools off for that tier.
   router.post('/settings', adminOnly, (req, res) => {
     const body = req.body ?? {};
     const changes = {};
@@ -139,6 +272,7 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
     const error =
       setBool('ads_enabled', 'adsEnabled') ||
       setBool('premium_enabled', 'premiumEnabled') ||
+      setLimit('anon_daily_limit', 'anonDailyLimit') ||
       setLimit('free_daily_limit', 'freeDailyLimit') ||
       setLimit('premium_daily_limit', 'premiumDailyLimit');
     if (error) return res.status(400).json({ error });

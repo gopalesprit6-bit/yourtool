@@ -1,6 +1,8 @@
 // Compress tool page: renders pages to JPEG and rebuilds a smaller PDF.
 import {
   applyBrand,
+  checkToolUse,
+  showUpgradePrompt,
   downloadBytes,
   formatBytes,
   readFileBytes,
@@ -31,6 +33,11 @@ const picker = setupDropZone({
 runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();
   if (!files.length) return;
+  const allowance = await checkToolUse('compress');
+  if (!allowance.allowed) {
+    showUpgradePrompt(allowance);
+    return;
+  }
   runBtn.disabled = true;
   setStatus(statusEl, 'Compressing — this can take a few seconds for long PDFs…');
   try {

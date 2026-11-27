@@ -1,6 +1,8 @@
 // Merge tool page: wires the drop zone to mergePdfs and downloads the result.
 import {
   applyBrand,
+  checkToolUse,
+  showUpgradePrompt,
   downloadBytes,
   readFileBytes,
   reportEvent,
@@ -26,6 +28,11 @@ const picker = setupDropZone({
 runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();
   if (files.length < 2) return;
+  const allowance = await checkToolUse('merge');
+  if (!allowance.allowed) {
+    showUpgradePrompt(allowance);
+    return;
+  }
   runBtn.disabled = true;
   setStatus(statusEl, 'Merging your PDFs…');
   try {

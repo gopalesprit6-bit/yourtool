@@ -2,6 +2,8 @@
 // Leave the password blank for a PDF that only has owner restrictions.
 import {
   applyBrand,
+  checkToolUse,
+  showUpgradePrompt,
   downloadBytes,
   readFileBytes,
   reportEvent,
@@ -25,6 +27,11 @@ const picker = setupDropZone({
 runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();
   if (!files.length) return;
+  const allowance = await checkToolUse('unlock');
+  if (!allowance.allowed) {
+    showUpgradePrompt(allowance);
+    return;
+  }
   runBtn.disabled = true;
   setStatus(statusEl, 'Unlocking your PDF…');
   try {

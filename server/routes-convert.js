@@ -20,7 +20,7 @@ import {
   WidthType,
 } from 'docx';
 import Tesseract from 'tesseract.js';
-import { dailyRemaining, recordDailyUse } from './limits.js';
+import { recordToolUse, requireToolLimit } from './tiers.js';
 import { projectRoot } from './paths.js';
 
 // Where tesseract keeps its language data. Under data/ (gitignored) so
@@ -307,7 +307,7 @@ async function renderPageToPng(pdf, pageNumber) {
   return canvas.toBuffer('image/png');
 }
 
-export function convertRouter(db) {
+export function convertRouter(db, { sessionSecret = '' } = {}) {
   const router = Router();
   // Read here, not at module load, so tests can set it before creating
   // the app.
@@ -323,19 +323,11 @@ export function convertRouter(db) {
     };
   }
 
-  // Daily allowance for the server-side tools (free vs premium limits,
-  // set in the admin dashboard). Only checks here — the use is recorded
+  // Daily allowance for this tool, by tier: anonymous 5, signed-up
+  // free 15, Premium 100 a day (midnight IST). The use is recorded
   // after a successful conversion, so a failed request costs nothing.
   function requireDailyLimit(slug) {
-    return (req, res, next) => {
-      const result = dailyRemaining(db, req.ip, slug);
-      if (!result.allowed) {
-        return res.status(429).json({
-          error: `Daily limit reached for this tool (${result.limit} per day). Try again tomorrow.`,
-        });
-      }
-      next();
-    };
+    return requireToolLimit(db, sessionSecret, slug);
   }
 
   // Same shape as POST /api/events: tool slug, ok flag, timestamp.
@@ -362,7 +354,7 @@ export function convertRouter(db) {
       try {
         const docx = await pdfToDocx(file.buffer);
         recordEvent('pdf-to-word', true);
-        recordDailyUse(db, req.ip, 'pdf-to-word');
+        recordToolUse(db, req.toolIdentity, 'pdf-to-word');
         // Keep the original name, minus anything that could break a header.
         const base =
           (file.originalname || 'document')
@@ -434,7 +426,7 @@ export function convertRouter(db) {
           texts.push((data.text || '').trim());
         }
         recordEvent('ocr', true);
-        recordDailyUse(db, req.ip, 'ocr');
+        recordToolUse(db, req.toolIdentity, 'ocr');
         res.json({ text: texts.join('\n\n'), pages, language: lang });
       } catch (err) {
         console.error(err);

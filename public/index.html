@@ -17,6 +17,7 @@
     <a href="/tools/compress.html">Compress</a>
     <a href="/tools/protect.html">Protect</a>
     <a href="/about.html">About</a>
+    <a href="/account.html">Account</a>
   </nav>
 </header>
   <main>
@@ -123,6 +124,30 @@
       <h2>Private by design</h2>
       <p>Your files never leave your device. Every tool on this site runs entirely in your browser — there is no upload, no server-side copy, and nothing to delete afterwards. Closing the tab clears your files from memory.</p>
     </div>
+
+    <h2 id="pricing">Plans</h2>
+    <div class="pricing">
+      <div class="price-card">
+        <h3>Free</h3>
+        <p class="price">₹0</p>
+        <ul>
+          <li>5 uses of every tool, every day — no account needed</li>
+          <li>Sign up free for 15 uses a day</li>
+          <li>30 AI chat messages a day</li>
+        </ul>
+        <p><a class="btn-secondary" href="/signup.html">Sign up free</a></p>
+      </div>
+      <div class="price-card premium">
+        <h3>Premium</h3>
+        <p class="price">₹99 <span class="hint">/ month</span> · ₹799 <span class="hint">/ year</span></p>
+        <ul>
+          <li>100 uses of every tool, every day</li>
+          <li>200 AI chat messages a day</li>
+          <li>Tied to your email, for 30 or 365 days</li>
+        </ul>
+        <p><a class="btn-primary" href="/account.html#pricing">Go Premium</a></p>
+      </div>
+    </div>
   </main>
 <footer class="site-footer">
   <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
@@ -135,5 +160,6 @@
   <script src="/vendor/firebase-app-compat.js"></script>
   <script src="/vendor/firebase-firestore-compat.js"></script>
   <script type="module" src="/js/custom-ad.js"></script>
+<script type="module" src="/js/chat.js"></script>
 </body>
 </html>

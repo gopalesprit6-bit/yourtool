@@ -6,6 +6,9 @@ import { defaultDbPath, openDatabase } from './db.js';
 import { publicRouter } from './routes-public.js';
 import { convertRouter } from './routes-convert.js';
 import { adminRouter } from './routes-admin.js';
+import { authRouter } from './routes-auth.js';
+import { aiRouter } from './routes-ai.js';
+import { paymentsRouter } from './routes-payments.js';
 import { readBrand } from './brand.js';
 import { loadEnv } from './env.js';
 import { projectRoot } from './paths.js';
@@ -24,8 +27,12 @@ const publicDir = path.join(projectRoot, 'public');
 // Firestore document (which nobody but the console can write), never
 // from a visitor. The Firebase SDK itself is vendored in public/vendor/,
 // so no CDN host is needed here.
+//
+// Razorpay Checkout (checkout.razorpay.com) is the second exception:
+// the account page loads it only when a signed-in user clicks Buy,
+// and only once payments are configured. Nothing else loads it.
 const CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; " +
   "connect-src 'self' https://firestore.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'";
 
 // Builds the app without starting it, so tests can import it and listen
@@ -73,7 +80,10 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
   app.use(express.static(publicDir));
 
   app.use('/api', publicRouter(db));
-  app.use('/api', convertRouter(db));
+  app.use('/api', convertRouter(db, { sessionSecret: secret }));
+  app.use('/api', authRouter(db, { sessionSecret: secret }));
+  app.use('/api', aiRouter(db, { sessionSecret: secret }));
+  app.use('/api', paymentsRouter(db, { sessionSecret: secret }));
   app.use('/api/admin', adminRouter(db, { sessionSecret: secret, dbPath, port }));
 
   // Never leak internals to the client — log the real error here and

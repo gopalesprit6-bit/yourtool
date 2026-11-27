@@ -2,6 +2,8 @@
 // JSZip is loaded as a classic script (window.JSZip) — it ships no ESM build.
 import {
   applyBrand,
+  checkToolUse,
+  showUpgradePrompt,
   downloadBlob,
   readFileBytes,
   reportEvent,
@@ -25,6 +27,11 @@ const picker = setupDropZone({
 runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();
   if (!files.length) return;
+  const allowance = await checkToolUse('pdf-to-jpg');
+  if (!allowance.allowed) {
+    showUpgradePrompt(allowance);
+    return;
+  }
   runBtn.disabled = true;
   setStatus(statusEl, 'Rendering pages to JPG…');
   try {

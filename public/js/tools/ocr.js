@@ -5,6 +5,7 @@ import {
   reportEvent,
   setStatus,
   setupDropZone,
+  showUpgradePrompt,
 } from '../common.js';
 
 const MAX_BYTES = 25 * 1024 * 1024; // 25 MB, same as the server limit
@@ -44,6 +45,16 @@ runBtn.addEventListener('click', async () => {
     form.append('lang', langSelect.value);
     const res = await fetch('/api/ocr', { method: 'POST', body: form });
     const body = await res.json();
+    if (res.status === 429) {
+      // Daily limit reached — the server says which upgrade applies.
+      showUpgradePrompt({
+        allowed: false,
+        upgrade: body.upgrade || 'signup',
+        limit: body.limit,
+        message: body.error,
+      });
+      throw new Error(body.error || 'Daily limit reached for this tool');
+    }
     if (!res.ok) throw new Error(body.error || 'Could not read any text');
     lastText = body.text || '';
     lastName = file.name.replace(/\.[^.]+$/, '') + '.txt';

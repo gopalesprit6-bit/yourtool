@@ -3,6 +3,8 @@
 // so the user downloads each part from its link instead.)
 import {
   applyBrand,
+  checkToolUse,
+  showUpgradePrompt,
   readFileBytes,
   reportEvent,
   setStatus,
@@ -27,6 +29,11 @@ runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();
   if (!files.length) return;
   const ranges = document.getElementById('ranges').value;
+  const allowance = await checkToolUse('split');
+  if (!allowance.allowed) {
+    showUpgradePrompt(allowance);
+    return;
+  }
   runBtn.disabled = true;
   setStatus(statusEl, 'Splitting your PDF…');
   resultEl.hidden = true;

@@ -109,9 +109,158 @@ async function loadSettings() {
   const form = document.getElementById('ads-form');
   form.adsEnabled.checked = settings.ads.adsEnabled;
   form.premiumEnabled.checked = settings.ads.premiumEnabled;
+  form.anonDailyLimit.value = settings.ads.anonDailyLimit;
   form.freeDailyLimit.value = settings.ads.freeDailyLimit;
   form.premiumDailyLimit.value = settings.ads.premiumDailyLimit;
+  const emailStatus = document.getElementById('email-status');
+  if (!settings.mailConfigured) {
+    emailStatus.textContent =
+      'Email sending is not set up yet — the button below will say so. Use the CSV download in the Users section and mail users from your own Gmail instead.';
+  }
 }
+
+// Users: every registered email and phone number, in one place.
+// The table is admin-only; the wa.me link opens a WhatsApp chat with
+// that user in your own WhatsApp — no bulk sending is built in.
+function formatDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString();
+}
+
+async function loadUsers() {
+  const errorBox = document.getElementById('users-error');
+  errorBox.hidden = true;
+  const search = document.getElementById('users-search').value.trim();
+  const res = await api(`/users${search ? `?search=${encodeURIComponent(search)}` : ''}`);
+  const data = await res.json();
+  const rows = document.getElementById('user-rows');
+  rows.innerHTML = '';
+  document.getElementById('users-empty').hidden = data.users.length > 0;
+  document.getElementById('users-count').textContent =
+    data.users.length === 1 ? '1 user.' : `${data.users.length} users.`;
+  for (const user of data.users) {
+    const row = document.createElement('tr');
+
+    const name = document.createElement('td');
+    name.textContent = user.name;
+    const email = document.createElement('td');
+    email.textContent = user.email;
+    const phone = document.createElement('td');
+    if (user.phone) {
+      const link = document.createElement('a');
+      link.href = `https://wa.me/${user.phone}`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = `+${user.phone} ↗`;
+      phone.appendChild(link);
+    } else {
+      phone.textContent = '—';
+    }
+    const method = document.createElement('td');
+    method.textContent = user.method;
+    const plan = document.createElement('td');
+    plan.textContent = user.plan === 'premium' ? 'Premium' : 'Free';
+    const expires = document.createElement('td');
+    expires.textContent = formatDate(user.planExpiresAt);
+    const active = document.createElement('td');
+    active.textContent = formatDate(user.lastActiveAt);
+    const created = document.createElement('td');
+    created.textContent = formatDate(user.createdAt);
+
+    const actions = document.createElement('td');
+    const planSelect = document.createElement('select');
+    planSelect.setAttribute('aria-label', `Plan for ${user.name}`);
+    for (const [value, label] of [['free', 'Free'], ['premium', 'Premium']]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      if (user.plan === value) option.selected = true;
+      planSelect.appendChild(option);
+    }
+    const daysInput = document.createElement('input');
+    daysInput.type = 'number';
+    daysInput.min = '1';
+    daysInput.max = '3650';
+    daysInput.value = '30';
+    daysInput.style.width = '64px';
+    daysInput.title = 'Days of Premium (only when changing to Premium)';
+    daysInput.setAttribute('aria-label', 'Days of Premium');
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'button';
+    applyBtn.className = 'secondary';
+    applyBtn.textContent = 'Set plan';
+    applyBtn.addEventListener('click', async () => {
+      const update = await api(`/users/${user.id}/plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plan: planSelect.value,
+          days: Number(daysInput.value) || 30,
+        }),
+      });
+      if (!update.ok) {
+        const data = await update.json().catch(() => ({}));
+        errorBox.textContent = data.error || 'Could not change the plan.';
+        errorBox.hidden = false;
+        return;
+      }
+      await loadUsers();
+    });
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'secondary';
+    resetBtn.textContent = 'Reset password';
+    resetBtn.addEventListener('click', async () => {
+      const next = window.prompt(`New password for ${user.name} (at least 10 characters):`);
+      if (next === null) return;
+      const update = await api(`/users/${user.id}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: next }),
+      });
+      if (!update.ok) {
+        const data = await update.json().catch(() => ({}));
+        errorBox.textContent = data.error || 'Could not reset the password.';
+        errorBox.hidden = false;
+        return;
+      }
+      errorBox.textContent = `Password reset for ${user.name}. Tell them the new password yourself — it is not emailed.`;
+      errorBox.className = 'note ok';
+      errorBox.hidden = false;
+    });
+    actions.append(planSelect, daysInput, applyBtn, resetBtn);
+
+    row.append(name, email, phone, method, plan, expires, active, created, actions);
+    rows.appendChild(row);
+  }
+}
+
+document.getElementById('users-search-btn').addEventListener('click', loadUsers);
+document.getElementById('users-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    loadUsers();
+  }
+});
+
+document.getElementById('email-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = document.getElementById('email-message');
+  message.hidden = true;
+  const form = new FormData(event.target);
+  const res = await api('/email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subject: form.get('subject'), message: form.get('message') }),
+  });
+  const data = await res.json().catch(() => ({}));
+  message.textContent = res.ok
+    ? `Sent to ${data.recipients} user${data.recipients === 1 ? '' : 's'}.`
+    : data.error || 'Could not send the email.';
+  message.className = res.ok ? 'note ok' : 'note error';
+  message.hidden = false;
+  if (res.ok) event.target.reset();
+});
 
 document.getElementById('ads-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -124,6 +273,7 @@ document.getElementById('ads-form').addEventListener('submit', async (event) => 
     body: JSON.stringify({
       adsEnabled: form.adsEnabled.checked,
       premiumEnabled: form.premiumEnabled.checked,
+      anonDailyLimit: Number(form.anonDailyLimit.value),
       freeDailyLimit: Number(form.freeDailyLimit.value),
       premiumDailyLimit: Number(form.premiumDailyLimit.value),
     }),
@@ -179,4 +329,5 @@ document.getElementById('password-form').addEventListener('submit', async (event
   const stats = await loadStats();
   await loadTools(stats);
   await loadSettings();
+  await loadUsers();
 })();
