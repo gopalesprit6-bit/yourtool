@@ -6,7 +6,6 @@ import {
   createSession,
   deleteSession,
   readSessionCookie,
-  requireUser,
   sessionCookieOptions,
   verifySession,
 } from './auth.js';
@@ -17,10 +16,7 @@ import {
   findUserById,
   hashUserPassword,
   isValidEmail,
-  isValidPhone,
-  normalizePhone,
   updateLastActive,
-  updatePhone,
   userPublic,
   verifyUserPassword,
 } from './users.js';
@@ -74,7 +70,7 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
   }
 
   router.post('/auth/signup', async (req, res) => {
-    const { name, email, password, phone } = req.body ?? {};
+    const { name, email, password } = req.body ?? {};
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) {
       return res.status(400).json({ error: 'Please enter your name.' });
     }
@@ -84,9 +80,6 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
     if (typeof password !== 'string' || password.length < 10) {
       return res.status(400).json({ error: 'Password must be at least 10 characters.' });
     }
-    if (!isValidPhone(phone)) {
-      return res.status(400).json({ error: 'That phone number does not look right.' });
-    }
     if (findUserByEmail(db, email)) {
       return res.status(409).json({ error: 'An account with this email already exists. Try signing in.' });
     }
@@ -95,7 +88,6 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
       email,
       passwordHash: await hashUserPassword(password),
       provider: 'email',
-      phone: phone ? normalizePhone(phone) : null,
     });
     signInUser(db, sessionSecret, res, user);
     res.status(201).json({ ok: true, user: userPublic(user) });
@@ -134,23 +126,10 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
     res.json({
       signedIn: true,
       user: userPublic(user),
-      phone: user.phone || null,
       usedToday: totalUsedToday(db, identity),
       aiUsedToday: ai.used,
       aiLimit: ai.limit,
     });
-  });
-
-  // Lets a signed-in user add or change their phone number from the
-  // account page. Google sign-ups have no phone at signup, so this is
-  // how they add one. Empty clears it.
-  router.post('/auth/me/phone', requireUser(db, sessionSecret), (req, res) => {
-    const { phone } = req.body ?? {};
-    if (!isValidPhone(phone)) {
-      return res.status(400).json({ error: 'That phone number does not look right.' });
-    }
-    const user = updatePhone(db, req.userId, phone);
-    res.json({ ok: true, phone: user.phone || null });
   });
 
   // --- Google sign-in ---

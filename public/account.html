@@ -39,18 +39,6 @@
       <button id="sign-out" class="btn-secondary" type="button">Sign out</button>
     </div>
 
-    <h2>Phone number</h2>
-    <div class="auth-card">
-      <form id="phone-form">
-        <label>Phone number (optional)
-          <input name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210">
-          <span class="hint">For WhatsApp updates about the site, if you want them. Leave it empty to remove it.</span>
-        </label>
-        <p id="phone-message" class="hint" role="status" hidden></p>
-        <button type="submit" class="btn-primary">Save phone number</button>
-      </form>
-    </div>
-
     <h2 id="pricing">Go Premium</h2>
     <div class="pricing">
       <div class="price-card">
@@ -104,8 +92,6 @@
       : 'No expiry — free accounts never expire.';
     document.getElementById('uses-today').textContent = me.usedToday;
     document.getElementById('ai-today').textContent = `${me.aiUsedToday} of ${me.aiLimit}`;
-    const phoneForm = document.getElementById('phone-form');
-    phoneForm.phone.value = me.phone || '';
 
     // Upgrade buttons appear only once payments are wired up.
     const status = await (await fetch('/api/payments/status')).json().catch(() => ({ configured: false }));
@@ -120,22 +106,6 @@
   document.getElementById('sign-out')?.addEventListener('click', async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.href = '/index.html';
-  });
-
-  document.getElementById('phone-form')?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const message = document.getElementById('phone-message');
-    message.hidden = true;
-    const form = new FormData(event.target);
-    const res = await fetch('/api/auth/me/phone', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: form.get('phone') || '' }),
-    });
-    const data = await res.json().catch(() => ({}));
-    message.textContent = res.ok ? 'Saved.' : data.error || 'Could not save the phone number.';
-    message.className = res.ok ? 'hint ok' : 'hint error';
-    message.hidden = false;
   });
 
   // Razorpay checkout: loaded only when the user clicks Buy, and only

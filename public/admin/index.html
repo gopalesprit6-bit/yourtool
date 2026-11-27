@@ -70,15 +70,15 @@
 
   <section>
     <h2>Users</h2>
-    <p class="note">Every email and phone number users sign up with, in one place — for website-related messages only. Never share this list, and never paste it anywhere public. <span id="users-count"></span></p>
+    <p class="note">Every email users sign up with, in one place — for website-related messages only. Never share this list, and never paste it anywhere public. <span id="users-count"></span></p>
     <p>
-      <input id="users-search" type="search" placeholder="Search name, email, or phone…" aria-label="Search users">
+      <input id="users-search" type="search" placeholder="Search name or email…" aria-label="Search users">
       <button id="users-search-btn" class="secondary" type="button">Search</button>
       <a id="users-export" class="secondary" href="/api/admin/users/export" style="text-decoration:none; display:inline-block; padding:.6rem 1rem; border:1px solid #d4d4d8; border-radius:6px; background:#fff; color:#18181b;">Download CSV</a>
     </p>
     <table>
       <thead>
-        <tr><th>Name</th><th>Email</th><th>Phone</th><th>Method</th><th>Plan</th><th>Expires</th><th>Last active</th><th>Signed up</th><th></th></tr>
+        <tr><th>Name</th><th>Email</th><th>Method</th><th>Plan</th><th>Expires</th><th>Last active</th><th>Signed up</th><th></th></tr>
       </thead>
       <tbody id="user-rows"></tbody>
     </table>

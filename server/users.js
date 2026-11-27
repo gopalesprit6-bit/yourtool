@@ -34,35 +34,12 @@ export function hashUserPassword(password) {
   return bcrypt.hash(password, 10);
 }
 
-// Phone numbers are optional, and they arrive in all shapes:
-// "+91 98765 43210", "9876543210", "09876543210", "+919876543210".
-// Normalised form is digits only, with the country code — that is
-// exactly what a wa.me link needs. An Indian 10-digit number gets +91
-// by default; anything else must already carry its country code.
-// Returns the normalised digits, or null when the input is unusable.
-export function normalizePhone(phone) {
-  if (phone === null || phone === undefined) return null;
-  const cleaned = String(phone).replace(/[\s\-()]/g, '');
-  if (cleaned === '') return null;
-  const digits = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
-  if (!/^\d+$/.test(digits)) return null;
-  if (digits.length === 10) return `91${digits}`;
-  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
-  if (digits.length >= 10 && digits.length <= 15) return digits;
-  return null;
-}
-
-export function isValidPhone(phone) {
-  if (phone === null || phone === undefined || String(phone).trim() === '') return true;
-  return normalizePhone(phone) !== null;
-}
-
-export function createUser(db, { name, email, passwordHash = null, provider = 'email', googleId = null, phone = null }) {
+export function createUser(db, { name, email, passwordHash = null, provider = 'email', googleId = null }) {
   const now = new Date().toISOString();
   const result = db
     .prepare(
-      'INSERT INTO users (name, email, password_hash, auth_provider, google_id, phone, plan, plan_started_at, plan_expires_at, last_active_at, created_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO users (name, email, password_hash, auth_provider, google_id, plan, plan_started_at, plan_expires_at, last_active_at, created_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .run(
       name,
@@ -70,7 +47,6 @@ export function createUser(db, { name, email, passwordHash = null, provider = 'e
       passwordHash,
       provider,
       googleId,
-      normalizePhone(phone),
       'free',
       null,
       null,
@@ -112,9 +88,7 @@ export function planName(user) {
 }
 
 // Only the fields the frontend (and the user themself) may see —
-// never the password hash, and never the phone number: a phone
-// number is shown only inside the admin portal, never to the user
-// themself on a public page and never to anyone else.
+// never the password hash.
 export function userPublic(user) {
   if (!user) return null;
   return {
@@ -127,15 +101,13 @@ export function userPublic(user) {
   };
 }
 
-// The row the admin Users table shows. Admin-only: it carries the
-// phone number, which no public endpoint ever returns.
+// The row the admin Users table shows. Admin-only.
 export function userAdminRow(user) {
   if (!user) return null;
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    phone: user.phone || null,
     method: user.auth_provider === 'google' ? 'Google' : 'Email',
     plan: planName(user),
     planExpiresAt: user.plan_expires_at,
@@ -152,15 +124,6 @@ export function updateLastActive(db, userId) {
     new Date().toISOString(),
     userId,
   );
-}
-
-// Lets a user add or change their phone number later (from the
-// account page). Google sign-ups have no phone at signup, so this is
-// how they add one. Pass null or '' to clear it.
-export function updatePhone(db, userId, phone) {
-  const normalized = normalizePhone(phone);
-  db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(normalized, userId);
-  return findUserById(db, userId);
 }
 
 // Switches a user to Premium for the given plan (monthly/yearly).

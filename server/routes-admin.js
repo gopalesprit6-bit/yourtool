@@ -124,7 +124,7 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
     });
   });
 
-  // --- Users: every registered email and phone number, in one place.
+  // --- Users: every registered email, in one place.
   // Admin-only, always. These addresses never appear on a public page,
   // never in the repo, and never in logs — they are for
   // website-related messages to users only.
@@ -134,14 +134,14 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
     const rows = search
       ? db
           .prepare(
-            'SELECT * FROM users WHERE name LIKE ? OR email LIKE ? OR phone LIKE ? ORDER BY created_at DESC',
+            'SELECT * FROM users WHERE name LIKE ? OR email LIKE ? ORDER BY created_at DESC',
           )
-          .all(`%${search}%`, `%${search}%`, `%${search}%`)
+          .all(`%${search}%`, `%${search}%`)
       : db.prepare('SELECT * FROM users ORDER BY created_at DESC').all();
     res.json({ users: rows.map(userAdminRow) });
   });
 
-  // CSV download: name, email, phone — the list Gopal mails from his
+  // CSV download: name, email — the list Gopal mails from his
   // own Gmail. A plain download, so the admin's own cookie sends the
   // request; the filename carries the date.
   router.get('/users/export', adminOnly, (req, res) => {
@@ -150,14 +150,13 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
       const text = value === null || value === undefined ? '' : String(value);
       return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
     };
-    const lines = ['name,email,phone,signup_method,plan,plan_expires_at,signup_date'];
+    const lines = ['name,email,signup_method,plan,plan_expires_at,signup_date'];
     for (const user of rows) {
       const row = userAdminRow(user);
       lines.push(
         [
           escape(row.name),
           escape(row.email),
-          escape(row.phone || ''),
           escape(row.method),
           escape(row.plan),
           escape(row.planExpiresAt || ''),

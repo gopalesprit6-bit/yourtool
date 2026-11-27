@@ -119,9 +119,8 @@ async function loadSettings() {
   }
 }
 
-// Users: every registered email and phone number, in one place.
-// The table is admin-only; the wa.me link opens a WhatsApp chat with
-// that user in your own WhatsApp — no bulk sending is built in.
+// Users: every registered email, in one place. The table is
+// admin-only.
 function formatDate(value) {
   if (!value) return '—';
   return new Date(value).toLocaleDateString();
@@ -145,17 +144,6 @@ async function loadUsers() {
     name.textContent = user.name;
     const email = document.createElement('td');
     email.textContent = user.email;
-    const phone = document.createElement('td');
-    if (user.phone) {
-      const link = document.createElement('a');
-      link.href = `https://wa.me/${user.phone}`;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.textContent = `+${user.phone} ↗`;
-      phone.appendChild(link);
-    } else {
-      phone.textContent = '—';
-    }
     const method = document.createElement('td');
     method.textContent = user.method;
     const plan = document.createElement('td');
@@ -230,7 +218,7 @@ async function loadUsers() {
     });
     actions.append(planSelect, daysInput, applyBtn, resetBtn);
 
-    row.append(name, email, phone, method, plan, expires, active, created, actions);
+    row.append(name, email, method, plan, expires, active, created, actions);
     rows.appendChild(row);
   }
 }

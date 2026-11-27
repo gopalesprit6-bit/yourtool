@@ -1,6 +1,6 @@
 # PDFKaro
 
-Free PDF tools. Twelve of them run entirely in your browser — merge, split, compress, rotate, convert, watermark, number, protect, unlock, extract, and reorder PDFs, no uploads. Two more, PDF to Word and OCR, run on the server (see below). Free accounts get 15 uses of every tool a day (5 without an account); Premium gets 100.
+Free PDF tools. Twelve of them run entirely in your browser — merge, split, compress, rotate, convert, watermark, number, protect, unlock, extract, and reorder PDFs, no uploads. PDF to Word and OCR run on the server (see below), and so does the universal file converter: documents, spreadsheets, images, audio, video, archives, design files, maps, subtitles, fonts, and speech to text. Free accounts get 15 uses of every tool a day (5 without an account); Premium gets 100.
 
 ## Run it
 
@@ -19,7 +19,7 @@ For a production run (a host, or a PC left running as a server), use
 
 Every tool runs 100% in the browser. A file is read into memory, processed with JavaScript, and the result downloads straight back to you. Nothing is uploaded, and the server never sees your files.
 
-Two tools are the exception: PDF to Word and OCR upload your file to the server, because rebuilding a .docx and reading text from images can't be done well with the browser libraries. The upload lives in memory only — it is never written to disk — and is gone as soon as the conversion finishes.
+Two tools are the exception: PDF to Word and OCR upload your file to the server, because rebuilding a .docx and reading text from images can't be done well with the browser libraries. The upload lives in memory only — it is never written to disk — and is gone as soon as the conversion finishes. The universal file converter (below) is the third exception: its uploads are held in memory or in a per-request temp dir that is deleted afterwards.
 
 - `public/js/pdf-ops.js` — the twelve operations as pure async functions (bytes in, bytes out). It uses `@cantoo/pdf-lib` for editing PDFs and `pdfjs-dist` for rendering pages to images (compress, PDF to JPG).
 - `public/js/common.js` — shared page helpers: drag-and-drop file picking, downloads, toasts, the anonymous usage ping (`POST /api/events` with only `{tool, ok}`), and the daily-limit check (`POST /api/use/:tool`) plus the upgrade banner the tool pages show when a limit is hit.
@@ -35,6 +35,39 @@ OCR reads JPG/PNG images directly and renders PDF pages (up to 10) to images fir
 
 Both tools are capped per visitor per day by tier — anonymous 5, signed-up free 15, Premium 100 a day (see "Accounts, AI chat & Premium" below). The count is keyed by a hash of the visitor's IP address (anonymous) or the user id (signed in) and the date, so no raw IP is ever stored.
 
+## Universal file converter (Phase 4)
+
+One upload → pick a target format → download. Hub page `/convert.html`, one category page per family at `/tools/convert.html?cat=<slug>`, driven by `GET /api/convert/supported` (every family, its pairs, and whether the admin has it on). The generic endpoint is `POST /api/convert` (form fields `file` + `to`); archives also get `POST /api/convert/archive` (several files → one archive) and `POST /api/convert/extract` (one archive → its contents as a zip); images and video get `POST /api/convert/compress-image` and `POST /api/convert/compress-video`; speech gets `POST /api/convert/speech` (form field `format`: `json`, `txt` or `docx`). OCR also gained a `format` parameter: `docx` or `txt` downloads the text as a file instead of JSON.
+
+Limits: 100 MB per upload (archives: 100 files / 100 MB in, 500 files / 200 MB out), 20 requests/hour/IP, and the usual daily tier limits — counted per family, not per format pair (anonymous 5, free 15, Premium 100 a day). The admin can switch each family off separately. Engines live in `server/converters/<family>.js`; every one exports `SUPPORTED` (`[{from, to, mime}]`, each pair verified with a real fixture) and `convertFile({buffer, fromExt, toExt})`. The engines need tools on the machine that runs the server — install them there, not just on the build machine:
+
+| Engine | Needs on the server |
+| --- | --- |
+| Documents & spreadsheets (`documents.js`) | LibreOffice (`soffice` on PATH, or `SOFFICE_BIN`) |
+| Images (`images.js`) | `sharp` (npm) + `bmp-js` (npm); HEIC input needs `heif-convert` (libheif) on PATH |
+| Subtitles & fonts (`text.js`, `fonts.js`) | Python 3 + `pip install fontTools brotli` (brotli only for WOFF2) |
+| Audio & video (`media.js`) | `ffmpeg` + `ffprobe` on PATH (or `FFMPEG_BIN` / `FFPROBE_BIN`) |
+| Archives (`archives.js`) | `7z` on PATH (or `SEVEN_ZIP_BIN`) |
+| Design (`design.js`) | `sharp`, `ag-psd`, `@napi-rs/canvas`, `pdfjs-dist` (npm); SVG→PDF needs LibreOffice |
+| Maps (`maps.js`) | Nothing extra (pure JS) |
+| Speech (`speech.js`) | Python 3.10+ + `pip install faster-whisper`; first run downloads a ~75 MB model |
+
+What works and what does not (each engine file says why):
+
+- Documents: Word, text, HTML, Markdown, email → PDF/Word/text/EPUB; presentations → PDF/text/slide images; PDF → text/PowerPoint (image slides). EPUB and MSG cannot be read in; MOBI is not offered.
+- Spreadsheets & data: Excel/CSV → PDF/each other; JSON/XML/SQL tables → CSV/Excel.
+- Images: JPG/PNG/WebP/TIFF/BMP/GIF both ways; HEIC in only (no HEIC output); animated GIFs convert from the first frame.
+- Audio & video: all 30 video pairs and 30 audio pairs, video→MP3, video→GIF (first 10 s); videos up to 10 minutes, audio up to 60.
+- Archives: ZIP/7Z/TAR/TAR.GZ both ways; RAR opens but cannot be created; ISO cannot be created.
+- Design: PSD/SVG/PDF-based AI → PNG/JPG/PDF. EPS, CDR, Figma and DWG cannot be converted. DXF is not offered: LibreCAD's console converter hangs headless (a guarded `dxfToPdf()` exists in `design.js` but is unverified — verify it on the target machine before ever registering it).
+- Maps & 3D: KML/KMZ/GPX between each other or to CSV; OBJ → STL. FBX is not supported.
+- Subtitles: SRT/VTT/ASS between each other or to text/Word (ASS styling is dropped).
+- Fonts: TTF/OTF/WOFF/WOFF2 between each other, except TTF→OTF.
+- Speech to text: audio/video → transcript. The pipeline works, but word accuracy on real speech is unverified — treat the first real-speech results as a smoke test.
+- Python → EXE/APK/IPA is not offered (needs full SDKs and signing).
+
+Phone numbers: the site used to collect an optional phone number at signup so the owner could message users on WhatsApp. That was removed (27 Nov 2026): no phone field on signup, no phone column or WhatsApp button in the admin Users list, no phone in the CSV export, and the `phone` column is dropped from the `users` table (with a migration for existing databases). The admin "Email users" box and CSV export are the way to reach users now.
+
 ## Ads & premium
 
 - Ad slots: every tool page has one placeholder slot (`<div class="ad-slot">`). It stays hidden until ads are switched on in the admin dashboard. When the time comes, paste the network's snippet into that slot — one place per page, or fill it from `public/js/common.js` in one go.
@@ -49,9 +82,8 @@ Real Google ads need three things, none of which exist yet: (1) the site live on
 
 ### Accounts
 
-Users sign up with an email + password (`/signup.html`) or with Google (`/api/auth/google`), and sign in at `/login.html`. Their account page (`/account.html`) shows the plan, the Premium expiry date, today's tool uses, and today's AI messages, and lets them add or change a phone number. Sessions are httpOnly cookies in the same `sessions` table as the admin login — a user session can never open `/admin`.
+Users sign up with an email + password (`/signup.html`) or with Google (`/api/auth/google`), and sign in at `/login.html`. Their account page (`/account.html`) shows the plan, the Premium expiry date, today's tool uses, and today's AI messages. Sessions are httpOnly cookies in the same `sessions` table as the admin login — a user session can never open `/admin`.
 
-- Signup asks for an optional phone number (default country code +91). It is stored digits-only with the country code (`919876543210`), which is exactly what a `https://wa.me/<number>` link needs.
 - There is no password-reset email yet. The admin can set a new password for any user from the admin portal (Users section → Reset password), which also signs that user out everywhere.
 
 ### Tiers and limits
@@ -90,7 +122,7 @@ To switch it on:
 
 ### Admin: Users, CSV export, email
 
-The admin portal has a **Users** section: every registered user in one table — name, email, phone (with a one-tap `wa.me` link that opens a WhatsApp chat), signup method (Google / Email), plan, plan expiry, last active, signup date — with search. A **Download CSV** button exports name, email, phone, method, plan, expiry, and signup date for mailing from your own Gmail.
+The admin portal has a **Users** section: every registered user in one table — name, email, signup method (Google / Email), plan, plan expiry, last active, signup date — with search. A **Download CSV** button exports name, email, method, plan, expiry, and signup date for mailing from your own Gmail.
 
 **Email users** (in the admin portal) sends one email to every registered user, all addresses in BCC. It only works when SMTP is configured in `.env`:
 
@@ -104,9 +136,7 @@ SMTP_FROM=<the Gmail address>
 
 The free way: a Gmail account with 2-step verification and an app password (Google Account → Security → App passwords). Gmail's free limit is 500 recipients a day. Until SMTP is set up, the compose box says so and points at the CSV export instead.
 
-Privacy: user emails and phone numbers are visible **only** inside the admin portal (admin login required) — never on public pages, never in the repo, never in logs. They are for website-related messages only.
-
-**WhatsApp:** the admin table has a per-user `wa.me` link for one-to-one chats. There is no automated bulk WhatsApp sending — that needs the WhatsApp Business API (a Meta business account, a business phone number, template approval, and a per-message cost). That is a future step, not built here.
+Privacy: user emails are visible **only** inside the admin portal (admin login required) — never on public pages, never in the repo, never in logs. They are for website-related messages only.
 
 ## Project layout
 
@@ -122,9 +152,10 @@ scripts/start-prod.js    production start (sets NODE_ENV=production, runs the se
 scripts/setup-admin.js   creates the admin user from .env
 server/                  backend (admin portal, /api/site, /api/events)
 server/limits.js         ads/premium settings + the daily conversion allowance
-server/routes-convert.js the two server-side tools (PDF to Word, OCR)
+server/routes-convert.js the server-side tools (PDF to Word, OCR, file converter)
+server/converters/     converter engines, one file per family (see "Universal file converter")
 tests/                   fixtures + the Node test suite
-e2e/                     Playwright browser checks (all 14 tools)
+e2e/                     Playwright browser checks (all 14 tools + converter hub and pages)
 ```
 
 ## Brand
@@ -137,10 +168,10 @@ The brand lives in one place: `config/brand.json`. HTML pages use `{{BRAND_NAME}
 npm test
 ```
 
-Runs `tests/test-pdf-ops.mjs`, which exercises all twelve browser operations in Node against fixtures in `tests/fixtures/` (built by `tests/make-fixtures.mjs` if missing), `tests/test-admin.mjs` for the admin API, and `tests/test-server-tools.mjs`, which starts the real server and checks both new endpoints, including the disabled-tool and rate-limit behaviour. The OCR check needs the tesseract language data download; if that is unavailable it fails loudly rather than passing quietly. pdf.js runs on its legacy build with the worker disabled, and `@napi-rs/canvas` provides the canvas it renders into — so compress and PDF-to-JPG are genuinely tested, not stubbed.
+Runs `tests/test-pdf-ops.mjs`, which exercises all twelve browser operations in Node against fixtures in `tests/fixtures/` (built by `tests/make-fixtures.mjs` if missing), `tests/test-admin.mjs` for the admin API, and `tests/test-server-tools.mjs`, which starts the real server and checks both new endpoints, including the disabled-tool and rate-limit behaviour. The OCR check needs the tesseract language data download; if that is unavailable it fails loudly rather than passing quietly. pdf.js runs on its legacy build with the worker disabled, and `@napi-rs/canvas` provides the canvas it renders into — so compress and PDF-to-JPG are genuinely tested, not stubbed. The converter suites (`tests/test-convert-*.mjs`) check every engine pair against real fixtures plus the HTTP routes; engine checks skip gracefully on a machine without LibreOffice / ffmpeg / 7z, and the speech endpoint is not covered by an automated test (it needs a model download — verified manually instead).
 
 ```sh
-npm run e2e   # needs the server running on :3000; drives all 14 tool pages in Chromium
+npm run e2e   # needs the server running on :3000; drives all 14 tool pages plus the converter hub and category pages in Chromium
 ```
 
 ## Deploy it
@@ -161,7 +192,8 @@ Environment variables (set these on the host; locally they live in `.env`, which
 | `SESSION_SECRET` | Random string mixed into session token hashes. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Changing it signs everyone out. |
 | `PORT` | Port to listen on (hosts usually set this themselves; default 3000). |
 | `HOST` | Address to bind to (default `0.0.0.0`). `127.0.0.1` keeps the site local-only. |
-| `CONVERT_RATE_LIMIT_PER_HOUR` | Per-IP hourly cap for PDF to Word and OCR (default 20). |
+| `CONVERT_RATE_LIMIT_PER_HOUR` | Per-IP hourly cap for PDF to Word, OCR and the converter endpoints (default 20). |
+| `SOFFICE_BIN` / `FFMPEG_BIN` / `FFPROBE_BIN` / `SEVEN_ZIP_BIN` | Where the converter engines find LibreOffice, ffmpeg/ffprobe and 7z when they are not on PATH (default: `soffice`, `ffmpeg`, `ffprobe`, `7z`). |
 | `NODE_ENV` | Set to `production` on a host (the start-prod script does this). The server then trusts one proxy hop, so rate limits see real visitor IPs. |
 | `GEMINI_API_KEY` | Google Gemini API key for the AI chat (free tier, from Google AI Studio). Without it the chat answers "not set up yet". Never in code or Git. |
 | `GEMINI_MODEL` | Gemini model for the chat (default `gemini-3.5-flash`). `gemini-3.8-flash` was overloaded (503) when the key was wired; set this to switch models. |
@@ -170,7 +202,7 @@ Environment variables (set these on the host; locally they live in `.env`, which
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SMTP for the admin "Email users" box (Gmail app password is the free way). Without them the box says so and the CSV export is the way to mail users. |
 | `AI_CHAT_MOCK` | Set to `1` (never in production) to answer chat with a canned reply instead of calling Google — for browser tests only. |
 
-Things that do not survive a fresh deploy (they live outside Git by design): the SQLite database (`data/pdfkaro.db` — admin user, tool toggles, usage stats, ads/premium settings) and the tesseract language data cache (re-downloads on first OCR). If the host wipes its disk on every deploy, attach a persistent disk for `data/` or the stats and settings reset each time.
+Things that do not survive a fresh deploy (they live outside Git by design): the SQLite database (`data/pdfkaro.db` — admin user, tool toggles, usage stats, ads/premium settings) and the tesseract language data cache (re-downloads on first OCR). The converter engines also need their tools on the host (LibreOffice, ffmpeg, 7z, Python with fontTools/faster-whisper — see "Universal file converter" above); a fresh host without them serves the converter pages but every conversion fails with a clear error. If the host wipes its disk on every deploy, attach a persistent disk for `data/` or the stats and settings reset each time.
 
 ## Add a new tool
 

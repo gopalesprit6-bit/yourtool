@@ -9,7 +9,6 @@ import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../server/server.js';
 import { activatePlan } from '../server/users.js';
-import { normalizePhone } from '../server/users.js';
 
 // Keep the tests hermetic: blank these out instead of deleting them.
 // createApp() calls loadEnv(), which re-reads .env and would put back
@@ -68,42 +67,28 @@ async function post(client, url, body) {
   });
 }
 
-// --- Phone normalisation (unit level) ---
-check('phone: +91 98765 43210', normalizePhone('+91 98765 43210'), '919876543210');
-check('phone: 9876543210', normalizePhone('9876543210'), '919876543210');
-check('phone: 09876543210', normalizePhone('09876543210'), '919876543210');
-check('phone: +1 415 555 0132', normalizePhone('+1 415 555 0132'), '14155550132');
-check('phone: empty', normalizePhone(''), null);
-check('phone: garbage', normalizePhone('abc'), null);
-check('phone: too short', normalizePhone('12345'), null);
-
 // --- Signup validation ---
 const anon = jar();
 let res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'not-an-email', password: 'longenoughpassword' });
 check('signup: bad email rejected', res.status, 400);
 res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'asha@example.com', password: 'short' });
 check('signup: short password rejected', res.status, 400);
-res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'asha@example.com', password: 'longenoughpassword', phone: 'abc' });
-check('signup: bad phone rejected', res.status, 400);
 res = await post(anon, '/api/auth/signup', { name: '', email: 'asha@example.com', password: 'longenoughpassword' });
 check('signup: missing name rejected', res.status, 400);
 
-// --- Signup works, phone stored, session created ---
+// --- Signup works, session created ---
 res = await post(anon, '/api/auth/signup', {
   name: 'Asha Verma',
   email: 'asha@example.com',
   password: 'longenoughpassword',
-  phone: '+91 98765 43210',
 });
 check('signup: created', res.status, 201);
 const created = await res.json();
 check('signup: plan is free', created.user.plan, 'free');
 check('signup: email kept', created.user.email, 'asha@example.com');
-check('signup: phone never in public user object', created.user.phone, undefined);
 res = await anon.fetch(`${base}/api/auth/me`);
 const me = await res.json();
 check('me: signed in', me.signedIn, true);
-check('me: phone stored normalised', me.phone, '919876543210');
 
 // --- Duplicate email ---
 const anon2 = jar();
@@ -117,13 +102,6 @@ res = await post(anon2, '/api/auth/login', { email: 'asha@example.com', password
 check('login: correct password works', res.status, 200);
 res = await anon2.fetch(`${base}/api/auth/me`);
 check('me: login session works', (await res.json()).signedIn, true);
-
-// --- Phone update from the account page ---
-res = await post(anon2, '/api/auth/me/phone', { phone: '9988776655' });
-check('phone update: ok', res.status, 200);
-check('phone update: normalised', (await res.json()).phone, '919988776655');
-res = await post(anon2, '/api/auth/me/phone', { phone: 'not-a-number' });
-check('phone update: garbage rejected', res.status, 400);
 
 // --- Logout ---
 res = await anon2.fetch(`${base}/api/auth/logout`, { method: 'POST' });
@@ -211,7 +189,6 @@ const usersBody = await res.json();
 check('admin users: three users listed', usersBody.users.length, 3);
 const asha = usersBody.users.find((u) => u.email === 'asha@example.com');
 check('admin users: email visible to admin', asha.email, 'asha@example.com');
-check('admin users: phone visible to admin', asha.phone, '919988776655');
 check('admin users: method is Email', asha.method, 'Email');
 check('admin users: plan is free', asha.plan, 'free');
 
@@ -219,14 +196,13 @@ check('admin users: plan is free', asha.plan, 'free');
 res = await admin.fetch(`${base}/api/admin/users?search=prem@`);
 check('admin users: search finds one', (await res.json()).users.length, 1);
 
-// CSV export: headers, all three users, phone included.
+// CSV export: headers, all three users.
 res = await admin.fetch(`${base}/api/admin/users/export`);
 check('csv: 200', res.status, 200);
 check('csv: content type', (res.headers.get('content-type') || '').includes('text/csv'), true);
 const csv = await res.text();
-check('csv: header row', csv.split('\n')[0], 'name,email,phone,signup_method,plan,plan_expires_at,signup_date');
+check('csv: header row', csv.split('\n')[0], 'name,email,signup_method,plan,plan_expires_at,signup_date');
 check('csv: contains asha email', csv.includes('asha@example.com'), true);
-check('csv: contains asha phone', csv.includes('919988776655'), true);
 check('csv: three data rows', csv.trim().split('\n').length, 4);
 res = await anon3.fetch(`${base}/api/admin/users/export`);
 check('csv: anon gets 401', res.status, 401);

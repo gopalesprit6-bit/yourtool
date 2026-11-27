@@ -93,7 +93,7 @@ try {
 
   const tools = await fetch(`${base}/api/tools`);
   const toolList = await tools.json();
-  check('GET /api/tools lists 14 tools', toolList.length, 14);
+  check('GET /api/tools lists 24 tools', toolList.length, 24);
   check('all tools start enabled', toolList.every((tool) => tool.enabled), true);
 
   const wrong = await login(base, 'admin', 'wrong-password');
@@ -172,7 +172,7 @@ try {
   const settings = await authed(`${base}/api/admin/settings`);
   const settingsBody = await settings.json();
   check('settings: brand name', settingsBody.brand.name, brand.name);
-  check('settings: tools count', settingsBody.toolsCount, 14);
+  check('settings: tools count', settingsBody.toolsCount, 24);
   check('settings: db path is the temp db', settingsBody.dbPath, dbPath);
   check('settings: port is a number', typeof settingsBody.port, 'number');
   check('settings: ads off by default', settingsBody.ads.adsEnabled, false);

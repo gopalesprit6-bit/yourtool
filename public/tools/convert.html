@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>File Converter — {{BRAND_NAME}}</title>
+  <meta name="description" content="Convert a file to another format — free.">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html">Home</a>
+    <a href="/tools/merge.html">Merge</a>
+    <a href="/tools/split.html">Split</a>
+    <a href="/tools/compress.html">Compress</a>
+    <a href="/tools/protect.html">Protect</a>
+    <a href="/about.html">About</a>
+    <a href="/account.html">Account</a>
+  </nav>
+</header>
+  <main>
+    <h1 id="family-name">File Converter</h1>
+    <p class="lede" id="family-desc">Convert a file to another format.</p>
+    <p class="hint" id="family-note" hidden></p>
+
+    <p id="mode-row" hidden>
+      <span class="mode-label">What to do:</span>
+      <span id="mode-buttons"></span>
+    </p>
+
+    <!-- Convert: one file in, another format out -->
+    <section id="mode-convert" hidden>
+      <section class="drop-zone" id="drop-zone">
+        <p><strong>Drop your file here</strong></p>
+        <p>or <span class="link-btn">choose a file</span></p>
+        <p class="hint" id="convert-hint">Up to 100 MB · converted on our server</p>
+        <input type="file" id="file-input" hidden>
+        <ul class="file-list"></ul>
+      </section>
+      <p>
+        <label for="target-select">Convert to</label>
+        <select id="target-select"></select>
+      </p>
+    </section>
+
+    <!-- Compress: same file back, smaller (images and video) -->
+    <section id="mode-compress" hidden>
+      <section class="drop-zone" id="drop-zone-compress">
+        <p><strong>Drop your file here</strong></p>
+        <p>or <span class="link-btn">choose a file</span></p>
+        <p class="hint">Up to 100 MB · converted on our server</p>
+        <input type="file" id="file-input-compress" hidden>
+        <ul class="file-list"></ul>
+      </section>
+      <p id="quality-row" hidden>
+        <label for="quality-input">Quality (1–100)</label>
+        <input type="number" id="quality-input" min="1" max="100" value="80">
+      </p>
+      <p id="size-row" hidden>
+        <label for="max-width-input">Max width (px, optional)</label>
+        <input type="number" id="max-width-input" min="1" placeholder="original">
+        <label for="max-height-input">Max height (px, optional)</label>
+        <input type="number" id="max-height-input" min="1" placeholder="original">
+      </p>
+    </section>
+
+    <!-- Create archive: several files in, one archive out -->
+    <section id="mode-create" hidden>
+      <section class="drop-zone" id="drop-zone-create">
+        <p><strong>Drop your files here</strong></p>
+        <p>or <span class="link-btn">choose files</span></p>
+        <p class="hint">Up to 100 files, 100 MB total · packed on our server</p>
+        <input type="file" id="file-input-create" multiple hidden>
+        <ul class="file-list"></ul>
+      </section>
+      <p>
+        <label for="archive-format">Archive format</label>
+        <select id="archive-format">
+          <option value="zip">ZIP (.zip)</option>
+          <option value="7z">7Z (.7z)</option>
+          <option value="tar">TAR (.tar)</option>
+          <option value="gz">TAR.GZ (.tar.gz)</option>
+        </select>
+      </p>
+    </section>
+
+    <!-- Extract archive: one archive in, its contents out as a zip -->
+    <section id="mode-extract" hidden>
+      <section class="drop-zone" id="drop-zone-extract">
+        <p><strong>Drop your archive here</strong></p>
+        <p>or <span class="link-btn">choose a file</span></p>
+        <p class="hint">ZIP, 7Z, TAR, TAR.GZ or RAR · up to 100 MB · opened on our server</p>
+        <input type="file" id="file-input-extract" hidden>
+        <ul class="file-list"></ul>
+      </section>
+    </section>
+
+    <!-- Speech to text: audio or video in, transcript out -->
+    <section id="mode-speech" hidden>
+      <section class="drop-zone" id="drop-zone-speech">
+        <p><strong>Drop your audio or video here</strong></p>
+        <p>or <span class="link-btn">choose a file</span></p>
+        <p class="hint">Up to 10 minutes · transcribed on our server</p>
+        <input type="file" id="file-input-speech" hidden>
+        <ul class="file-list"></ul>
+      </section>
+      <p>
+        <label for="speech-format">Result as</label>
+        <select id="speech-format">
+          <option value="json">Text on this page</option>
+          <option value="txt">Download .txt</option>
+          <option value="docx">Download Word (.docx)</option>
+        </select>
+      </p>
+      <section id="speech-result" class="result" hidden>
+        <h2>Transcript</h2>
+        <pre id="transcript-text"></pre>
+        <button type="button" id="transcript-download-btn" class="btn-primary">Download .txt</button>
+      </section>
+    </section>
+
+    <button type="button" id="run-btn" class="btn-primary" disabled>Convert</button>
+    <p id="status" class="status" role="status"></p>
+
+    <!-- Ad slot. Hidden until ads are switched on in the admin
+         dashboard. No ad network is wired in yet — this box is a
+         placeholder for a network snippet later. -->
+    <div class="ad-slot" data-ad-slot="leaderboard" hidden><span>Advertisement</span></div>
+
+    <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
+         site/ads document is enabled; stays hidden otherwise. -->
+    <div class="custom-ad" hidden></div>
+
+    <section class="how-it-works">
+      <h2>How it works</h2>
+      <ol>
+        <li>Add your file.</li>
+        <li>Choose the format you want.</li>
+        <li>Click the button — the finished file downloads straight to you.</li>
+      </ol>
+      <p id="how-note">Some formats cannot be converted with free tools; the note above the file box says what works here and what does not.</p>
+    </section>
+    <p class="privacy-note">This tool uploads your file to our server to convert it. The file is held only while it is converted and deleted afterwards — nothing is kept on the server.</p>
+    <p><a href="/convert.html">← All converters</a></p>
+  </main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+</footer>
+  <script type="module" src="/js/tools/convert.js"></script>
+  <script src="/vendor/firebase-app-compat.js"></script>
+  <script src="/vendor/firebase-firestore-compat.js"></script>
+  <script type="module" src="/js/custom-ad.js"></script>
+<script type="module" src="/js/chat.js"></script>
+</body>
+</html>

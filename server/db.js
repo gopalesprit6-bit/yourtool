@@ -51,7 +51,6 @@ export function openDatabase(dbPath = defaultDbPath) {
       password_hash TEXT,
       auth_provider TEXT,
       google_id TEXT UNIQUE,
-      phone TEXT,
       plan TEXT,
       plan_started_at TEXT,
       plan_expires_at TEXT,
@@ -94,15 +93,24 @@ export function openDatabase(dbPath = defaultDbPath) {
     // Column already exists.
   }
 
-  // Same idea for the users table: phone and last-active tracking were
-  // added after the table was first created. A database made in
-  // between gets the columns here instead of failing on INSERT.
-  for (const column of ['phone TEXT', 'last_active_at TEXT']) {
+  // Same idea for the users table: last-active tracking was added
+  // after the table was first created. A database made in between
+  // gets the column here instead of failing on INSERT.
+  for (const column of ['last_active_at TEXT']) {
     try {
       db.exec(`ALTER TABLE users ADD COLUMN ${column}`);
     } catch {
       // Column already exists.
     }
+  }
+
+  // Phone numbers were collected at signup in Phase 3 and removed in
+  // Phase 4 (the user asked for it). Drop the column from databases
+  // that still have it; a database without it just skips this.
+  try {
+    db.exec('ALTER TABLE users DROP COLUMN phone');
+  } catch {
+    // No phone column to drop.
   }
 
   const seed = db.prepare('INSERT OR IGNORE INTO tools (slug, name, enabled) VALUES (?, ?, 1)');

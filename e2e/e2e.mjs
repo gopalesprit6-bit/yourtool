@@ -143,6 +143,37 @@ for (const tool of [
   }
 }
 
+// Converter hub: lists the ten families.
+{
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto(`${BASE}/convert.html`, { waitUntil: 'domcontentloaded' });
+    const body = await page.textContent('body');
+    const ok =
+      /File Converter/.test(body || '') &&
+      (await page.$('a[href="/tools/convert.html?cat=convert-documents"]')) !== null &&
+      (await page.$('a[href="/tools/convert.html?cat=speech-to-text"]')) !== null;
+    console.log(`${ok ? 'PASS' : 'FAIL'}  converter hub -> lists all families`);
+    results.push({ name: 'converter hub', ok });
+    if (!ok) failures.push('converter hub');
+  } catch (err) {
+    console.log(`FAIL  converter hub -> ${err.message}`);
+    results.push({ name: 'converter hub', ok: false, error: err.message });
+    failures.push('converter hub');
+  } finally {
+    await context.close();
+  }
+}
+
+// Converter category pages: a real file in, a real download out.
+for (const tool of [
+  { name: 'convert-txt-pdf', url: '/tools/convert.html?cat=convert-documents', files: ['conv-a.txt'] },
+  { name: 'convert-png-jpg', url: '/tools/convert.html?cat=convert-images', files: ['sample.png'] },
+]) {
+  await runTool(browser, tool);
+}
+
 // Admin login page: loads, and a wrong password shows an error.
 {
   const context = await browser.newContext();
@@ -326,8 +357,9 @@ await browser.close();
   const db3 = app.locals.db;
   const browser3 = await chromium.launch();
   try {
-    // Signup: fills the form (phone included), lands on the account
-    // page showing the Free plan.
+    // Signup: fills the form, lands on the account
+    // page showing the Free plan. (No phone field: phone collection
+    // was removed — see the Phase 4 notes.)
     {
       const context = await browser3.newContext();
       const page = await context.newPage();
@@ -336,7 +368,6 @@ await browser.close();
         await page.fill('input[name="name"]', 'E2E User');
         await page.fill('input[name="email"]', 'e2e@example.com');
         await page.fill('input[name="password"]', 'longenoughpassword');
-        await page.fill('input[name="phone"]', '+91 98765 43210');
         await page.click('button[type="submit"]');
         await page.waitForURL('**/account.html*', { timeout: 10000 });
         const body = await page.textContent('body');
@@ -440,8 +471,9 @@ await browser.close();
     }
 
     // Admin Users section: loads after an admin login, lists the
-    // signed-up user with their phone and a wa.me link, and the CSV
-    // export downloads a file with the user's email and phone.
+    // signed-up user by email, and the CSV export downloads a file
+    // with the user's email. (No phone column and no WhatsApp link:
+    // phone collection was removed — see the Phase 4 notes.)
     {
       db3
         .prepare('INSERT INTO admin (username, password_hash) VALUES (?, ?)')
@@ -460,11 +492,8 @@ await browser.close();
           { timeout: 10000 },
         );
         const rowsText = await page.textContent('#user-rows');
-        const waLink = await page.getAttribute('#user-rows a[href^="https://wa.me/"]', 'href');
-        const ok =
-          /e2e@example.com/.test(rowsText || '') &&
-          waLink === 'https://wa.me/919876543210';
-        console.log(`${ok ? 'PASS' : 'FAIL'}  admin users -> lists user with wa.me link`);
+        const ok = /e2e@example.com/.test(rowsText || '');
+        console.log(`${ok ? 'PASS' : 'FAIL'}  admin users -> lists user by email`);
         if (!ok) failures.push('admin users');
         const downloadPromise = page.waitForEvent('download', { timeout: 10000 });
         await page.click('#users-export');
@@ -475,8 +504,8 @@ await browser.close();
         const csvOk =
           download.suggestedFilename().endsWith('.csv') &&
           csv.includes('e2e@example.com') &&
-          csv.includes('919876543210');
-        console.log(`${csvOk ? 'PASS' : 'FAIL'}  admin users -> CSV export has email and phone`);
+          !csv.includes('919876543210');
+        console.log(`${csvOk ? 'PASS' : 'FAIL'}  admin users -> CSV export has email, no phone`);
         if (!csvOk) failures.push('admin csv export');
       } catch (err) {
         console.log(`FAIL  admin users -> ${err.message}`);

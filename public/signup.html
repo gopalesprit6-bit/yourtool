@@ -36,10 +36,6 @@
       <label>Password (at least 10 characters)
         <input name="password" type="password" autocomplete="new-password" required minlength="10">
       </label>
-      <label>Phone number (optional)
-        <input name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210">
-        <span class="hint">For WhatsApp updates about the site, if you want them. You can add or change it later from your account page.</span>
-      </label>
       <p id="error" class="error" role="alert" hidden></p>
       <button type="submit" class="btn-primary">Create account</button>
     </form>
@@ -74,7 +70,6 @@
         name: form.get('name'),
         email: form.get('email'),
         password: form.get('password'),
-        phone: form.get('phone') || '',
       }),
     });
     const data = await res.json().catch(() => ({}));

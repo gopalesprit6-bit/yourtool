@@ -105,7 +105,7 @@ try {
   const { base } = app;
 
   const tools = await (await fetch(`${base}/api/tools`)).json();
-  check('GET /api/tools lists 14 tools', tools.length, 14);
+  check('GET /api/tools lists 24 tools', tools.length, 24);
   check(
     'pdf-to-word is listed and enabled',
     tools.find((tool) => tool.slug === 'pdf-to-word')?.enabled,
