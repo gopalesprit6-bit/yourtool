@@ -214,13 +214,16 @@ async function svgToPdf(buffer, tmpDir) {
   const inPath = path.join(tmpDir, 'input.svg');
   const outDir = path.join(tmpDir, 'out');
   const profileDir = path.join(tmpDir, 'profile');
+  // Same file:// URL rule as documents.js: on Windows the profile
+  // path needs three slashes and forward slashes, or soffice hangs.
+  const profileUrl = 'file:///' + profileDir.replace(/\\/g, '/').replace(/^\/+/, '');
   await mkdir(outDir, { recursive: true });
   await writeFile(inPath, buffer);
   try {
     await execFileAsync(
       'soffice',
       [
-        `-env:UserInstallation=file://${profileDir}`,
+        `-env:UserInstallation=${profileUrl}`,
         '--headless',
         '--convert-to',
         'pdf',

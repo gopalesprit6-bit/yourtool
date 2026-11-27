@@ -63,7 +63,8 @@ import JSZip from 'jszip';
 
 const execFileAsync = promisify(execFile);
 
-const SOFFICE = process.env.SOFFICE_BIN || '/usr/bin/soffice';
+const SOFFICE =
+  process.env.SOFFICE_BIN || (process.platform === 'win32' ? 'soffice' : '/usr/bin/soffice');
 const CONVERT_TIMEOUT_MS = 120 * 1000;
 const MAX_PDF_PAGES_TXT = 100; // pdf -> txt
 const MAX_PDF_PAGES_PPTX = 20; // pdf -> pptx (one PNG per page)
@@ -213,6 +214,13 @@ async function sofficeConvert(dir, inputBuffer, from, to) {
   const inputPath = path.join(dir, `input.${from}`);
   const outDir = path.join(dir, 'out');
   const profileDir = path.join(dir, 'profile');
+  // LibreOffice wants a real file:// URL for the user profile. On
+  // Linux `file://${profileDir}` already gives that (the path starts
+  // with a slash), but on Windows the path starts with a drive
+  // letter and uses backslashes, so `file://C:\...` is not a URL at
+  // all and soffice hangs instead of converting. Build the URL
+  // properly: three slashes, forward slashes, no leading slash.
+  const profileUrl = 'file:///' + profileDir.replace(/\\/g, '/').replace(/^\/+/, '');
   const outputPath = path.join(outDir, `input.${to}`);
   await writeFile(inputPath, inputBuffer);
   await mkdir(outDir, { recursive: true });
@@ -224,7 +232,7 @@ async function sofficeConvert(dir, inputBuffer, from, to) {
       [
         '--headless',
         '--norestore',
-        `-env:UserInstallation=file://${profileDir}`,
+        `-env:UserInstallation=${profileUrl}`,
         '--convert-to',
         convertFilter(from, to),
         '--outdir',
