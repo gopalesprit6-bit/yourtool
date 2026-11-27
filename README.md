@@ -164,7 +164,7 @@ Environment variables (set these on the host; locally they live in `.env`, which
 | `CONVERT_RATE_LIMIT_PER_HOUR` | Per-IP hourly cap for PDF to Word and OCR (default 20). |
 | `NODE_ENV` | Set to `production` on a host (the start-prod script does this). The server then trusts one proxy hop, so rate limits see real visitor IPs. |
 | `GEMINI_API_KEY` | Google Gemini API key for the AI chat (free tier, from Google AI Studio). Without it the chat answers "not set up yet". Never in code or Git. |
-| `GEMINI_MODEL` | Gemini model for the chat (default `gemini-2.5-flash`). |
+| `GEMINI_MODEL` | Gemini model for the chat (default `gemini-3.5-flash`). `gemini-3.8-flash` was overloaded (503) when the key was wired; set this to switch models. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client for "Continue with Google". Without them the button is hidden. `GOOGLE_REDIRECT_URI` overrides the callback address (default: the site's own address + `/api/auth/google/callback`). |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Razorpay merchant keys for Premium checkout. Without them payments stay switched off. |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SMTP for the admin "Email users" box (Gmail app password is the free way). Without them the box says so and the CSV export is the way to mail users. |

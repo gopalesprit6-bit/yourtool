@@ -5,7 +5,7 @@ import { buildSystemPrompt } from './knowledge.js';
 // it, and this module never logs it. The fetch implementation can be
 // swapped in tests, so no test ever calls Google.
 
-export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 const GEMINI_URL = (model) =>
   `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 

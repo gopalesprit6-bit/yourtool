@@ -46,7 +46,7 @@ const reply = await askGemini(
   { fetchImpl: stubFetch },
 );
 check('client: reply extracted', reply, 'Use Merge PDF for that.');
-check('client: calls the flash model', captured.url.includes('gemini-2.5-flash'), true);
+check('client: calls the flash model', captured.url.includes('gemini-3.5-flash'), true);
 check('client: key sent as a header, not in the URL', captured.url.includes('test-key'), false);
 check(
   'client: key header present',
@@ -67,7 +67,9 @@ try {
 }
 check('client: API failure throws AI_FAILED', threw?.code, 'AI_FAILED');
 
-delete process.env.GEMINI_API_KEY;
+// Blank it instead of deleting it: createApp() calls loadEnv(), which
+// would put back a deleted key that now has a real value in .env.
+process.env.GEMINI_API_KEY = '';
 check('client: not configured without a key', isChatConfigured(), false);
 threw = null;
 try {

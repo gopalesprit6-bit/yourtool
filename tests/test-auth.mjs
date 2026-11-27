@@ -11,14 +11,19 @@ import { createApp } from '../server/server.js';
 import { activatePlan } from '../server/users.js';
 import { normalizePhone } from '../server/users.js';
 
-delete process.env.GEMINI_API_KEY;
-delete process.env.GOOGLE_CLIENT_ID;
-delete process.env.GOOGLE_CLIENT_SECRET;
-delete process.env.RAZORPAY_KEY_ID;
-delete process.env.RAZORPAY_KEY_SECRET;
-delete process.env.SMTP_HOST;
-delete process.env.SMTP_USER;
-delete process.env.SMTP_PASS;
+// Keep the tests hermetic: blank these out instead of deleting them.
+// createApp() calls loadEnv(), which re-reads .env and would put back
+// any deleted key that now has a real value in the file (e.g. the
+// Google keys once they are set). An empty string stays in process.env,
+// so loadEnv skips it, and the routes treat '' as "not configured".
+process.env.GEMINI_API_KEY = '';
+process.env.GOOGLE_CLIENT_ID = '';
+process.env.GOOGLE_CLIENT_SECRET = '';
+process.env.RAZORPAY_KEY_ID = '';
+process.env.RAZORPAY_KEY_SECRET = '';
+process.env.SMTP_HOST = '';
+process.env.SMTP_USER = '';
+process.env.SMTP_PASS = '';
 
 const failures = [];
 function check(name, actual, expected) {
