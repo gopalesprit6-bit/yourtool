@@ -68,7 +68,7 @@ async function runTool(browser, { name, url, files, fill = {}, downloadLinks = f
 
 const browser = await chromium.launch();
 
-// Landing page lists all 12 tools.
+// Landing page lists all 14 tools.
 {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -76,8 +76,8 @@ const browser = await chromium.launch();
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     const links = await page.$$eval('a[href^="/tools/"]', (els) => els.map((e) => e.getAttribute('href')));
     const unique = [...new Set(links)];
-    const ok = unique.length === 12;
-    console.log(`${ok ? 'PASS' : 'FAIL'}  landing page lists 12 tool links (got ${unique.length})`);
+    const ok = unique.length === 14;
+    console.log(`${ok ? 'PASS' : 'FAIL'}  landing page lists 14 tool links (got ${unique.length})`);
     if (!ok) failures.push('landing page');
   } catch (err) {
     console.log(`FAIL  landing page -> ${err.message}`);
@@ -101,8 +101,43 @@ for (const tool of [
   { name: 'unlock', url: '/tools/unlock.html', files: ['encrypted.pdf'], fill: { '#password': 'test123' } },
   { name: 'extract', url: '/tools/extract.html', files: [pdf], fill: { '#pages': '2,4' } },
   { name: 'reorder', url: '/tools/reorder.html', files: [pdf], fill: { '#order': '5,4,3,2,1' } },
+  { name: 'pdf-to-word', url: '/tools/pdf-to-word.html', files: [pdf] },
 ]) {
   await runTool(browser, tool);
+}
+
+// OCR: no auto-download — it shows the text on the page. First run is
+// slow because tesseract downloads its language data, so allow 150s.
+{
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto(`${BASE}/tools/ocr.html`, { waitUntil: 'domcontentloaded' });
+    await page.setInputFiles('#file-input', [path.join(fixtures, 'ocr.png')]);
+    await page.waitForFunction(
+      () => !document.getElementById('run-btn').disabled,
+      null,
+      { timeout: 10000 },
+    );
+    await page.click('#run-btn');
+    await page.waitForFunction(
+      () => (document.getElementById('ocr-text')?.textContent || '').trim().length > 0,
+      null,
+      { timeout: 150000 },
+    );
+    const text = (await page.textContent('#ocr-text')) || '';
+    const status = (await page.textContent('#status')) || '';
+    const ok = /hello/i.test(text) && /done/i.test(status);
+    console.log(`${ok ? 'PASS' : 'FAIL'}  tool ocr -> text: ${JSON.stringify(text.trim().slice(0, 40))} (status: ${status.trim()})`);
+    results.push({ name: 'ocr', ok });
+    if (!ok) failures.push('tool ocr');
+  } catch (err) {
+    console.log(`FAIL  tool ocr -> ${err.message}`);
+    results.push({ name: 'ocr', ok: false, error: err.message });
+    failures.push('tool ocr');
+  } finally {
+    await context.close();
+  }
 }
 
 // Admin login page: loads, and a wrong password shows an error.

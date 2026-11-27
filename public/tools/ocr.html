@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OCR — Image to Text — {{BRAND_NAME}}</title>
+  <meta name="description" content="Read the text out of an image or a scanned PDF, free.">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html">Home</a>
+    <a href="/tools/merge.html">Merge</a>
+    <a href="/tools/split.html">Split</a>
+    <a href="/tools/compress.html">Compress</a>
+    <a href="/tools/protect.html">Protect</a>
+    <a href="/about.html">About</a>
+  </nav>
+</header>
+  <main>
+    <h1>OCR — Image to Text</h1>
+    <p class="lede">Read the text out of an image or a scanned PDF — in English or Hindi.</p>
+
+    <section class="drop-zone" id="drop-zone">
+      <p><strong>Drop your image or PDF here</strong></p>
+      <p>or <span class="link-btn">choose a file</span></p>
+      <p class="hint">JPG or PNG images, or a PDF up to 10 pages · up to 25 MB · read on our server</p>
+      <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.pdf" hidden>
+      <ul class="file-list"></ul>
+    </section>
+
+    <p>
+      <label for="lang-select">Language</label>
+      <select id="lang-select">
+        <option value="eng">English</option>
+        <option value="hin">Hindi</option>
+      </select>
+    </p>
+
+    <button type="button" id="run-btn" class="btn-primary" disabled>Read Text</button>
+    <p id="status" class="status" role="status"></p>
+    <section id="result" class="result" hidden>
+      <h2>Extracted text</h2>
+      <pre id="ocr-text"></pre>
+      <button type="button" id="download-btn" class="btn-primary">Download .txt</button>
+    </section>
+
+    <!-- Ad slot. Hidden until ads are switched on in the admin
+         dashboard. No ad network is wired in yet — this box is a
+         placeholder for a network snippet later. -->
+    <div class="ad-slot" data-ad-slot="leaderboard" hidden><span>Advertisement</span></div>
+
+    <section class="how-it-works">
+      <h2>How it works</h2>
+      <ol>
+        <li>Add an image or a PDF.</li>
+        <li>Pick the language the text is in.</li>
+        <li>Click Read Text — copy the result, or download it as a .txt file.</li>
+      </ol>
+      <p>Clear, well-lit text reads best. Handwriting and blurry photos may come back with mistakes — check the result before using it.</p>
+    </section>
+    <p class="privacy-note">This tool uploads your file to our server to read the text. The file lives only in memory while it is read and is never saved to disk. Once the result is shown, nothing of your file remains on the server.</p>
+  </main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+</footer>
+  <script type="module" src="/js/tools/ocr.js"></script>
+</body>
+</html>

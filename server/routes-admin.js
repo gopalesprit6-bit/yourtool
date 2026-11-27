@@ -12,6 +12,7 @@ import {
   verifyAdminPassword,
 } from './auth.js';
 import { readBrand } from './brand.js';
+import { readSettings } from './limits.js';
 import { TOOLS } from './tools.js';
 
 const genericLoginError = 'Invalid username or password';
@@ -104,12 +105,52 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
 
   router.get('/settings', adminOnly, (req, res) => {
     const brand = readBrand();
+    const settings = readSettings(db);
     res.json({
       brand: { name: brand.name, tagline: brand.tagline },
       port,
       dbPath,
       toolsCount: db.prepare('SELECT COUNT(*) AS n FROM tools').get().n,
+      ads: settings,
     });
+  });
+
+  // Ads and premium settings. Every field is optional — only the ones
+  // sent are changed. Limits must be whole numbers between 0 and 10000;
+  // a limit of 0 switches the server-side tools off for that tier.
+  router.post('/settings', adminOnly, (req, res) => {
+    const body = req.body ?? {};
+    const changes = {};
+    const setBool = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'boolean') return `${field} must be true or false`;
+      changes[key] = body[field] ? '1' : '0';
+      return null;
+    };
+    const setLimit = (key, field) => {
+      if (body[field] === undefined) return null;
+      const value = Number(body[field]);
+      if (!Number.isInteger(value) || value < 0 || value > 10000) {
+        return `${field} must be a whole number between 0 and 10000`;
+      }
+      changes[key] = String(value);
+      return null;
+    };
+    const error =
+      setBool('ads_enabled', 'adsEnabled') ||
+      setBool('premium_enabled', 'premiumEnabled') ||
+      setLimit('free_daily_limit', 'freeDailyLimit') ||
+      setLimit('premium_daily_limit', 'premiumDailyLimit');
+    if (error) return res.status(400).json({ error });
+    if (Object.keys(changes).length === 0) {
+      return res.status(400).json({ error: 'Nothing to update' });
+    }
+    const upsert = db.prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ' +
+        'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    );
+    for (const [key, value] of Object.entries(changes)) upsert.run(key, value);
+    res.json({ ads: readSettings(db) });
   });
 
   router.post('/password', adminOnly, async (req, res) => {

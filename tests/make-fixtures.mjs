@@ -137,6 +137,17 @@ ctx.fillText('Test', 140, 160);
 await writeFile(join(fixturesDir, 'sample.jpg'), canvas.toBuffer('image/jpeg', 90));
 console.log('sample.jpg: written');
 
+// OCR fixture: large dark words on a white background, easy to read.
+const ocrCanvas = createCanvas(800, 300);
+const ocrCtx = ocrCanvas.getContext('2d');
+ocrCtx.fillStyle = '#ffffff';
+ocrCtx.fillRect(0, 0, 800, 300);
+ocrCtx.fillStyle = '#111111';
+ocrCtx.font = 'bold 72px sans-serif';
+ocrCtx.fillText('HELLO OCR', 90, 180);
+await writeFile(join(fixturesDir, 'ocr.png'), ocrCanvas.toBuffer('image/png'));
+console.log('ocr.png: written');
+
 const encrypted = await protectPdf(textPdf, 'test123');
 await writeFile(join(fixturesDir, 'encrypted.pdf'), encrypted);
 console.log(`encrypted.pdf: ${encrypted.length} bytes (password: test123)`);

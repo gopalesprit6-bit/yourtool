@@ -106,7 +106,33 @@ async function loadSettings() {
     dd.textContent = value;
     list.append(dt, dd);
   }
+  const form = document.getElementById('ads-form');
+  form.adsEnabled.checked = settings.ads.adsEnabled;
+  form.premiumEnabled.checked = settings.ads.premiumEnabled;
+  form.freeDailyLimit.value = settings.ads.freeDailyLimit;
+  form.premiumDailyLimit.value = settings.ads.premiumDailyLimit;
 }
+
+document.getElementById('ads-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = document.getElementById('ads-message');
+  message.hidden = true;
+  const form = event.target;
+  const res = await api('/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      adsEnabled: form.adsEnabled.checked,
+      premiumEnabled: form.premiumEnabled.checked,
+      freeDailyLimit: Number(form.freeDailyLimit.value),
+      premiumDailyLimit: Number(form.premiumDailyLimit.value),
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  message.textContent = res.ok ? 'Settings saved.' : data.error || 'Could not save settings.';
+  message.className = res.ok ? 'note ok' : 'note error';
+  message.hidden = false;
+});
 
 async function loadMe() {
   const res = await api('/me');

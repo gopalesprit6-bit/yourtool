@@ -1,4 +1,4 @@
-// The twelve tools PDFKaro offers. The slugs are part of the public API
+// The tools PDFKaro offers. The slugs are part of the public API
 // (GET /api/tools, POST /api/events) and must match the frontend, so keep
 // this list in one place: the database is seeded from it on first run.
 export const TOOLS = [
@@ -14,6 +14,8 @@ export const TOOLS = [
   { slug: 'unlock', name: 'Unlock PDF' },
   { slug: 'extract', name: 'Extract Pages' },
   { slug: 'reorder', name: 'Reorder Pages' },
+  { slug: 'pdf-to-word', name: 'PDF to Word' },
+  { slug: 'ocr', name: 'OCR — Image to Text' },
 ];
 
 export const TOOL_SLUGS = new Set(TOOLS.map((tool) => tool.slug));

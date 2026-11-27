@@ -271,6 +271,27 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
 .how-it-works ol { margin: 0.4rem 0 0; padding-left: 1.3rem; }
 .privacy-note { color: var(--muted); font-size: 0.95rem; }
 
+/* Ad slot (placeholder). Hidden until the admin switches ads on.
+   No ad network is wired in yet — this is just the reserved space,
+   waiting for a network snippet to fill it later. */
+.ad-slot {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  min-height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 1.5rem 0;
+}
+
+.ad-slot span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 /* Toast */
 
 .toast {

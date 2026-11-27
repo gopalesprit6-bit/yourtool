@@ -4,3 +4,4 @@ data/
 public/vendor/
 *.db
 .DS_Store
+*.traineddata

@@ -33,8 +33,27 @@ export function openDatabase(dbPath = defaultDbPath) {
       token_hash TEXT,
       expires_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT
+    );
+    CREATE TABLE IF NOT EXISTS daily_usage (
+      day TEXT,
+      ip_hash TEXT,
+      tool TEXT,
+      count INTEGER,
+      PRIMARY KEY (day, ip_hash, tool)
+    );
   `);
   const seed = db.prepare('INSERT OR IGNORE INTO tools (slug, name, enabled) VALUES (?, ?, 1)');
   for (const tool of TOOLS) seed.run(tool.slug, tool.name);
+  // Ads and premium defaults. Ads are off until an admin turns them on;
+  // the daily limits cap the server-side tools (PDF to Word, OCR) per
+  // visitor, so one IP cannot run conversions all day.
+  const seedSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+  seedSetting.run('ads_enabled', '0');
+  seedSetting.run('premium_enabled', '0');
+  seedSetting.run('free_daily_limit', '5');
+  seedSetting.run('premium_daily_limit', '100');
   return db;
 }

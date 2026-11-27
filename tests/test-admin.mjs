@@ -93,7 +93,7 @@ try {
 
   const tools = await fetch(`${base}/api/tools`);
   const toolList = await tools.json();
-  check('GET /api/tools lists 12 tools', toolList.length, 12);
+  check('GET /api/tools lists 14 tools', toolList.length, 14);
   check('all tools start enabled', toolList.every((tool) => tool.enabled), true);
 
   const wrong = await login(base, 'admin', 'wrong-password');
@@ -172,9 +172,47 @@ try {
   const settings = await authed(`${base}/api/admin/settings`);
   const settingsBody = await settings.json();
   check('settings: brand name', settingsBody.brand.name, brand.name);
-  check('settings: tools count', settingsBody.toolsCount, 12);
+  check('settings: tools count', settingsBody.toolsCount, 14);
   check('settings: db path is the temp db', settingsBody.dbPath, dbPath);
   check('settings: port is a number', typeof settingsBody.port, 'number');
+  check('settings: ads off by default', settingsBody.ads.adsEnabled, false);
+  check('settings: premium off by default', settingsBody.ads.premiumEnabled, false);
+  check('settings: free daily limit default', settingsBody.ads.freeDailyLimit, 5);
+  check('settings: premium daily limit default', settingsBody.ads.premiumDailyLimit, 100);
+
+  const settingsAnon = await fetch(`${base}/api/admin/settings`);
+  check('settings without a cookie -> 401', settingsAnon.status, 401);
+
+  const saveSettings = await authed(`${base}/api/admin/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ adsEnabled: true, freeDailyLimit: 10 }),
+  });
+  check('update settings -> 200', saveSettings.status, 200);
+  const savedBody = await saveSettings.json();
+  check('saved settings: ads on', savedBody.ads.adsEnabled, true);
+  check('saved settings: free limit changed', savedBody.ads.freeDailyLimit, 10);
+  check('saved settings: premium limit untouched', savedBody.ads.premiumDailyLimit, 100);
+  const siteAfter = await (await fetch(`${base}/api/site`)).json();
+  check('ads flag reaches the public site endpoint', siteAfter.adsEnabled, true);
+
+  const badSettings = await authed(`${base}/api/admin/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ freeDailyLimit: -1 }),
+  });
+  check('negative daily limit -> 400', badSettings.status, 400);
+  const emptySettings = await authed(`${base}/api/admin/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  check('empty settings update -> 400', emptySettings.status, 400);
+  await authed(`${base}/api/admin/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ adsEnabled: false, freeDailyLimit: 5 }),
+  });
 
   const shortPassword = await authed(`${base}/api/admin/password`, {
     method: 'POST',

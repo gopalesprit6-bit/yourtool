@@ -24,6 +24,8 @@
   dt { color: #52525b; }
   dd { margin: 0; }
   label { display: block; font-size: .9rem; margin-bottom: .9rem; }
+  .checkbox-row { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
+  .checkbox-row input { display: inline; width: auto; margin: 0; }
   input { display: block; width: 100%; max-width: 320px; box-sizing: border-box; margin-top: .35rem; padding: .55rem .65rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; }
   button { padding: .6rem 1rem; border: 0; border-radius: 6px; background: #18181b; color: #fff; font: inherit; cursor: pointer; }
   button:hover { background: #3f3f46; }
@@ -64,6 +66,23 @@
       <tbody id="tool-rows"></tbody>
     </table>
     <p id="tools-error" class="error" role="alert" hidden></p>
+  </section>
+
+  <section>
+    <h2>Ads &amp; Premium</h2>
+    <p class="note">Ad slots on the tool pages stay hidden until ads are switched on. No ad network is wired in yet — the slot is a placeholder for later. Premium mode only changes the daily limit for the server-side tools (PDF to Word, OCR); there are no accounts and no payments yet.</p>
+    <form id="ads-form">
+      <label class="checkbox-row"><input name="adsEnabled" type="checkbox"> Show ad slots on tool pages</label>
+      <label class="checkbox-row"><input name="premiumEnabled" type="checkbox"> Premium mode (higher daily limit)</label>
+      <label>Free daily limit (server-side conversions per visitor)
+        <input name="freeDailyLimit" type="number" min="0" max="10000" step="1" required>
+      </label>
+      <label>Premium daily limit (server-side conversions per visitor)
+        <input name="premiumDailyLimit" type="number" min="0" max="10000" step="1" required>
+      </label>
+      <p id="ads-message" class="note" role="status" hidden></p>
+      <button type="submit">Save settings</button>
+    </form>
   </section>
 
   <section>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF to Word — {{BRAND_NAME}}</title>
+  <meta name="description" content="Turn a PDF into an editable Word document, free.">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html">Home</a>
+    <a href="/tools/merge.html">Merge</a>
+    <a href="/tools/split.html">Split</a>
+    <a href="/tools/compress.html">Compress</a>
+    <a href="/tools/protect.html">Protect</a>
+    <a href="/about.html">About</a>
+  </nav>
+</header>
+  <main>
+    <h1>PDF to Word</h1>
+    <p class="lede">Turn a PDF into an editable Word (.docx) file. Headings, paragraphs, and page breaks are kept; simple tables are rebuilt where the layout is clear.</p>
+
+    <section class="drop-zone" id="drop-zone">
+      <p><strong>Drop your PDF file here</strong></p>
+      <p>or <span class="link-btn">choose a file</span></p>
+      <p class="hint">PDF files only · up to 25 MB · converted on our server</p>
+      <input type="file" id="file-input" accept=".pdf" hidden>
+      <ul class="file-list"></ul>
+    </section>
+
+
+    <button type="button" id="run-btn" class="btn-primary" disabled>Convert to Word</button>
+    <p id="status" class="status" role="status"></p>
+    <section id="result" class="result" hidden></section>
+
+    <!-- Ad slot. Hidden until ads are switched on in the admin
+         dashboard. No ad network is wired in yet — this box is a
+         placeholder for a network snippet later. -->
+    <div class="ad-slot" data-ad-slot="leaderboard" hidden><span>Advertisement</span></div>
+
+    <section class="how-it-works">
+      <h2>How it works</h2>
+      <ol>
+        <li>Add one PDF.</li>
+        <li>Click Convert to Word.</li>
+        <li>Download the .docx file and edit it in Word or Google Docs.</li>
+      </ol>
+      <p>Complex tables and exact page layout may not survive the conversion — the Word file keeps your text, headings, and page breaks, not the original design.</p>
+    </section>
+    <p class="privacy-note">This tool uploads your PDF to our server for conversion. The file lives only in memory while it converts and is never saved to disk. Once the download starts, nothing of your file remains on the server.</p>
+  </main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+</footer>
+  <script type="module" src="/js/tools/pdf-to-word.js"></script>
+</body>
+</html>

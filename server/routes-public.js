@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { readBrand } from './brand.js';
 import { TOOL_SLUGS } from './tools.js';
+import { readSettings } from './limits.js';
 
 // Public API — no login needed. The server never receives file uploads;
 // POST /api/events only records that a tool was used in the browser.
@@ -9,7 +10,8 @@ export function publicRouter(db) {
 
   router.get('/site', (req, res) => {
     const brand = readBrand();
-    res.json({ name: brand.name, tagline: brand.tagline });
+    const settings = readSettings(db);
+    res.json({ name: brand.name, tagline: brand.tagline, adsEnabled: settings.adsEnabled });
   });
 
   router.get('/tools', (req, res) => {

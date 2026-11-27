@@ -175,7 +175,8 @@ export function reportEvent(tool, ok) {
 
 // Fills in the brand name/tagline from the server. Pages ship with
 // {{BRAND_NAME}} placeholders that the server replaces at serve time;
-// this covers anything rendered after load.
+// this covers anything rendered after load. It also shows the ad slots
+// when the admin has switched ads on (they stay hidden otherwise).
 export async function applyBrand() {
   try {
     const response = await fetch('/api/site');
@@ -186,6 +187,9 @@ export async function applyBrand() {
     });
     document.querySelectorAll('[data-brand-tagline]').forEach((el) => {
       el.textContent = site.tagline || el.textContent;
+    });
+    document.querySelectorAll('.ad-slot').forEach((el) => {
+      el.hidden = !site.adsEnabled;
     });
     if (site.name) document.title = document.title.replace('{{BRAND_NAME}}', site.name);
   } catch {

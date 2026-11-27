@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defaultDbPath, openDatabase } from './db.js';
 import { publicRouter } from './routes-public.js';
+import { convertRouter } from './routes-convert.js';
 import { adminRouter } from './routes-admin.js';
 import { readBrand } from './brand.js';
 import { loadEnv } from './env.js';
@@ -65,6 +66,7 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
   app.use(express.static(publicDir));
 
   app.use('/api', publicRouter(db));
+  app.use('/api', convertRouter(db));
   app.use('/api/admin', adminRouter(db, { sessionSecret: secret, dbPath, port }));
 
   // Never leak internals to the client — log the real error here and
@@ -88,8 +90,16 @@ const isMain =
   process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
   const port = Number(process.env.PORT) || 3000;
+  // HOST is for hosts that need a specific bind address. The default
+  // (0.0.0.0) listens on every interface, which is what local runs and
+  // most PaaS hosts expect. Set HOST=127.0.0.1 to keep the site local-only.
+  const host = process.env.HOST || '0.0.0.0';
   const app = createApp();
-  app.listen(port, () => {
+  // Behind a proxy (Render, Railway, nginx…) the real client IP arrives
+  // in X-Forwarded-For. Trusting one proxy hop keeps the rate limiter
+  // and the daily limits keyed to real visitors instead of the proxy.
+  if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+  app.listen(port, host, () => {
     console.log(`${readBrand().name} listening on http://localhost:${port}`);
   });
 }
