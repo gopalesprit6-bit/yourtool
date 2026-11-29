@@ -13,6 +13,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { pdfToDocx } from './pdf-to-docx.js';
 import Tesseract from 'tesseract.js';
 import { deepUrlFor } from './convert-urls.js';
+import { ServerBusyError } from './queue.js';
 import { recordToolUse, requireToolLimit } from './tiers.js';
 import { projectRoot } from './paths.js';
 // Phase 4 converter engines. Each module owns one family and exports
@@ -334,11 +335,54 @@ function sendConverted(res, result) {
   res.send(result.buffer);
 }
 
-export function convertRouter(db, { sessionSecret = '' } = {}) {
+export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
   const router = Router();
   // Read here, not at module load, so tests can set it before creating
   // the app.
   const limit = Number(process.env.CONVERT_RATE_LIMIT_PER_HOUR) || 20;
+
+  // ONE bucket shared by every heavy endpoint, not one per endpoint:
+  // with a bucket per route a single IP could fire 20 requests an
+  // hour at each of the seven heavy routes. The daily tier limits
+  // (5/15/100 per family) still cap what one visitor can do in a day.
+  const heavyRateLimit = createRateLimiter(limit);
+
+  // Turn a request away before its upload is read when the conversion
+  // queue is completely full (all slots running, line full). The
+  // handler still runs its work through the queue, which re-checks —
+  // this gate only saves the server from buffering a big upload it
+  // is about to refuse anyway.
+  function requireQueueRoom(req, res, next) {
+    if (jobQueue && jobQueue.isFull()) {
+      jobQueue.noteRejectedBusy();
+      return res.status(503).json({ error: new ServerBusyError().message });
+    }
+    next();
+  }
+
+  // Runs the heavy work in a queue slot. A full queue answers 503
+  // ("busy, try again in a minute"); a timed-out job answers 400
+  // ("Conversion timed out") through the usual error mapping below.
+  function runQueued(fn, options) {
+    if (!jobQueue) return fn();
+    return jobQueue.run(fn, options);
+  }
+
+  function busyResponse(res, err) {
+    if (err instanceof ServerBusyError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    return null;
+  }
+
+  // A job that ran past the queue's hard timeout. The message is
+  // safe to show as-is — it says nothing about the server.
+  function timeoutResponse(res, err) {
+    if (err && err.message === 'Conversion timed out') {
+      return res.status(400).json({ error: 'Conversion timed out' });
+    }
+    return null;
+  }
 
   function requireEnabled(slug) {
     return (req, res, next) => {
@@ -370,7 +414,8 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
     '/convert/pdf-to-word',
     requireEnabled('pdf-to-word'),
     requireDailyLimit('pdf-to-word'),
-    createRateLimiter(limit),
+    heavyRateLimit,
+    requireQueueRoom,
     handleUpload(pdfUpload.single('file')),
     async (req, res) => {
       const file = req.file;
@@ -379,7 +424,7 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
       try {
-        const docx = await pdfToDocx(file.buffer);
+        const docx = await runQueued(() => pdfToDocx(file.buffer));
         recordEvent('pdf-to-word', true);
         recordToolUse(db, req.toolIdentity, 'pdf-to-word');
         // Keep the original name, minus anything that could break a header.
@@ -396,7 +441,9 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
       } catch (err) {
         // Log the real error here; the client only gets a generic message.
         console.error(err);
+        if (busyResponse(res, err)) return;
         recordEvent('pdf-to-word', false);
+        if (timeoutResponse(res, err)) return;
         res.status(400).json({ error: 'Could not read this PDF file' });
       }
     },
@@ -406,7 +453,8 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
     '/ocr',
     requireEnabled('ocr'),
     requireDailyLimit('ocr'),
-    createRateLimiter(limit),
+    heavyRateLimit,
+    requireQueueRoom,
     handleUpload(ocrUpload.single('file')),
     async (req, res) => {
       const file = req.file;
@@ -423,36 +471,43 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
       const isPdf =
         file.mimetype === 'application/pdf' ||
         (file.originalname || '').toLowerCase().endsWith('.pdf');
-      let worker = null;
+      // Shared with the queued job below: if the queue times the job
+      // out, the handler gives up here, but the worker may still be
+      // reading — the flag tells the job to stop and the finally
+      // below terminates the worker either way.
+      const ocrJob = { worker: null, cancelled: false };
       try {
-        let images;
-        let pages;
-        if (isPdf) {
-          const pdf = await pdfjsLib
-            .getDocument({ data: Uint8Array.from(file.buffer), disableWorker: true })
-            .promise;
-          if (pdf.numPages > MAX_OCR_PAGES) {
-            recordEvent('ocr', false);
-            return res
-              .status(400)
-              .json({ error: 'PDFs over 10 pages are not supported for OCR' });
+        const { text, pages } = await runQueued(async () => {
+          let images;
+          let pages;
+          if (isPdf) {
+            const pdf = await pdfjsLib
+              .getDocument({ data: Uint8Array.from(file.buffer), disableWorker: true })
+              .promise;
+            if (pdf.numPages > MAX_OCR_PAGES) {
+              throw fileTypeError('PDFs over 10 pages are not supported for OCR');
+            }
+            pages = pdf.numPages;
+            images = [];
+            for (let i = 1; i <= pdf.numPages; i += 1) {
+              if (ocrJob.cancelled) throw new Error('Conversion timed out');
+              images.push(await renderPageToPng(pdf, i));
+            }
+          } else {
+            pages = 1;
+            images = [file.buffer];
           }
-          pages = pdf.numPages;
-          images = [];
-          for (let i = 1; i <= pdf.numPages; i += 1) {
-            images.push(await renderPageToPng(pdf, i));
+          ocrJob.worker = await Tesseract.createWorker(lang, undefined, {
+            cachePath: tessCache,
+          });
+          const texts = [];
+          for (const image of images) {
+            if (ocrJob.cancelled) throw new Error('Conversion timed out');
+            const { data } = await ocrJob.worker.recognize(image);
+            texts.push((data.text || '').trim());
           }
-        } else {
-          pages = 1;
-          images = [file.buffer];
-        }
-        worker = await Tesseract.createWorker(lang, undefined, { cachePath: tessCache });
-        const texts = [];
-        for (const image of images) {
-          const { data } = await worker.recognize(image);
-          texts.push((data.text || '').trim());
-        }
-        const text = texts.join('\n\n');
+          return { text: texts.join('\n\n'), pages };
+        });
         recordEvent('ocr', true);
         recordToolUse(db, req.toolIdentity, 'ocr');
         // format=docx or format=txt downloads the text as a file;
@@ -474,11 +529,15 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         }
         res.json({ text, pages, language: lang });
       } catch (err) {
+        ocrJob.cancelled = true;
         console.error(err);
+        if (busyResponse(res, err)) return;
         recordEvent('ocr', false);
+        if (err.status) return res.status(err.status).json({ error: err.message });
+        if (timeoutResponse(res, err)) return;
         res.status(500).json({ error: 'Something went wrong' });
       } finally {
-        if (worker) await worker.terminate().catch(() => {});
+        if (ocrJob.worker) await ocrJob.worker.terminate().catch(() => {});
       }
     },
   );
@@ -540,7 +599,8 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
   // field `to`; the source format comes from the file name.
   router.post(
     '/convert',
-    createRateLimiter(limit),
+    heavyRateLimit,
+    requireQueueRoom,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     resolveConvertPair,
     requireConvertFamily,
@@ -548,16 +608,19 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
       const family = req.convertFamily;
       const pair = req.convertPair;
       try {
-        const result = await family.engine.convertFile({
-          buffer: req.file.buffer,
-          fromExt: pair.from,
-          toExt: pair.to,
-        });
+        const result = await runQueued(() =>
+          family.engine.convertFile({
+            buffer: req.file.buffer,
+            fromExt: pair.from,
+            toExt: pair.to,
+          }),
+        );
         recordEvent(family.slug, true);
         recordToolUse(db, req.toolIdentity, family.slug);
         sendConverted(res, result);
       } catch (err) {
         console.error(err);
+        if (busyResponse(res, err)) return;
         recordEvent(family.slug, false);
         res.status(400).json({ error: clientErrorMessage(err) });
       }
@@ -570,7 +633,8 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
     '/convert/archive',
     requireEnabled('convert-archives'),
     requireDailyLimit('convert-archives'),
-    createRateLimiter(limit),
+    heavyRateLimit,
+    requireQueueRoom,
     handleUpload(anyFileUpload().array('files', 100), MAX_CONVERT_BYTES),
     async (req, res) => {
       const files = (req.files || []).map((file) => ({
@@ -587,12 +651,13 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         return res.status(400).json({ error: 'Pick an archive format (zip, 7z, tar or gz)' });
       }
       try {
-        const result = await archivesEngine.createArchive({ files, format });
+        const result = await runQueued(() => archivesEngine.createArchive({ files, format }));
         recordEvent('convert-archives', true);
         recordToolUse(db, req.toolIdentity, 'convert-archives');
         sendConverted(res, result);
       } catch (err) {
         console.error(err);
+        if (busyResponse(res, err)) return;
         recordEvent('convert-archives', false);
         res.status(400).json({ error: clientErrorMessage(err) });
       }
@@ -604,7 +669,8 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
     '/convert/extract',
     requireEnabled('convert-archives'),
     requireDailyLimit('convert-archives'),
-    createRateLimiter(limit),
+    heavyRateLimit,
+    requireQueueRoom,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     async (req, res) => {
       const file = req.file;
@@ -613,15 +679,18 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
       try {
-        const result = await archivesEngine.extractArchive({
-          buffer: file.buffer,
-          fromExt: extOf(file.originalname),
-        });
+        const result = await runQueued(() =>
+          archivesEngine.extractArchive({
+            buffer: file.buffer,
+            fromExt: extOf(file.originalname),
+          }),
+        );
         recordEvent('convert-archives', true);
         recordToolUse(db, req.toolIdentity, 'convert-archives');
         sendConverted(res, result);
       } catch (err) {
         console.error(err);
+        if (busyResponse(res, err)) return;
         recordEvent('convert-archives', false);
         res.status(400).json({ error: clientErrorMessage(err) });
       }
@@ -635,7 +704,8 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
     '/convert/compress-image',
     requireEnabled('convert-images'),
     requireDailyLimit('convert-images'),
-    createRateLimiter(limit),
+    heavyRateLimit,
+    requireQueueRoom,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     async (req, res) => {
       const file = req.file;
@@ -644,18 +714,21 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
       try {
-        const result = await imagesEngine.compressImage({
-          buffer: file.buffer,
-          fromExt: extOf(file.originalname),
-          quality: Number(req.body?.quality) || 80,
-          maxWidth: req.body?.maxWidth ? Number(req.body.maxWidth) : undefined,
-          maxHeight: req.body?.maxHeight ? Number(req.body.maxHeight) : undefined,
-        });
+        const result = await runQueued(() =>
+          imagesEngine.compressImage({
+            buffer: file.buffer,
+            fromExt: extOf(file.originalname),
+            quality: Number(req.body?.quality) || 80,
+            maxWidth: req.body?.maxWidth ? Number(req.body.maxWidth) : undefined,
+            maxHeight: req.body?.maxHeight ? Number(req.body.maxHeight) : undefined,
+          }),
+        );
         recordEvent('convert-images', true);
         recordToolUse(db, req.toolIdentity, 'convert-images');
         sendConverted(res, result);
       } catch (err) {
         console.error(err);
+        if (busyResponse(res, err)) return;
         recordEvent('convert-images', false);
         res.status(400).json({ error: clientErrorMessage(err) });
       }
@@ -667,7 +740,8 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
     '/convert/compress-video',
     requireEnabled('convert-media'),
     requireDailyLimit('convert-media'),
-    createRateLimiter(limit),
+    heavyRateLimit,
+    requireQueueRoom,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     async (req, res) => {
       const file = req.file;
@@ -676,15 +750,18 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
       try {
-        const result = await mediaEngine.compressVideo({
-          buffer: file.buffer,
-          fromExt: extOf(file.originalname),
-        });
+        const result = await runQueued(() =>
+          mediaEngine.compressVideo({
+            buffer: file.buffer,
+            fromExt: extOf(file.originalname),
+          }),
+        );
         recordEvent('convert-media', true);
         recordToolUse(db, req.toolIdentity, 'convert-media');
         sendConverted(res, result);
       } catch (err) {
         console.error(err);
+        if (busyResponse(res, err)) return;
         recordEvent('convert-media', false);
         res.status(400).json({ error: clientErrorMessage(err) });
       }
@@ -700,7 +777,8 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
     '/convert/speech',
     requireEnabled('speech-to-text'),
     requireDailyLimit('speech-to-text'),
-    createRateLimiter(limit),
+    heavyRateLimit,
+    requireQueueRoom,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     async (req, res) => {
       const file = req.file;
@@ -715,10 +793,17 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         return res.status(400).json({ error: 'Format must be json, txt or docx' });
       }
       try {
-        const { text, language } = await speechEngine.transcribe({
-          buffer: file.buffer,
-          fromExt: extOf(file.originalname),
-        });
+        // Speech is the slowest job on the server (the model runs on
+        // CPU), so it gets the longest queue timeout — 11 minutes,
+        // matching the socket timeout above.
+        const { text, language } = await runQueued(
+          () =>
+            speechEngine.transcribe({
+              buffer: file.buffer,
+              fromExt: extOf(file.originalname),
+            }),
+          { timeoutMs: 660000 },
+        );
         recordEvent('speech-to-text', true);
         recordToolUse(db, req.toolIdentity, 'speech-to-text');
         if (format === 'docx') {
@@ -738,6 +823,7 @@ export function convertRouter(db, { sessionSecret = '' } = {}) {
         res.json({ text, language });
       } catch (err) {
         console.error(err);
+        if (busyResponse(res, err)) return;
         recordEvent('speech-to-text', false);
         res.status(400).json({ error: clientErrorMessage(err) });
       }

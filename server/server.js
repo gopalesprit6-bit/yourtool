@@ -1,3 +1,4 @@
+import compression from 'compression';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -5,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defaultDbPath, openDatabase } from './db.js';
 import { publicRouter } from './routes-public.js';
 import { convertRouter, CONVERTER_FAMILIES } from './routes-convert.js';
+import { createJobQueue } from './queue.js';
 import { seoRouter, siteUrl } from './seo.js';
 import { adminRouter } from './routes-admin.js';
 import { authRouter } from './routes-auth.js';
@@ -48,6 +50,24 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
   app.locals.db = db;
   app.disable('x-powered-by');
 
+  // One queue for every heavy job on the server (conversions, OCR,
+  // speech). Two at a time is safe on a 4 GB box; the rest wait in
+  // line, and when the line is full the request gets a clean "busy"
+  // answer instead of piling up until the server runs out of memory.
+  // Read here, not at module load, so tests can set the env first.
+  const jobQueue = createJobQueue({
+    maxConcurrent: Number(process.env.CONVERT_MAX_CONCURRENT) || 2,
+    maxQueue: Number(process.env.CONVERT_MAX_QUEUE) || 20,
+    jobTimeoutMs: Number(process.env.CONVERT_JOB_TIMEOUT_MS) || 360000,
+  });
+  app.locals.jobQueue = jobQueue;
+
+  // gzip for text responses (HTML, CSS, JS, JSON). Downloads
+  // (PDFs, zips, media) are already compressed or binary, so the
+  // filter leaves them alone. threshold 1 KB: tiny responses are not
+  // worth compressing.
+  app.use(compression({ threshold: 1024 }));
+
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -86,7 +106,20 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
       res.type('html').send(out);
     });
   });
-  app.use(express.static(publicDir));
+  // Static files: the browser libraries in public/vendor/ change only
+  // when a dependency is bumped, so they get a week; everything else
+  // (CSS, JS) gets an hour, so a deploy reaches visitors quickly.
+  // HTML pages are served by the middleware above, never from here.
+  app.use(
+    express.static(publicDir, {
+      maxAge: '1h',
+      setHeaders(res, filePath) {
+        if (filePath.includes(`${path.sep}vendor${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800');
+        }
+      },
+    }),
+  );
 
   // Pretty URLs for every tool and converter pair (/pdf-to-word,
   // /word-to-ppt, ...), plus /sitemap.xml and /robots.txt. These are
@@ -94,8 +127,8 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
   // above and land here. Unknown paths fall through to the 404.
   app.use(seoRouter());
 
-  app.use('/api', publicRouter(db));
-  app.use('/api', convertRouter(db, { sessionSecret: secret }));
+  app.use('/api', publicRouter(db, { jobQueue }));
+  app.use('/api', convertRouter(db, { sessionSecret: secret, jobQueue }));
   app.use('/api', authRouter(db, { sessionSecret: secret }));
   app.use('/api', aiRouter(db, { sessionSecret: secret }));
   app.use('/api', paymentsRouter(db, { sessionSecret: secret }));

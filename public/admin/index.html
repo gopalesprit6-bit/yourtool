@@ -58,6 +58,20 @@
   </section>
 
   <section>
+    <h2>Server load</h2>
+    <p class="note">Live — refreshes every 10 seconds. Heavy work (conversions, OCR, speech) runs 2 at a time; the rest wait in line, and when the line is full the server answers "busy" instead of crashing.</p>
+    <div class="cards">
+      <div class="stat"><strong id="load-uptime">—</strong><span>Uptime</span></div>
+      <div class="stat"><strong id="load-active">—</strong><span>Converting now</span></div>
+      <div class="stat"><strong id="load-queued">—</strong><span>Waiting in line</span></div>
+      <div class="stat"><strong id="load-done">—</strong><span>Finished since restart</span></div>
+      <div class="stat"><strong id="load-busy">—</strong><span>Turned away as busy</span></div>
+      <div class="stat"><strong id="load-timeout">—</strong><span>Timed out</span></div>
+    </div>
+    <p class="note" id="load-error" role="status" hidden>Could not read the server load — the server may be restarting.</p>
+  </section>
+
+  <section>
     <h2>Tools</h2>
     <table>
       <thead>

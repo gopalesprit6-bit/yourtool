@@ -126,6 +126,113 @@ domain, time, and competition. What is promised is that every page
 is reachable, has its own title and description, and is listed in
 the sitemap from day one.
 
+## Heavy traffic (Phase 6)
+
+What happens when many people convert at once:
+
+- The twelve browser tools never touch the server, so they cost
+  nothing no matter how many people use them. The load is the
+  server-side work: PDF to Word, OCR, the converter, speech.
+- One queue for all of it (`server/queue.js`): 2 conversions run at
+  a time, the rest wait in line (20 max). When the line is full the
+  server answers 503 "Server is busy right now — please try again
+  in a minute" instead of piling up until it runs out of memory or
+  stops answering. A request turned away costs the visitor nothing
+  — no daily allowance is used, and the tool page shows the message
+  as-is.
+- Every job has a hard timeout (6 minutes; speech 11). The engines
+  kill their own tools sooner (LibreOffice 2 min, ffmpeg 5 min,
+  Python 30 s); the queue timeout is the backstop for work that
+  hangs in plain JavaScript. Temp files are deleted after every job,
+  win or lose (each engine deletes its temp dir in a finally block).
+- One rate-limit bucket shared by every heavy endpoint: 20
+  requests/hour/IP (`CONVERT_RATE_LIMIT_PER_HOUR`). Before this
+  phase each endpoint had its own bucket, so one IP could fire 20 an
+  hour at each of the seven routes. The daily tier limits (anon 5 /
+  free 15 / Premium 100 per family) are unchanged.
+- Responses are gzipped (`compression`) and static files carry cache
+  headers (CSS/JS 1 hour, the browser libraries in `public/vendor/`
+  7 days — they only change when a dependency is bumped).
+- `GET /api/health` answers `{ ok, uptimeSeconds, queue: { active,
+  queued, maxConcurrent, maxQueue, completed, timedOut,
+  rejectedBusy } }`. The admin dashboard has a "Server load"
+  section that reads it every 10 seconds.
+
+Measured on the build machine (a VM with 1.5 shared vCPUs, 6 GB RAM
+— slower than the VPS): 20 concurrent txt→pdf conversions
+(LibreOffice, the heaviest path) all finished in ~21 seconds, about
+1 conversion a second, and the server stayed up throughout. On the
+1-vCPU VPS the number will be in the same range; small conversions
+(images, fonts, subtitles) are much faster.
+
+Honest limits: one 4 GB box handles roughly 1 LibreOffice
+conversion a second sustained — about 3,600 an hour if the queue
+never empties. In practice the daily tier limits (5/15/100 per
+visitor) cap real usage far below that, and most conversions are not
+LibreOffice. What one box cannot do: a sudden burst of hundreds of
+simultaneous video conversions (ffmpeg is the hungriest engine), or
+unlimited growth. When traffic outgrows one box, the next steps in
+order are: (1) a bigger VPS (Hostinger KVM 2: 2 vCPU / 8 GB — same
+setup, raise `CONVERT_MAX_CONCURRENT` to 4); (2) a second server
+behind a load balancer with a shared database — a bigger change, the
+in-memory rate limiter and queue would need Redis, and that is not
+built yet.
+
+### Putting Cloudflare in front (free, at go-live)
+
+Cloudflare's free plan adds a CDN (static files served from servers
+near the visitor) and DDoS protection in front of the site, with no
+code changes — the site is already ready for it (gzip on, cache
+headers on, `/api/health` for monitoring, real visitor IPs via
+`X-Forwarded-For` when `NODE_ENV=production`):
+
+1. Create a free account at cloudflare.com and add the domain
+   (pdfkaro.app) — Cloudflare scans the DNS records; check it found
+   the ones the host needs.
+2. Point the domain's A record at the VPS IP (the host gives it).
+   Keep the record proxied (orange cloud) so traffic flows through
+   Cloudflare.
+3. In Cloudflare → SSL/TLS, set the mode to Full (strict) once the
+   server has a certificate (Caddy or nginx + Let's Encrypt on the
+   VPS — see "Deploy it").
+4. Optional: in Cloudflare → Caching, set Browser Cache TTL to
+   "Respect Existing Headers" so the site's own cache headers rule.
+5. Nothing to change in the site's code. The rate limiter still sees
+   real visitor IPs because the server trusts one proxy hop
+   (`NODE_ENV=production`).
+
+### Keeping it running (PM2 / systemd)
+
+On the VPS the server must restart itself if it crashes or the
+machine reboots. Two ways — pick one:
+
+PM2 (simpler):
+
+```sh
+npm install -g pm2
+pm2 start scripts/start-prod.js --name pdfkaro
+pm2 save
+pm2 startup   # prints a command — run it once, it makes PM2 start on boot
+pm2 status    # shows the process; pm2 logs pdfkaro shows the log
+pm2 restart pdfkaro   # after a code update
+```
+
+systemd (no extra install — copy `scripts/pdfkaro.service` to
+`/etc/systemd/system/pdfkaro.service`, fix the paths inside, then):
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now pdfkaro
+sudo systemctl status pdfkaro
+sudo systemctl restart pdfkaro   # after a code update
+```
+
+On the PC the server is still started by hand (`npm start` in the
+project folder, via the agent) — there is no auto-restart there, and
+if the PC restarts or the console window closes, the site stops
+until it is started again. That is fine for testing; the VPS is the
+always-on home.
+
 ## Ads & premium
 
 - Ad slots: every tool page has one placeholder slot (`<div class="ad-slot">`). It stays hidden until ads are switched on in the admin dashboard. When the time comes, paste the network's snippet into that slot — one place per page, or fill it from `public/js/common.js` in one go.
@@ -211,6 +318,7 @@ scripts/setup-admin.js   creates the admin user from .env
 server/                  backend (admin portal, /api/site, /api/events)
 server/limits.js         ads/premium settings + the daily conversion allowance
 server/routes-convert.js the server-side tools (PDF to Word, OCR, file converter)
+server/queue.js          the conversion queue: 2 at a time, the rest wait, full line answers "busy" (Phase 6)
 server/seo.js         pretty URLs per tool/pair, sitemap.xml, robots.txt (Phase 5)
 server/convert-urls.js  pair → pretty-URL slug + display names (single source of truth)
 server/converters/     converter engines, one file per family (see "Universal file converter")
@@ -242,7 +350,7 @@ Nothing here buys or signs up for anything — this is the checklist for when th
 | --- | --- |
 | Render | New Web Service → connect the repo → Build Command `npm install` → Start Command `node scripts/start-prod.js` → set the env vars below. Free tier sleeps when idle; the first visit after a nap is slow. |
 | Railway | New Project → deploy from the repo → same build/start commands and env vars. |
-| Plain VPS | Install Node 22+, copy the project, `npm install`, create `.env` (below), then run it under PM2 (`pm2 start scripts/start-prod.js --name pdfkaro`) or a systemd service. Put nginx or Caddy in front for HTTPS. |
+| Plain VPS | Install Node 22+, copy the project, `npm install`, create `.env` (below), then run it under PM2 (`pm2 start scripts/start-prod.js --name pdfkaro`) or a systemd service (`scripts/pdfkaro.service`). Put nginx or Caddy in front for HTTPS. The pick is Hostinger KVM 1 (1 vCPU / 4 GB RAM) — India billing, UPI and RuPay work (DigitalOcean needs an international Visa/Mastercard, which is why it is not the pick). The ₹599/mo rate is the 24-month upfront term — check the 1-month price at checkout, since the plan is to pay monthly, not yearly. |
 
 Environment variables (set these on the host; locally they live in `.env`, which is never committed):
 
@@ -253,7 +361,10 @@ Environment variables (set these on the host; locally they live in `.env`, which
 | `SESSION_SECRET` | Random string mixed into session token hashes. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Changing it signs everyone out. |
 | `PORT` | Port to listen on (hosts usually set this themselves; default 3000). |
 | `HOST` | Address to bind to (default `0.0.0.0`). `127.0.0.1` keeps the site local-only. |
-| `CONVERT_RATE_LIMIT_PER_HOUR` | Per-IP hourly cap for PDF to Word, OCR and the converter endpoints (default 20). |
+| `CONVERT_RATE_LIMIT_PER_HOUR` | Per-IP hourly cap shared by every heavy endpoint (PDF to Word, OCR, converter, archives, speech) — one bucket, not one per endpoint (default 20). |
+| `CONVERT_MAX_CONCURRENT` | How many heavy conversions run at once (default 2 — safe on a 4 GB box; raise to 4 on a 2-vCPU box). |
+| `CONVERT_MAX_QUEUE` | How many conversions may wait in line before the server answers "busy" (default 20). |
+| `CONVERT_JOB_TIMEOUT_MS` | Hard cap on one conversion job in ms (default 360000 = 6 min; speech gets 660000). |
 | `SOFFICE_BIN` / `FFMPEG_BIN` / `FFPROBE_BIN` / `SEVEN_ZIP_BIN` | Where the converter engines find LibreOffice, ffmpeg/ffprobe and 7z when they are not on PATH (default: `soffice`, `ffmpeg`, `ffprobe`, `7z`). |
 | `NODE_ENV` | Set to `production` on a host (the start-prod script does this). The server then trusts one proxy hop, so rate limits see real visitor IPs. |
 | `GEMINI_API_KEY` | Google Gemini API key for the AI chat (free tier, from Google AI Studio). Without it the chat answers "not set up yet". Never in code or Git. |

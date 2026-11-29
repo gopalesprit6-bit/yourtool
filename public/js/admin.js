@@ -312,10 +312,44 @@ document.getElementById('password-form').addEventListener('submit', async (event
   }
 });
 
+// Server load, from the public /api/health endpoint (it only
+// exposes counts, so no login is needed for it). Refreshes every
+// 10 seconds so the owner can see at a glance whether the queue is
+// keeping up with traffic.
+function formatUptime(seconds) {
+  if (typeof seconds !== 'number') return '—';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m`;
+  return `${seconds}s`;
+}
+
+async function loadHealth() {
+  const error = document.getElementById('load-error');
+  try {
+    const res = await fetch('/api/health');
+    if (!res.ok) throw new Error('health check failed');
+    const health = await res.json();
+    const queue = health.queue || {};
+    document.getElementById('load-uptime').textContent = formatUptime(health.uptimeSeconds);
+    document.getElementById('load-active').textContent = `${queue.active ?? '—'} / ${queue.maxConcurrent ?? '—'}`;
+    document.getElementById('load-queued').textContent = `${queue.queued ?? '—'} / ${queue.maxQueue ?? '—'}`;
+    document.getElementById('load-done').textContent = queue.completed ?? '—';
+    document.getElementById('load-busy').textContent = queue.rejectedBusy ?? '—';
+    document.getElementById('load-timeout').textContent = queue.timedOut ?? '—';
+    error.hidden = true;
+  } catch {
+    error.hidden = false;
+  }
+}
+
 (async () => {
   await loadMe();
   const stats = await loadStats();
   await loadTools(stats);
   await loadSettings();
   await loadUsers();
+  await loadHealth();
+  setInterval(loadHealth, 10000);
 })();

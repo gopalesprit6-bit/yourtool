@@ -5,8 +5,22 @@ import { readSettings } from './limits.js';
 
 // Public API — no login needed. The server never receives file uploads;
 // POST /api/events only records that a tool was used in the browser.
-export function publicRouter(db) {
+export function publicRouter(db, { jobQueue } = {}) {
   const router = Router();
+
+  // Health, for the admin dashboard and for any monitor (uptime
+  // checker, load balancer) to ask whether the server is alive and
+  // how busy it is. Nothing sensitive in here — just counts.
+  router.get('/health', (req, res) => {
+    res.json({
+      ok: true,
+      uptimeSeconds: Math.floor(process.uptime()),
+      startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+      queue: jobQueue
+        ? jobQueue.status()
+        : { active: 0, queued: 0, maxConcurrent: 0, maxQueue: 0, completed: 0, timedOut: 0, rejectedBusy: 0 },
+    });
+  });
 
   router.get('/site', (req, res) => {
     const brand = readBrand();

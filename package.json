@@ -5,6 +5,7 @@
     "ag-psd": "^34.2.3",
     "bcryptjs": "^3.0.3",
     "bmp-js": "^0.1.0",
+    "compression": "^1.8.2",
     "docx": "^9.0.0",
     "express": "^5.1.0",
     "firebase": "^10.14.1",
@@ -23,7 +24,7 @@
     "postinstall": "node scripts/vendor-copy.js",
     "setup": "node scripts/vendor-copy.js",
     "start": "node server/server.js",
-    "test": "node tests/test-pdf-ops.mjs && node tests/test-admin.mjs && node tests/test-server-tools.mjs && node tests/test-custom-ad.mjs && node tests/test-auth.mjs && node tests/test-ai.mjs && node tests/test-payments.mjs && node tests/test-convert-documents.mjs && node tests/test-convert-media.mjs && node tests/test-convert-archives.mjs && node tests/test-convert-images.mjs && node tests/test-convert-textfonts.mjs && node tests/test-convert-design.mjs && node tests/test-convert-maps.mjs && node tests/test-convert-routes.mjs && node tests/test-seo.mjs"
+    "test": "node tests/test-pdf-ops.mjs && node tests/test-admin.mjs && node tests/test-server-tools.mjs && node tests/test-custom-ad.mjs && node tests/test-auth.mjs && node tests/test-ai.mjs && node tests/test-payments.mjs && node tests/test-convert-documents.mjs && node tests/test-convert-media.mjs && node tests/test-convert-archives.mjs && node tests/test-convert-images.mjs && node tests/test-convert-textfonts.mjs && node tests/test-convert-design.mjs && node tests/test-convert-maps.mjs && node tests/test-convert-routes.mjs && node tests/test-seo.mjs && node tests/test-traffic.mjs"
   },
   "type": "module",
   "version": "0.1.0"
