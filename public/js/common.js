@@ -1,7 +1,7 @@
 // Shared helpers for every tool page: file picking, downloads, toasts,
 // and anonymous usage reporting. No file content ever leaves the browser.
 
-import { t } from './i18n.js';
+import { englishReady, t } from './i18n.js';
 
 export const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB per file
 
@@ -382,7 +382,7 @@ const COOKIE_CHOICE_KEY = 'pdfkaro_cookie_choice';
 // (accepted or not) is kept in localStorage so the banner only ever
 // appears once. "Details" goes to the Privacy Policy, which lists
 // every cookie and what it is for.
-export function showCookieBanner() {
+export async function showCookieBanner() {
   if (document.querySelector('.cookie-banner')) return;
   try {
     if (localStorage.getItem(COOKIE_CHOICE_KEY)) return;
@@ -390,22 +390,50 @@ export function showCookieBanner() {
     // localStorage unavailable (private mode, blocked storage): show
     // the banner every visit rather than assuming consent.
   }
+  // The banner text comes from the language strings, which load
+  // asynchronously: site.js awaits initI18n while this page's own
+  // script (and the /api/site fetch in applyBrand) runs in parallel,
+  // so the banner used to be built before the strings arrived and
+  // t() fell back to the raw key — first-time visitors saw
+  // "common.cookieText" instead of the notice. Wait for the English
+  // strings first (they are the fallback for every language). The
+  // 3-second backstop is only for a page that never runs initI18n at
+  // all: then the banner still appears, and the language-change
+  // listener below re-fills it with real text once the strings land.
+  await Promise.race([
+    englishReady,
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
+  if (document.querySelector('.cookie-banner')) return;
+  try {
+    if (localStorage.getItem(COOKIE_CHOICE_KEY)) return;
+  } catch {
+    // Same as above: no stored choice, show the banner.
+  }
   const banner = document.createElement('div');
   banner.className = 'cookie-banner';
   banner.setAttribute('role', 'region');
   banner.setAttribute('aria-label', 'Cookie notice');
   const text = document.createElement('p');
-  text.textContent = t('common.cookieText');
   const actions = document.createElement('p');
   actions.className = 'cookie-actions';
   const accept = document.createElement('button');
   accept.type = 'button';
   accept.className = 'btn-primary';
-  accept.textContent = t('common.cookieAccept');
   accept.addEventListener('click', () => rememberCookieChoice('accepted'));
   const details = document.createElement('a');
   details.href = '/privacy.html';
-  details.textContent = t('common.cookieDetails');
+  // Fills the banner text from the current language. Runs once at
+  // build time and again whenever the visitor switches language
+  // while the banner is still up, so it never stays in the old
+  // language (or stuck on raw keys if it was built early).
+  const fillText = () => {
+    text.textContent = t('common.cookieText');
+    accept.textContent = t('common.cookieAccept');
+    details.textContent = t('common.cookieDetails');
+  };
+  fillText();
+  document.addEventListener('pdfkaro:language', fillText);
   actions.append(accept, details);
   banner.append(text, actions);
   document.body.appendChild(banner);
@@ -417,6 +445,7 @@ export function showCookieBanner() {
       // Choice cannot be stored; the banner simply goes away for
       // this visit and shows again next time.
     }
+    document.removeEventListener('pdfkaro:language', fillText);
     banner.remove();
   }
 }
