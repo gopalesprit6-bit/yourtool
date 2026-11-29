@@ -5,7 +5,7 @@
 //  3. After Decline, still no Firestore request.
 //  4. Merge actually starts while offline (A-H3), with no false
 //     "used today's free uses" message.
-//  5. The service worker serves the new common.js (pdfkaro-v3).
+//  5. The service worker serves the new common.js (pdfkaro-v5).
 //
 //   node e2e/verify-consent-offline.mjs
 // Exits non-zero if any check fails. Run from e2e/ (playwright lives
@@ -147,7 +147,7 @@ try {
     await page.goto(`${base}/`, { waitUntil: 'networkidle', timeout: 30000 });
     await page.waitForTimeout(1500);
     const swText = await (await fetch(`${base}/sw.js`)).text();
-    check('sw.js CACHE is pdfkaro-v4', swText.includes('pdfkaro-v4'));
+    check('sw.js CACHE is pdfkaro-v5', swText.includes('pdfkaro-v5'));
     const common = await (await fetch(`${base}/js/common.js`)).text();
     check('served common.js has englishReady gate', common.includes('englishReady'));
     check('served common.js has cookie Decline', common.includes('cookieDecline'));

@@ -3,11 +3,20 @@
 // the real data/pdfkaro.db. Exits non-zero if any check fails.
 //
 //   node tests/test-seo.mjs
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/server.js';
-import { seoUrls } from '../server/seo.js';
+import { seoUrls, INDEXNOW_KEY } from '../server/seo.js';
+
+// The i18n strings the server renders from — the tests below check
+// the served HTML against these, not against hardcoded copies.
+const enStrings = JSON.parse(
+  await readFile(new URL('../public/i18n/en.json', import.meta.url), 'utf8'),
+).strings;
+const hiStrings = JSON.parse(
+  await readFile(new URL('../public/i18n/hi.json', import.meta.url), 'utf8'),
+).strings;
 
 const failures = [];
 function check(name, actual, expected) {
@@ -93,9 +102,11 @@ try {
     );
     check('/convert/pdf-to-word deep from', body.includes('data-deep-from="pdf"'), true);
     check('/convert/pdf-to-word deep to', body.includes('data-deep-to="docx"'), true);
+    // The pair canonicalises to the tool page (same task, not a
+    // second page) — and is out of the sitemap (see below).
     check(
-      '/convert/pdf-to-word canonical',
-      body.includes('<link rel="canonical" href="https://pdfkaro.app/convert/pdf-to-word">'),
+      '/convert/pdf-to-word canonical is tool page',
+      body.includes('<link rel="canonical" href="https://pdfkaro.app/pdf-to-word">'),
       true,
     );
   }
@@ -154,9 +165,17 @@ try {
     if (missing.length) console.log('  missing from sitemap:', missing.slice(0, 5));
     const count = (body.match(/<url>/g) || []).length;
     check('sitemap url count', count, urls.length);
-    // No query-string URLs (category filter views) and no daily
-    // lastmod in the sitemap.
-    check('sitemap has no query urls', urls.some((url) => url.includes('?')), false);
+    // 279 URLs: 270 as before, minus /convert/pdf-to-word (its
+    // canonical is the tool page), plus the 10 category pages.
+    check('sitemap url count is 279', count, 279);
+    check('sitemap excludes /convert/pdf-to-word', body.includes('<loc>https://pdfkaro.app/convert/pdf-to-word</loc>'), false);
+    // The only query-string URLs are the ten category pages;
+    // nothing else (no ?lang=, no ?from=&to=) is listed.
+    check(
+      'sitemap query urls are categories only',
+      urls.every((url) => !url.includes('?') || /^\/tools\/convert\.html\?cat=[a-z-]+$/.test(url)),
+      true,
+    );
     check('sitemap has no lastmod', body.includes('<lastmod>'), false);
     for (const page of ['/refund.html', '/contact.html', '/forgot.html', '/reset.html']) {
       check(`sitemap has ${page}`, urls.includes(page), true);
@@ -266,20 +285,25 @@ try {
     );
   }
   {
-    // The bare converter page gets a canonical of its own (the
-    // static file carries none), and exactly one.
-    const { status, body } = await get('/tools/convert.html');
-    check('bare converter status', status, 200);
-    check(
-      'bare converter canonical',
-      body.includes('<link rel="canonical" href="https://pdfkaro.app/tools/convert.html">'),
-      true,
-    );
-    check(
-      'bare converter one canonical',
-      (body.match(/<link rel="canonical" /g) || []).length,
-      1,
-    );
+    // The bare converter page is the same hub as /convert.html,
+    // which is the canonical — so the bare address redirects
+    // there permanently instead of serving a second copy.
+    const res = await fetch(`${base}/tools/convert.html`, { redirect: 'manual' });
+    check('bare converter redirects', res.status, 301);
+    check('bare converter redirect target', res.headers.get('location'), '/convert.html');
+    // A ?cat= family view (and the ?from=&to= query form) still serve.
+    const { status, body } = await get('/tools/convert.html?cat=convert-documents');
+    check('category converter status', status, 200);
+    check('category converter canonical', body.includes('<link rel="canonical" href="https://pdfkaro.app/tools/convert.html?cat=convert-documents">'), true);
+  }
+  {
+    // The hub ignores ?cat=, so a ?cat= on /convert.html redirects
+    // to the hub itself instead of serving identical content twice.
+    const res = await fetch(`${base}/convert.html?cat=convert-documents`, { redirect: 'manual' });
+    check('hub cat redirects', res.status, 301);
+    check('hub cat redirect target', res.headers.get('location'), '/convert.html');
+    const { status } = await get('/convert.html');
+    check('hub bare status', status, 200);
   }
   {
     // An unknown ?cat= is not a page: redirect to the converter hub.
@@ -289,14 +313,17 @@ try {
   }
 
   // The /convert/pdf-to-word pair page has its own title now — it
-  // used to share the /pdf-to-word tool page's title word for word.
+  // used to share the /pdf-to-word tool page's title word for word,
+  // and before that it doubled "Online" ("... (DOCX) Online —
+  // Free Online | ...").
   {
     const pair = await get('/convert/pdf-to-word');
     check(
       '/convert/pdf-to-word distinct title',
-      pair.body.includes('<title>Convert PDF to Word (DOCX) Online — Free Online | PDFKaro</title>'),
+      pair.body.includes('<title>Convert PDF to Word (DOCX) — Free Online | PDFKaro</title>'),
       true,
     );
+    check('/convert/pdf-to-word title has no doubled Online', pair.body.includes('(DOCX) Online'), false);
     check(
       '/convert/pdf-to-word h1 unchanged',
       pair.body.includes('<h1 id="family-name">PDF to Word Converter</h1>'),
@@ -406,8 +433,8 @@ try {
   {
     const { status, body } = await get('/merge-pdf', { 'Accept-Language': 'hi' });
     check('merge-pdf hi status', status, 200);
-    check('merge-pdf hi title', body.includes('<title>PDF Merge Kaise Kare'), true);
-    check('merge-pdf hi meta query', body.includes('PDF merge kaise kare'), true);
+    check('merge-pdf hi title', body.includes('<title>PDF को मर्ज करें'), true);
+    check('merge-pdf hi meta query', body.includes('PDF को मर्ज करें — कई PDF फाइलों को'), true);
     check('merge-pdf hi h1', body.includes('>PDF मर्ज करें</h1>'), true);
     check('merge-pdf hi faq in raw html', body.includes('क्या PDF मर्ज करना मुफ्त है?'), true);
     check('merge-pdf hi faq json-ld', body.includes('"@type":"FAQPage"') && body.includes('क्या PDF मर्ज करना मुफ्त है?'), true);
@@ -416,7 +443,7 @@ try {
   }
   {
     const { body } = await get('/merge-pdf?lang=hi');
-    check('merge-pdf ?lang=hi title', body.includes('<title>PDF Merge Kaise Kare'), true);
+    check('merge-pdf ?lang=hi title', body.includes('<title>PDF को मर्ज करें'), true);
   }
   {
     const { body } = await get('/merge-pdf?lang=xx');
@@ -454,6 +481,166 @@ try {
     check('sitemap has no ?lang= urls', locs.some((u) => u.includes('?lang=')), false);
     const urls = seoUrls();
     check('sitemap count matches seo urls', locs.length, urls.length);
+    for (const cat of ['convert-documents', 'convert-images', 'speech-to-text']) {
+      check(`sitemap has category ${cat}`, urls.includes(`/tools/convert.html?cat=${cat}`), true);
+    }
+  }
+
+  // --- SEO pass (29 Nov 2026) -------------------------------------------
+  // IndexNow: the key file answers with the key itself, plain text.
+  {
+    const { status, type, body } = await get(`/${INDEXNOW_KEY}.txt`);
+    check('indexnow key status', status, 200);
+    check('indexnow key content type', type.includes('text/plain'), true);
+    check('indexnow key body', body, INDEXNOW_KEY);
+    check('indexnow key is 32 hex', /^[0-9a-f]{32}$/.test(INDEXNOW_KEY), true);
+  }
+
+  // Category pages: og:url + WebApplication + BreadcrumbList, and
+  // the family's pair links server-rendered (a crawler sees them
+  // without JavaScript).
+  {
+    const { status, body } = await get('/tools/convert.html?cat=convert-documents');
+    check('category og:url', status, 200);
+    check(
+      'category og:url value',
+      body.includes('<meta property="og:url" content="https://pdfkaro.app/tools/convert.html?cat=convert-documents">'),
+      true,
+    );
+    const blocks = jsonLdBlocks(body);
+    const types = blocks.map((b) => b['@type']);
+    check('category has WebApplication', types.includes('WebApplication'), true);
+    check('category has BreadcrumbList', types.includes('BreadcrumbList'), true);
+    check('category pairs-list visible', body.includes('<section id="pairs-list">'), true);
+    check('category pairs-list has pair links', body.includes('<a href="/pdf-to-word">.docx</a>'), true);
+    check('category pairs-list has ppt link', body.includes('<a href="/pdf-to-ppt">.pptx</a>'), true);
+  }
+
+  // Static pages localise <title> + meta for ?lang=: the Hindi
+  // title differs from English and matches hi.json.
+  for (const [page, key] of [
+    ['/', 'home'],
+    ['/privacy.html', 'privacy'],
+    ['/about.html', 'about'],
+  ]) {
+    const en = await get(page);
+    const hi = await get(`${page}?lang=hi`);
+    const enTitle = en.body.match(/<title>([^<]*)<\/title>/)?.[1];
+    const hiTitle = hi.body.match(/<title>([^<]*)<\/title>/)?.[1];
+    check(`${page} en title matches i18n`, enTitle, enStrings[`seo.${key}.title`]);
+    check(`${page} hi title matches i18n`, hiTitle, hiStrings[`seo.${key}.title`]);
+    check(`${page} hi title differs from en`, hiTitle !== enTitle, true);
+    const hiMeta = hi.body.match(/<meta name="description" content="([^"]*)">/)?.[1];
+    check(`${page} hi meta matches i18n`, hiMeta, hiStrings[`seo.${key}.meta`]);
+  }
+
+  // Page Numbers is bottom-only everywhere now: no "top or bottom"
+  // in the meta, the og description or the JSON-LD description.
+  {
+    const { body } = await get('/page-numbers');
+    check('page-numbers meta has no top-or-bottom', body.includes('top or bottom'), false);
+    check('page-numbers meta is bottom-only', body.includes('centred at the bottom'), true);
+  }
+
+  // Single source of truth for tool descriptions: meta description
+  // AND the WebApplication description equal the i18n seo.*.meta
+  // value, in English and in Hindi.
+  for (const [url, prefix] of [
+    ['/merge-pdf', 'merge'],
+    ['/page-numbers', 'pageNumbers'],
+    ['/ocr', 'ocr'],
+    ['/pdf-to-word', 'pdfToWord'],
+  ]) {
+    for (const [lang, strings] of [['en', enStrings], ['hi', hiStrings]]) {
+      const { body } = await get(lang === 'en' ? url : `${url}?lang=hi`);
+      const meta = body.match(/<meta name="description" content="([^"]*)">/)?.[1];
+      check(`${url} ${lang} meta equals i18n`, meta, strings[`seo.${prefix}.meta`]);
+      const webApp = jsonLdBlocks(body).find((b) => b['@type'] === 'WebApplication');
+      check(`${url} ${lang} json-ld description equals i18n`, webApp?.description, strings[`seo.${prefix}.meta`]);
+    }
+  }
+
+  // Related links: no raw-slug anchor text anywhere, and the
+  // missing relations are present — including the converter hub on
+  // every tool page.
+  for (const url of toolUrls) {
+    const { body } = await get(url);
+    const nav = body.match(/<nav class="related"[\s\S]*?<\/nav>/)?.[0] || '';
+    const texts = [...nav.matchAll(/<a href="[^"]*"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
+    const rawSlugs = texts.filter((t) => /^[a-z0-9-]+$/.test(t));
+    check(`${url} related has no raw-slug text (${rawSlugs.join(',')})`, rawSlugs.length, 0);
+    check(`${url} related links to hub`, nav.includes('href="/convert.html"'), true);
+  }
+  {
+    const { body } = await get('/pdf-to-word');
+    const nav = body.match(/<nav class="related"[\s\S]*?<\/nav>/)?.[0] || '';
+    check('pdf-to-word related has compress', nav.includes('href="/compress-pdf"'), true);
+    check('pdf-to-word related has merge', nav.includes('href="/merge-pdf"'), true);
+  }
+  {
+    const { body } = await get('/convert/pdf-to-word');
+    const nav = body.match(/<nav class="related"[\s\S]*?<\/nav>/)?.[0] || '';
+    check('convert/pdf-to-word related has compress', nav.includes('href="/compress-pdf"'), true);
+    check('convert/pdf-to-word related has ocr', nav.includes('href="/ocr"'), true);
+    check('convert/pdf-to-word related has pdf-to-txt', nav.includes('href="/pdf-to-txt"'), true);
+    // The pair page is not thin any more: uses + 3 FAQs of its own.
+    const blocks = jsonLdBlocks(body);
+    check('convert/pdf-to-word has FAQPage', blocks.map((b) => b['@type']).includes('FAQPage'), true);
+    check('convert/pdf-to-word faq is pair-specific', body.includes('What happens to my formatting when a PDF becomes a Word file?'), true);
+    const webApp = blocks.find((b) => b['@type'] === 'WebApplication');
+    check('convert/pdf-to-word webapp name matches title', webApp?.name, 'Convert PDF to Word (DOCX) — Free Online | PDFKaro');
+  }
+
+  // Homepage + hub link to pretty URLs, never to /tools/<tool>.html.
+  {
+    const { body } = await get('/');
+    const toolFiles = ['merge', 'split', 'compress', 'rotate', 'jpg-to-pdf', 'pdf-to-jpg', 'watermark', 'page-numbers', 'protect', 'unlock', 'extract', 'reorder', 'pdf-to-word', 'ocr'];
+    const pretty = ['merge-pdf', 'split-pdf', 'compress-pdf', 'rotate-pdf', 'jpg-to-pdf', 'pdf-to-jpg', 'watermark-pdf', 'page-numbers', 'protect-pdf', 'unlock-pdf', 'extract-pages', 'reorder-pages', 'pdf-to-word', 'ocr'];
+    for (const slug of pretty) {
+      check(`homepage links to /${slug}`, body.includes(`href="/${slug}"`), true);
+    }
+    for (const file of toolFiles) {
+      check(`homepage has no /tools/${file}.html link`, body.includes(`href="/tools/${file}.html"`), false);
+    }
+  }
+
+  // Branded 404 for unknown /convert/<slug> addresses.
+  for (const slug of ['/convert/merge-pdf', '/convert/not-a-real-pair']) {
+    const res = await fetch(`${base}${slug}`);
+    const body = await res.text();
+    check(`${slug} is 404`, res.status, 404);
+    check(`${slug} is branded`, body.includes('Page not found'), true);
+    check(`${slug} is noindex`, body.includes('content="noindex"'), true);
+    check(`${slug} links home`, body.includes('href="/"'), true);
+    check(`${slug} is not bare Express 404`, body.includes('Cannot GET'), false);
+  }
+
+  // Pair HowTo steps are pair-specific, and the visible <ol> and
+  // the JSON-LD HowTo carry the same three strings.
+  for (const [url, lang, fromName, toExt] of [
+    ['/word-to-pdf', 'en', 'Word', 'PDF'],
+    ['/csv-to-excel', 'en', 'CSV', 'XLSX'],
+    ['/word-to-pdf', 'hi', 'Word', 'PDF'],
+  ]) {
+    const { body } = await get(lang === 'en' ? url : `${url}?lang=hi`);
+    const ol = body.match(/<section class="how-it-works">[\s\S]*?<ol>([\s\S]*?)<\/ol>/)?.[1] || '';
+    const liTexts = [...ol.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => m[1]);
+    const howTo = jsonLdBlocks(body).find((b) => b['@type'] === 'HowTo');
+    const stepTexts = (howTo?.step || []).map((s) => s.text);
+    check(`${url} ${lang} ol has 3 pair steps`, liTexts.length, 3);
+    check(`${url} ${lang} ol names the input`, liTexts[0]?.includes(fromName), true);
+    check(`${url} ${lang} ol names the output`, liTexts[1]?.includes(toExt), true);
+    check(`${url} ${lang} ol has no generic steps`, liTexts.some((t) => t === 'Add your file.'), false);
+    check(`${url} ${lang} ol matches HowTo json-ld`, JSON.stringify(liTexts), JSON.stringify(stepTexts));
+  }
+
+  // Ad slots stay hidden while ads are off — no reserved space
+  // shows as an empty gap.
+  {
+    const { body } = await get('/');
+    check('home ad-slot hidden', body.includes('<div class="ad-slot"'), true);
+    check('home ad-slot has hidden attr', /<div class="ad-slot"[^>]*hidden/.test(body), true);
+    check('home custom-ad hidden', /<div class="custom-ad"[^>]*hidden/.test(body), true);
   }
 } finally {
   await stopApp({ app, server });

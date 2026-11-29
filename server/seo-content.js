@@ -24,7 +24,8 @@ export const TOOL_SEO = {
       ['/split-pdf', 'page.split.title'],
       ['/compress-pdf', 'page.compress.title'],
       ['/pdf-to-word', 'page.pdfToWord.title'],
-      ['/word-to-pdf', null],
+      ['/word-to-pdf', null, 'Word to PDF'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'split-pdf': {
@@ -34,6 +35,7 @@ export const TOOL_SEO = {
       ['/extract-pages', 'page.extract.title'],
       ['/reorder-pages', 'page.reorder.title'],
       ['/pdf-to-jpg', 'page.pdfToJpg.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'compress-pdf': {
@@ -43,6 +45,7 @@ export const TOOL_SEO = {
       ['/pdf-to-word', 'page.pdfToWord.title'],
       ['/jpg-to-pdf', 'page.jpgToPdf.title'],
       ['/pdf-to-jpg', 'page.pdfToJpg.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'rotate-pdf': {
@@ -52,6 +55,7 @@ export const TOOL_SEO = {
       ['/merge-pdf', 'page.merge.title'],
       ['/split-pdf', 'page.split.title'],
       ['/page-numbers', 'page.pageNumbers.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'jpg-to-pdf': {
@@ -60,7 +64,8 @@ export const TOOL_SEO = {
       ['/pdf-to-jpg', 'page.pdfToJpg.title'],
       ['/merge-pdf', 'page.merge.title'],
       ['/compress-pdf', 'page.compress.title'],
-      ['/jpg-to-png', null],
+      ['/jpg-to-png', null, 'JPG to PNG'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'pdf-to-jpg': {
@@ -69,7 +74,8 @@ export const TOOL_SEO = {
       ['/jpg-to-pdf', 'page.jpgToPdf.title'],
       ['/extract-pages', 'page.extract.title'],
       ['/pdf-to-word', 'page.pdfToWord.title'],
-      ['/jpg-to-png', null],
+      ['/jpg-to-png', null, 'JPG to PNG'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'watermark-pdf': {
@@ -79,6 +85,7 @@ export const TOOL_SEO = {
       ['/page-numbers', 'page.pageNumbers.title'],
       ['/merge-pdf', 'page.merge.title'],
       ['/pdf-to-word', 'page.pdfToWord.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'page-numbers': {
@@ -88,6 +95,7 @@ export const TOOL_SEO = {
       ['/merge-pdf', 'page.merge.title'],
       ['/reorder-pages', 'page.reorder.title'],
       ['/extract-pages', 'page.extract.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'protect-pdf': {
@@ -97,6 +105,7 @@ export const TOOL_SEO = {
       ['/watermark-pdf', 'page.watermark.title'],
       ['/merge-pdf', 'page.merge.title'],
       ['/compress-pdf', 'page.compress.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'unlock-pdf': {
@@ -106,6 +115,7 @@ export const TOOL_SEO = {
       ['/merge-pdf', 'page.merge.title'],
       ['/pdf-to-word', 'page.pdfToWord.title'],
       ['/split-pdf', 'page.split.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'extract-pages': {
@@ -115,6 +125,7 @@ export const TOOL_SEO = {
       ['/pdf-to-jpg', 'page.pdfToJpg.title'],
       ['/reorder-pages', 'page.reorder.title'],
       ['/merge-pdf', 'page.merge.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'reorder-pages': {
@@ -124,24 +135,29 @@ export const TOOL_SEO = {
       ['/split-pdf', 'page.split.title'],
       ['/extract-pages', 'page.extract.title'],
       ['/page-numbers', 'page.pageNumbers.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   'pdf-to-word': {
     prefix: 'pdfToWord',
     related: [
-      ['/word-to-pdf', null],
-      ['/pdf-to-txt', null],
-      ['/pdf-to-ppt', null],
+      ['/word-to-pdf', null, 'Word to PDF'],
+      ['/pdf-to-txt', null, 'PDF to Text'],
+      ['/pdf-to-ppt', null, 'PDF to PowerPoint'],
       ['/ocr', 'page.ocr.title'],
+      ['/compress-pdf', 'page.compress.title'],
+      ['/merge-pdf', 'page.merge.title'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
   ocr: {
     prefix: 'ocr',
     related: [
       ['/pdf-to-word', 'page.pdfToWord.title'],
-      ['/pdf-to-txt', null],
+      ['/pdf-to-txt', null, 'PDF to Text'],
       ['/jpg-to-pdf', 'page.jpgToPdf.title'],
-      ['/mp3-to-txt', null],
+      ['/mp3-to-txt', null, 'MP3 to Text'],
+      ['/convert.html', 'nav.converter'],
     ],
   },
 };
@@ -150,6 +166,7 @@ export const TOOL_SEO = {
 // Pair link labels are format names ("Word to PDF"), which stay
 // as-is in every language — the same rule as the tool titles.
 export const PAIR_SEO = {
+  '/pdf-to-word': { prefix: 'pair.pdfToWord', related: [['/word-to-pdf', 'Word to PDF'], ['/pdf-to-txt', 'PDF to Text'], ['/pdf-to-ppt', 'PDF to PowerPoint'], ['/ocr', 'OCR — Image to Text'], ['/compress-pdf', 'Compress PDF'], ['/merge-pdf', 'Merge PDF']] },
   '/word-to-pdf': { prefix: 'pair.wordToPdf', related: [['/pdf-to-word', 'PDF to Word'], ['/pdf-to-ppt', 'PDF to PowerPoint'], ['/word-to-ppt', 'Word to PowerPoint'], ['/word-to-txt', 'Word to Text']] },
   '/pdf-to-ppt': { prefix: 'pair.pdfToPpt', related: [['/word-to-ppt', 'Word to PowerPoint'], ['/pdf-to-word', 'PDF to Word'], ['/ppt-to-pdf', 'PowerPoint to PDF'], ['/pdf-to-txt', 'PDF to Text']] },
   '/mp4-to-mp3': { prefix: 'pair.mp4ToMp3', related: [['/mp3-to-wav', 'MP3 to WAV'], ['/mp4-to-gif', 'MP4 to GIF'], ['/mp4-to-mkv', 'MP4 to MKV'], ['/wav-to-mp3', 'WAV to MP3']] },

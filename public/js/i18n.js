@@ -295,25 +295,28 @@ export async function setLanguage(code, { persist = true } = {}) {
 // the header controls. Never throws — a failed fetch just leaves
 // the page in English.
 export async function initI18n({ onThemeToggle, themeLabel } = {}) {
-  const list = await loadLanguages();
+  // The three loads do not depend on each other — the language list
+  // (for detection), the English strings (the fallback) and /api/site
+  // (for {monthly}/{yearly} placeholder values) — so they run in
+  // parallel instead of one after another. Each keeps its old
+  // failure behaviour: a failed English load leaves no strings, a
+  // failed /api/site leaves the default prices.
+  const [list, enStrings, site] = await Promise.all([
+    loadLanguages(),
+    loadStrings('en').catch(() => ({})),
+    fetch('/api/site')
+      .then((res) => res.json())
+      .catch(() => null),
+  ]);
   const supported = list.map((l) => l.code);
-  try {
-    englishStrings = await loadStrings('en');
-  } catch {
-    englishStrings = {};
-  }
+  englishStrings = enStrings;
   currentStrings = englishStrings;
   // The English strings are in (or the load failed and there are
   // none) — pages waiting on englishReady can render now.
   if (resolveEnglishReady) resolveEnglishReady();
   // Prices for {monthly}/{yearly} placeholders come from /api/site
   // (the settings table) — never hardcoded here.
-  try {
-    const site = await (await fetch('/api/site')).json();
-    setVarsFromSite(site);
-  } catch {
-    setVarsFromSite(null);
-  }
+  setVarsFromSite(site);
   const browserLangs =
     typeof navigator !== 'undefined'
       ? [...(navigator.languages || []), navigator.language].filter(Boolean)

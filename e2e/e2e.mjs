@@ -79,11 +79,17 @@ const browser = await chromium.launch();
   const page = await context.newPage();
   try {
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    const links = await page.$$eval('a[href^="/tools/"]', (els) => els.map((e) => e.getAttribute('href')));
+    const links = await page.$$eval('a[href^="/"]', (els) => els.map((e) => e.getAttribute('href')));
     const unique = [...new Set(links)];
-    const toolLinks = unique.filter(
-      (href) => /^\/tools\/[a-z-]+\.html$/.test(href) && href !== '/tools/convert.html',
-    );
+    // The 14 tool cards + nav link to the pretty URLs now
+    // (/merge-pdf, …), not to /tools/*.html.
+    const prettyTools = [
+      '/merge-pdf', '/split-pdf', '/compress-pdf', '/rotate-pdf',
+      '/jpg-to-pdf', '/pdf-to-jpg', '/watermark-pdf', '/page-numbers',
+      '/protect-pdf', '/unlock-pdf', '/extract-pages', '/reorder-pages',
+      '/pdf-to-word', '/ocr',
+    ];
+    const toolLinks = unique.filter((href) => prettyTools.includes(href));
     const familyLinks = unique.filter((href) => href.startsWith('/tools/convert.html?cat='));
     const pairCard = (await page.$('a[href="/pdf-to-word"]')) !== null;
     const viewAll = (await page.$('a[href="/convert.html"]')) !== null;

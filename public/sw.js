@@ -15,12 +15,15 @@
 // stale files. The version is the only invalidation this worker
 // has: if the cache name does not change, the old files keep
 // serving, however small the edit was.
-// v4 (fix round, 29 Nov 2026): the pretty tool URLs joined the
-// precache too. v3 only listed the /tools/*.html file paths, but
-// visitors open the pretty URLs (/merge-pdf, not /tools/merge.html),
-// so an offline reload fell back to the home page instead of the
-// tool — the file paths alone never match a pretty-URL request.
-const CACHE = 'pdfkaro-v4';
+// v5 (SEO pass, 29 Nov 2026): static files changed again (pretty
+// tool links, localised titles, lazy pdf-lib, ad-slot reservation),
+// so the cache name moves with them. v4 (fix round, 29 Nov 2026):
+// the pretty tool URLs joined the precache too. v3 only listed the
+// /tools/*.html file paths, but visitors open the pretty URLs
+// (/merge-pdf, not /tools/merge.html), so an offline reload fell
+// back to the home page instead of the tool — the file paths alone
+// never match a pretty-URL request.
+const CACHE = 'pdfkaro-v5';
 const SHELL = [
   '/',
   '/index.html',
@@ -49,7 +52,13 @@ const SHELL = [
   '/tools/reorder.html',
   '/tools/pdf-to-word.html',
   '/tools/ocr.html',
-  '/tools/convert.html',
+  // NOTE: '/tools/convert.html' is deliberately NOT here. The bare
+  // address 301-redirects to /convert.html (same hub, canonical
+  // address), and a redirecting entry in this list breaks the whole
+  // precache — cache.addAll() fails entirely when one entry fails,
+  // which left visitors with an empty cache and no offline pages.
+  // /convert.html itself is precached above; the ?cat= category
+  // views are cached at runtime when visited, like any page.
   // The pretty URLs visitors actually open (same pages as above —
   // the cache keys on the request URL, so the file path alone never
   // matches a pretty-URL navigation).
@@ -78,17 +87,28 @@ const SHELL = [
   '/icons/icon-512.png',
   '/i18n/languages.json',
   '/i18n/en.json',
+  // The tool libraries, precached on purpose: pdf-lib and pdf.js are
+  // lazy-loaded on the first Run click (not at page load), so without
+  // these entries a first run while offline fails — the dynamic
+  // import has nothing to fetch from. jszip is the same story for
+  // the pdf-to-jpg zip download. Together they are what makes the
+  // browser tools genuinely usable offline.
+  '/vendor/pdf-lib.esm.js',
+  '/vendor/pdf.mjs',
+  '/vendor/pdf.worker.mjs',
+  '/vendor/jszip.min.js',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
-      .catch(() => {
-        // A missing shell file must not break the install; the
-        // runtime cache below still fills in on later visits.
-      })
+      // One entry at a time, not cache.addAll(): addAll() fails
+      // the whole precache when a single entry fails (a redirect,
+      // a 404, a slow server) — and a missing shell file must not
+      // empty the cache for every page. A failed entry is skipped;
+      // the runtime cache below still fills it in on a later visit.
+      .then((cache) => Promise.all(SHELL.map((url) => cache.add(url).catch(() => {}))))
       .then(() => self.skipWaiting()),
   );
 });

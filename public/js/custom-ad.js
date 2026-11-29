@@ -151,6 +151,10 @@ async function showCustomAd() {
   if (!ad) return;
   for (const slot of slots) {
     slot.replaceChildren(buildAdElement(ad));
+    // Reserve the slot's height BEFORE showing it (90px, or 50px
+    // on a narrow phone — the same values the stylesheet reserves),
+    // so the poster or video loading in does not push the page down.
+    slot.style.minHeight = window.matchMedia('(max-width: 480px)').matches ? '50px' : '90px';
     slot.hidden = false;
   }
   adShown = true;

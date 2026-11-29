@@ -7,7 +7,18 @@
 // The same file is imported by the Node tests, where pdf.js uses its legacy
 // build with the worker disabled and @napi-rs/canvas stands in for the DOM.
 
-import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from '@cantoo/pdf-lib';
+// pdf-lib is loaded lazily: it is 1.36 MB (378 KB gzipped, ~89% of
+// a tool page's first load) and no tool needs it until the visitor
+// actually runs something. The first function that needs it awaits
+// getPdfLib(); the import is cached, so later calls cost nothing.
+// In the browser the import map points '@cantoo/pdf-lib' at
+// /vendor/pdf-lib.esm.js; in Node it resolves from node_modules.
+let pdfLibPromise = null;
+
+async function getPdfLib() {
+  if (!pdfLibPromise) pdfLibPromise = import('@cantoo/pdf-lib');
+  return pdfLibPromise;
+}
 
 const isNode = () =>
   typeof process !== 'undefined' && !!process.versions?.node;
@@ -78,6 +89,7 @@ function toPlainBytes(bytes) {
 
 // Loads a PDF, turning pdf-lib's terse errors into something a user can act on.
 export async function loadPdf(bytes, password) {
+  const { PDFDocument } = await getPdfLib();
   try {
     return await PDFDocument.load(bytes, password ? { password } : {});
   } catch (err) {
@@ -136,6 +148,7 @@ function validatePages(pages, pageCount, label) {
 
 export async function mergePdfs(files) {
   if (!files.length) throw new Error('Add at least one PDF to merge.');
+  const { PDFDocument } = await getPdfLib();
   const out = await PDFDocument.create();
   for (const bytes of files) {
     const src = await loadPdf(bytes);
@@ -147,6 +160,7 @@ export async function mergePdfs(files) {
 
 // Each comma-separated range becomes its own file: "1-3,5" gives two files.
 export async function splitPdf(bytes, ranges) {
+  const { PDFDocument } = await getPdfLib();
   const src = await loadPdf(bytes);
   const pageCount = src.getPageCount();
   const parts = [];
@@ -171,6 +185,7 @@ export async function splitPdf(bytes, ranges) {
 // from those images, dropping metadata. Text becomes part of the image,
 // so only use it when a smaller file matters more than selectable text.
 export async function compressPdf(bytes, quality = 0.6) {
+  const { PDFDocument } = await getPdfLib();
   const pdfjs = await getPdfJs();
   const pdf = await pdfjs.getDocument({ data: toPlainBytes(bytes), disableWorker: isNode() }).promise;
   const canvasFactory = await getCanvasFactory();
@@ -194,6 +209,7 @@ export async function compressPdf(bytes, quality = 0.6) {
 }
 
 export async function rotatePdf(bytes, rotation, pageNumbers) {
+  const { PDFDocument, degrees } = await getPdfLib();
   if (![90, 180, 270].includes(rotation)) {
     throw new Error('Rotation must be 90, 180, or 270 degrees.');
   }
@@ -214,6 +230,7 @@ const isPng = (bytes) =>
 
 export async function jpgToPdf(images) {
   if (!images.length) throw new Error('Add at least one image.');
+  const { PDFDocument, PageSizes } = await getPdfLib();
   const doc = await PDFDocument.create();
   const margin = 36;
   const maxWidth = PageSizes.A4[0] - margin * 2;
@@ -263,6 +280,7 @@ export async function pdfToJpg(bytes, scale = 2) {
 
 export async function watermarkPdf(bytes, text, { opacity = 0.25, size = 48 } = {}) {
   if (!text || !text.trim()) throw new Error('Enter the watermark text.');
+  const { PDFDocument, StandardFonts, degrees, rgb } = await getPdfLib();
   const doc = await loadPdf(bytes);
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
   for (const page of doc.getPages()) {
@@ -282,6 +300,7 @@ export async function watermarkPdf(bytes, text, { opacity = 0.25, size = 48 } = 
 }
 
 export async function addPageNumbers(bytes, format = 'n-of-total') {
+  const { PDFDocument, StandardFonts, rgb } = await getPdfLib();
   const doc = await loadPdf(bytes);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const total = doc.getPageCount();
@@ -328,6 +347,7 @@ export async function protectPdf(bytes, userPassword, ownerPassword) {
 // A document with only an owner password (empty user password) opens
 // without one.
 export async function unlockPdf(bytes, password) {
+  const { PDFDocument } = await getPdfLib();
   let src;
   try {
     src = await PDFDocument.load(bytes, password ? { password } : {});
@@ -349,6 +369,7 @@ export async function unlockPdf(bytes, password) {
 }
 
 export async function extractPdf(bytes, pages) {
+  const { PDFDocument } = await getPdfLib();
   const src = await loadPdf(bytes);
   const wanted = validatePages(pages, src.getPageCount(), 'Pick at least one page to extract.');
   const doc = await PDFDocument.create();
@@ -359,6 +380,7 @@ export async function extractPdf(bytes, pages) {
 
 // order lists the new page sequence, e.g. [3, 1, 2]. Pages left out are dropped.
 export async function reorderPdf(bytes, order) {
+  const { PDFDocument } = await getPdfLib();
   const src = await loadPdf(bytes);
   const count = src.getPageCount();
   if (new Set(order).size !== order.length) {

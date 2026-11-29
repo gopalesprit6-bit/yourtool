@@ -98,10 +98,18 @@ the everyday format wins the pretty URL and the other pair stays
 reachable through the query form.
 
 - `GET /sitemap.xml` lists every canonical URL (tools, pairs,
-  plain pages). Category filter pages (`/tools/convert.html?cat=…`)
-  are real pages but are not in the sitemap — they are views of one
-  file, not separate content. `GET /robots.txt` allows crawling,
-  keeps `/admin` and `/api/` out, and points at the sitemap.
+  plain pages) plus the ten converter category pages
+  (`/tools/convert.html?cat=<family>`, 279 URLs in total). `GET
+  /robots.txt` allows crawling, keeps `/admin` and `/api/` out, and
+  points at the sitemap.
+- **IndexNow.** After a deploy, `node scripts/indexnow-submit.mjs`
+  sends the sitemap URLs to Bing/Yandex (and through Bing,
+  DuckDuckGo) so changed pages are picked up without waiting for
+  the next crawl. The key is `INDEXNOW_KEY` in `server/seo.js`,
+  served as plain text at `https://pdfkaro.app/<key>.txt` — the
+  key is public by design (it is a verification file, not a
+  secret) and must not change between deploys. Verify it at
+  go-live in Bing Webmaster Tools (see the checklist below).
 - The homepage shows all ten converter families as cards (like the
   PDF tool cards), plus popular conversion cards, a "View all
   converters" link, and "Converter" in the nav on every page — the
@@ -196,7 +204,7 @@ This phase is the groundwork; on go-live day:
       (HTML-file upload also works, but the DNS record survives
       redeploys; the HTML file would need re-uploading.)
    c. Left menu → Sitemaps → enter `sitemap.xml` → Submit. Status
-      should turn to "Success" and show 270 URLs discovered. If it
+      should turn to "Success" and show 279 URLs discovered. If it
       shows errors, check `https://pdfkaro.app/sitemap.xml` opens
       and every `<loc>` returns 200.
    d. Wait for the first crawl (usually 1–3 days), then check
@@ -217,7 +225,12 @@ This phase is the groundwork; on go-live day:
       Console (one click, copies the verification) or verify by the
       same DNS TXT record → submit the same sitemap URL under
       Sitemaps. Bing also feeds DuckDuckGo, so this covers more than
-      Bing alone.
+      Bing alone. Then verify the IndexNow key: in Bing Webmaster
+      Tools the key file `https://pdfkaro.app/<key>.txt` (key in
+      `server/seo.js`, `INDEXNOW_KEY`) must answer with the key
+      itself — and after every deploy run `node
+      scripts/indexnow-submit.mjs` so Bing learns about changed
+      URLs at once instead of at the next crawl.
    h. Do not pay anyone for "SEO submission" or "guaranteed #1
       ranking" — both submissions above are free, and no one can
       guarantee #1 (see the Phase 7 section).
@@ -254,6 +267,54 @@ No ranking is promised: where a page lands depends on the live
 domain, time, and competition. What is promised is that every page
 is reachable, has its own title and description, and is listed in
 the sitemap from day one.
+
+## SEO pass (29 Nov 2026)
+
+Four read-only audits, then the fixes — no strategy change, just
+the gaps the audits found in code:
+
+- **IndexNow** (`server/seo.js` `INDEXNOW_KEY`, `scripts/indexnow-submit.mjs`):
+  the key file is served at `/<key>.txt`; run the script after every
+  deploy (see the go-live checklist).
+- **No duplicate pair page.** `/convert/pdf-to-word` canonicalises
+  to the `/pdf-to-word` tool page and is out of the sitemap (269
+  pair/tool/plain URLs before categories); the pair view itself got
+  its own uses + 3 FAQs (`PAIR_SEO['/pdf-to-word']`, prefix
+  `pair.pdfToWord`) so it is not a thin alias.
+- **Category pages are real pages now:** all ten are in the sitemap
+  (279 URLs total), and each serves og:url + WebApplication +
+  BreadcrumbList JSON-LD plus its pair links server-rendered, so a
+  crawler sees the outbound links without JavaScript.
+- **One source of truth for tool descriptions:** `serveToolPage()`
+  injects the i18n `seo.*.meta` string as the meta description,
+  og:description and WebApplication description at serve time, for
+  the served language; the static files match it too.
+- **Internal links use pretty URLs** everywhere (homepage tool
+  cards, nav on every page, converter hub) — the `/tools/*.html`
+  files still serve, with canonicals to the pretty URLs.
+- **Redirects:** bare `/tools/convert.html` → 301 to `/convert.html`;
+  any `?cat=` on `/convert.html` → 301 to `/convert.html`.
+- **Branded 404** (`public/404.html`, noindex) for unknown
+  `/convert/<slug>` addresses.
+- **Pair HowTo steps are pair-specific** (from/to names, English +
+  Hindi), with the visible `<ol>` and the JSON-LD HowTo carrying
+  the same three strings. The generic family description tail
+  (`FAMILY_BLURBS`) is a known limitation, left as-is.
+- **Performance:** pdf-lib loads lazily on first tool use (it was
+  ~89% of a tool page's first load); ad slots reserve their height
+  (90px, 50px under 480px) before the ad appears; the jszip script
+  on the PDF-to-JPG page is deferred; the i18n loader fetches
+  languages + English strings + `/api/site` in parallel; the
+  service-worker cache is `pdfkaro-v5`.
+- **Hindi fixes** (en+hi only): `landing.privateTitle`,
+  `landing.converterTitle`, `seo.merge.faq3a` (Hindi button label),
+  `seo.merge.uses` (no `(arrows)` gloss), `seo.pdfToWord.faq2a`,
+  and the Roman-first seo titles/metas made Devanagari-led like
+  `seo.pdfToWord.title`. The 20-language seo.* translation stays
+  deferred.
+
+Known limitation: the pair pages' generic family description tail
+is still templated per family, not per pair.
 
 ## Heavy traffic (Phase 6)
 
@@ -388,13 +449,19 @@ auto-restart — do not use it any more.
 
 ## Ads & premium
 
-- Ad slots: every tool page has one placeholder slot (`<div class="ad-slot">`). It stays hidden until ads are switched on in the admin dashboard. When the time comes, paste the network's snippet into that slot — one place per page, or fill it from `public/js/common.js` in one go.
+- Ad slots: every tool page and the home page have one slot (`<div class="ad-slot">`). It stays hidden and takes no space until `public/js/adsense.js` fills it with a real ad — an empty slot never shows. The slot ids and the on/off switch live in the admin dashboard ("Advertising (AdSense)"), not in the page HTML.
+- Custom ad code: any other ad network's snippet can be pasted in the same admin section (head and body fields, up to 20,000 characters each). It runs on every page, but only after the visitor accepts the cookie banner. Only paste code from a network you trust — bad code can break the site or show scammy ads. Other networks' snippets may also be blocked by the site's Content-Security-Policy, which only allows Google's ad domains (plus Razorpay and Firebase): if a network's ads do not show, its domains have to be added to the policy in `server/server.js` first.
 - Custom ad (Firebase): your own poster or video, controlled from Firebase, not from the admin dashboard. The panel (`public/js/custom-ad.js`, slot `<div class="custom-ad">` on the homepage and every tool page) reads one Firestore document — collection `site`, document `ads` — with fields `enabled` (boolean), `type` (`image` or `video`), `mediaUrl` (public https link to the poster/video), `linkUrl` (where a click goes), `title`. When the document is enabled with a usable media URL the panel shows it; otherwise it renders nothing — no empty box. The Firebase web config lives in `public/js/firebase-config.js` (public keys by design, never in `.env`); the Firestore rules must keep the document publicly readable and writable by nobody (write: `if false`) so only the Firebase console can change it. To run an ad: upload the poster/video somewhere public (Firebase Storage works, any public https link works), paste the link into `mediaUrl`, set `enabled` to true — the panel updates the next time any page loads.
 - Daily limits are per tool, per day (the day ends at midnight IST), and depend on the tier: anonymous 5, signed-up free 15, Premium 100. The admin dashboard ("Ads & Premium") sets all three limits. The `premium_enabled` switch from Phase 2 is gone — Premium is now per user, not a site-wide switch.
 
-### AdSense readiness (for later — nothing wired in yet)
+### AdSense readiness (wired in — needs a live site + approval)
 
-Real Google ads need three things, none of which exist yet: (1) the site live on a public domain (`pdfkaro.app`, not localhost — AdSense does not approve localhost sites); (2) an AdSense account with the site approved (sign up at adsense.google.com, add the site, wait for Google's review); (3) the AdSense ad code pasted into the `.ad-slot` divs and ads switched on in the admin dashboard. The slots, the admin switch, and the CSP are already in place — only the account, approval, and snippet are missing.
+Google AdSense is wired in (`public/js/adsense.js`, admin dashboard → "Advertising (AdSense)", CSP in `server/server.js` already allows Google's ad domains). What is still missing is all on Google's side, and it only works once the site is live:
+
+- **Approval: the site must be live on its domain first.** AdSense does not approve localhost sites. Once `pdfkaro.app` is live, sign up at adsense.google.com, add the site, and wait for Google's review of the live site — approval typically takes days (sometimes longer), and Google can refuse a site with too little content or traffic. Only after approval does Google give a publisher ID (`ca-pub-…`) and slot IDs to paste into the admin dashboard.
+- **How the code runs.** With the publisher ID and slot IDs saved and advertising enabled, the AdSense loader runs only for visitors who accepted the cookie banner — no ad request happens before consent, and declining the banner means no ads at all. With Auto ads on, Google places the ads itself and the slot IDs are ignored; with Auto ads off, each page's `.ad-slot` is filled with the slot ID for that page type (home / tool / converter), falling back to the tool slot when a type has no ID.
+- **Honest earnings note.** Ads pay per 1,000 views (RPM), and India traffic RPM is low — a small tools site earns very little, and zero traffic means zero earnings. AdSense pays by bank transfer only after the balance reaches the $100 threshold, which can take a long time at low traffic. The bank details and PAN are entered by the owner in his own AdSense account — never by Muse, and never in this repo or in chat.
+- **Video ads need video content.** A tools site earns from display/banner ads, not video ads — there is no video on the site for a video ad to play in. With Auto ads on, Google can also show vignette/interstitial ads (full-screen ads between page views). The YouTube channel earns separately through the YouTube Partner Programme, not through this site — the two never mix.
 
 ## Accounts, AI chat & Premium (Phase 3)
 
@@ -504,7 +571,7 @@ node e2e/mobile-check.mjs   # phone/tablet layout: 4 viewports x 6 pages, checks
 
 Service-worker cache discipline: the app shell and static assets are
 cached under a versioned name (`CACHE` in `public/sw.js`, currently
-`pdfkaro-v3`). **Bump that version on any change to the shell or a
+`pdfkaro-v5`). **Bump that version on any change to the shell or a
 static asset** (HTML, CSS, JS, icons) — the version is the only
 invalidation, so a deploy without a bump serves visitors the old
 files from cache. Only `res.ok` responses are cached, so a failed

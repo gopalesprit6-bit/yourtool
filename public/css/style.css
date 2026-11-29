@@ -282,18 +282,29 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
 .seo-content .related ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
 .seo-content .related li { margin: 0; }
 
-/* Ad slot (placeholder). Hidden until the admin switches ads on.
-   No ad network is wired in yet — this is just the reserved space,
-   waiting for a network snippet to fill it later. */
+/* Ad slot (placeholder). Hidden until adsense.js fills it with a
+   real ad unit — an empty slot takes no space and shows nothing.
+   The [hidden] rule below has to beat this block's display:flex:
+   the browser's built-in [hidden] rule loses to any author display
+   rule, so without it every slot would show as an empty dashed
+   box even while hidden. */
 .ad-slot {
   border: 1px dashed var(--line);
   border-radius: var(--radius);
   background: var(--card);
+  /* Reserved height, so an ad appearing in the slot does not push
+     the page down: the space is there from the moment the slot is
+     shown, before the creative loads. 90px is a leaderboard; on a
+     narrow phone the slot reserves 50px instead (see below). */
   min-height: 90px;
   display: flex;
   align-items: center;
   justify-content: center;
   margin: 1.5rem 0;
+}
+
+.ad-slot[hidden] {
+  display: none;
 }
 
 .ad-slot span {
@@ -312,6 +323,26 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
 .custom-ad {
   margin: 1.5rem 0;
   text-align: center;
+  /* Same reservation as .ad-slot above: when an ad is shown, the
+     slot already holds 90px (50px on a narrow phone) before the
+     poster or video loads, so the page does not jump. While the
+     slot is hidden (ads off, no consent, no ad) it takes no space
+     at all — [hidden] beats this rule, so a disabled ad leaves no
+     visible empty gap. */
+  min-height: 90px;
+}
+
+/* Narrow phones reserve less: a 50px strip instead of the 90px
+   leaderboard, so the reserved space stays in proportion. This
+   block must stay after the .ad-slot / .custom-ad rules above —
+   same specificity, so source order decides. */
+@media (max-width: 480px) {
+  .ad-slot {
+    min-height: 50px;
+  }
+  .custom-ad {
+    min-height: 50px;
+  }
 }
 
 .custom-ad-card {

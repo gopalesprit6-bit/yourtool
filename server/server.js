@@ -7,7 +7,7 @@ import { defaultDbPath, openDatabase } from './db.js';
 import { publicRouter } from './routes-public.js';
 import { convertRouter, CONVERTER_FAMILIES } from './routes-convert.js';
 import { createJobQueue } from './queue.js';
-import { seoRouter, siteUrl, applyBrand, localiseHtml, applyServerI18n, addHreflang, categorySeo } from './seo.js';
+import { seoRouter, siteUrl, applyBrand, localiseHtml, applyServerI18n, addHreflang, categorySeo, categoryHeadExtras, categoryPairsHtml, localisedStaticPageSeo } from './seo.js';
 import { adminOrdersRouter } from './routes-admin-orders.js';
 import { adminRouter } from './routes-admin.js';
 import { authRouter } from './routes-auth.js';
@@ -35,9 +35,21 @@ const publicDir = path.join(projectRoot, 'public');
 // Razorpay Checkout (checkout.razorpay.com) is the second exception:
 // the account page loads it only when a signed-in user clicks Buy,
 // and only once payments are configured. Nothing else loads it.
+//
+// Google AdSense (public/js/adsense.js) is the third exception, and
+// only for Google's own ad domains — nothing here is loosened for
+// arbitrary networks. The loader comes from pagead2.googlesyndication.com;
+// the ads themselves run in iframes from googleads.g.doubleclick.net
+// and tpc.googlesyndication.com and phone home to those same hosts,
+// so frame-src and connect-src list them too. Ad images are already
+// covered by the https: in img-src, and AdSense's inline styles by
+// the 'unsafe-inline' in style-src. Any other network's snippet
+// (pasted as custom ad code in the admin portal) is still blocked
+// by this policy unless its domains are added here first — the
+// admin help text says so, and the README's AdSense section too.
 const CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; " +
-  "connect-src 'self' https://firestore.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; " +
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net; style-src 'self' 'unsafe-inline'; " +
+  "connect-src 'self' https://firestore.googleapis.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net; frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; " +
   "base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
 // State-changing calls to the admin and payment APIs must come from
@@ -128,6 +140,20 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
     if (!page.endsWith('.html')) return next();
     const file = path.resolve(publicDir, `.${page}`);
     if (!file.startsWith(publicDir + path.sep)) return next();
+    // The bare converter page (/tools/convert.html with no query)
+    // is the same hub as /convert.html, and /convert.html is the
+    // canonical — so the bare address redirects there permanently.
+    // A ?cat= family view, or a ?from=&to= query form, is a real
+    // page and keeps serving.
+    if (page === '/tools/convert.html' && !req.query.cat && !req.query.from && !req.query.to) {
+      return res.redirect(301, '/convert.html');
+    }
+    // The hub ignores ?cat= (it lists every family); a ?cat= on
+    // /convert.html is a stale address, so it redirects to the hub
+    // itself instead of serving identical content under two URLs.
+    if (page === '/convert.html' && req.query.cat) {
+      return res.redirect(301, '/convert.html');
+    }
     // An unknown ?cat= is not a category page: send the visitor to
     // the converter hub instead of serving the generic converter
     // under a bogus address.
@@ -161,6 +187,23 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
         out = localiseHtml(out, req);
         const lang = out.match(/<html lang="([a-z-]+)"/)?.[1] || 'en';
         out = applyServerI18n(out, lang);
+        // The plain static pages (/, /privacy.html, /about.html,
+        // /contact.html, /terms.html, /refund.html) already render
+        // their body in the visitor's language, but their <title>
+        // and meta description stayed English. Serve the localised
+        // pair from the seo.* keys when one exists for the page.
+        const staticSeo = localisedStaticPageSeo(page === '/index.html' ? '/' : page, lang);
+        if (staticSeo) {
+          if (staticSeo.title) {
+            out = out.replace(/<title>[^<]*<\/title>/, `<title>${staticSeo.title}</title>`);
+          }
+          if (staticSeo.meta) {
+            out = out.replace(
+              /<meta name="description" content="[^"]*">/,
+              `<meta name="description" content="${staticSeo.meta}">`,
+            );
+          }
+        }
         const canonicalMatch = out.match(/<link rel="canonical" href="([^"]+)">/);
         // The converter category page is one file serving ten families;
         // its canonical address carries the family in the query string,
@@ -195,6 +238,21 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
             /<p class="lede" id="family-desc">[^<]*<\/p>/,
             `<p class="lede" id="family-desc">${seo.description}</p>`,
           );
+          // og:url + WebApplication + BreadcrumbList, so the
+          // category page is a full page for a crawler, not just a
+          // title swap on the generic converter file.
+          const extras = categoryHeadExtras(canonical, cat.slug, lang);
+          if (extras) out = out.replace('</head>', `${extras}\n</head>`);
+          // The family's pair links, server-rendered into the
+          // #pairs-list the browser script fills from the API — a
+          // crawler sees the outbound links without JavaScript.
+          // The script re-renders the same list on load, so a
+          // visitor never sees the links twice.
+          const pairsHtml = categoryPairsHtml(cat.slug);
+          if (pairsHtml) {
+            out = out.replace('<ul id="pairs-ul"></ul>', pairsHtml);
+            out = out.replace('<section id="pairs-list" hidden>', '<section id="pairs-list">');
+          }
         }
         // Every served page leaves with exactly one canonical. The
         // category page's canonical (with ?cat=) and the bare

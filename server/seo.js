@@ -33,8 +33,17 @@ import { readBrand } from './brand.js';
 import { readSettings } from './limits.js';
 import { CONVERTER_FAMILIES } from './routes-convert.js';
 import { deepUrlFor, pairLabel, pairRank, EXT_NAME } from './convert-urls.js';
-import { TOOL_SEO, PAIR_SEO, hindiPairTitle, hindiPairMeta } from './seo-content.js';
+import { TOOL_SEO, PAIR_SEO, hindiPairTitle, hindiPairMeta, HI_FORMAT_NAME } from './seo-content.js';
 import { projectRoot } from './paths.js';
+
+// IndexNow key (SEO pass, 29 Nov 2026): a random 32-hex string.
+// Crawlers that support IndexNow (Bing, Yandex — and through Bing,
+// DuckDuckGo) fetch https://pdfkaro.app/<key>.txt to prove the site
+// owns the key; scripts/indexnow-submit.mjs then tells them about
+// changed URLs. The key is public by design (it is served at a
+// public URL), not a secret — but it must stay the same across
+// deploys, so it lives here in code, not in a generated file.
+export const INDEXNOW_KEY = '519f2ca239d79108412b79564d48a947';
 
 const publicDir = path.join(projectRoot, 'public');
 
@@ -323,12 +332,36 @@ export function addHreflang(html, canonical) {
 // the browser loader runs); applyServerI18n then fills the visitor's
 // language into the raw HTML. Related-link labels reuse the existing
 // page.*.title keys when given, or a plain format name.
+// A readable label for a deep URL, for the rare related link that
+// has no label of its own. Never a raw slug: "/word-to-pdf" reads
+// "Word to PDF", "/mp3-to-txt" reads "MP3 to Text". Acronyms stay
+// upper-case; "to" stays lower-case; anything else is capitalised.
+const ACRONYMS = new Set([
+  'pdf', 'jpg', 'png', 'mp3', 'mp4', 'txt', 'docx', 'doc', 'ppt', 'pptx',
+  'ocr', 'zip', 'gif', 'csv', 'html', 'svg', 'ai', 'psd', 'wav', 'mkv',
+  'avi', 'mov', 'wmv', 'webm', 'aac', 'flac', 'ogg', 'm4a', 'ttf', 'otf',
+  'woff', 'woff2', 'kml', 'kmz', 'gpx', 'obj', 'stl', 'srt', 'vtt', 'ass',
+  'eml', 'md', 'rtf', 'odt', 'epub', 'xls', 'xlsx', 'json', 'xml', 'sql',
+  'bmp', 'tiff', 'webp', 'heic', 'tar', 'gz', '7z', 'rar',
+]);
+export function slugLabel(href) {
+  return String(href)
+    .replace(/^\//, '')
+    .split('-')
+    .map((part) => {
+      if (part === 'to') return 'to';
+      if (ACRONYMS.has(part)) return part.toUpperCase();
+      return part.charAt(0).toUpperCase() + part.slice(1);
+    })
+    .join(' ');
+}
+
 function seoSectionHtml(prefix, related, lang) {
   const en = loadStrings('en');
   const text = (key) => esc(tFor(lang, key) || en[key] || '');
   const links = (related || [])
     .map(([href, labelKey, plainLabel]) => {
-      const label = labelKey ? text(labelKey) : esc(plainLabel || href.replace(/^\//, ''));
+      const label = labelKey ? text(labelKey) : esc(plainLabel || slugLabel(href));
       const attr = labelKey ? ` data-i18n="${labelKey}"` : '';
       return `      <li><a href="${esc(href)}"${attr}>${label}</a></li>`;
     })
@@ -356,7 +389,7 @@ function seoSectionHtml(prefix, related, lang) {
 function relatedOnlyHtml(related, lang) {
   const text = (key) => esc(tFor(lang, key) || loadStrings('en')[key] || '');
   const links = (related || [])
-    .map(([href, plainLabel]) => `      <li><a href="${esc(href)}">${esc(plainLabel || href.replace(/^\//, ''))}</a></li>`)
+    .map(([href, plainLabel]) => `      <li><a href="${esc(href)}">${esc(plainLabel || slugLabel(href))}</a></li>`)
     .join('\n');
   return (
     `    <section class="seo-content">\n` +
@@ -386,6 +419,76 @@ function howToJsonLd(stepKeys, lang) {
     .filter((step) => step.text);
   if (!steps.length) return null;
   return { '@context': 'https://schema.org', '@type': 'HowTo', step: steps };
+}
+
+// Pair-specific HowTo steps (SEO pass, 29 Nov 2026): the ~240 pair
+// pages used to share the same three generic steps ("Add your
+// file. / Choose the format you want. / Click the button ...") in
+// the visible <ol> and in the HowTo JSON-LD. These are built from
+// the pair's own from/to names instead, so each pair page says what
+// its own conversion does. The same three strings go into the
+// visible <ol> and the JSON-LD — they must match string for string,
+// so servePairPage builds them once here and uses them for both.
+// English for every language except Hindi, which gets the same
+// three steps in Hindi (other languages keep the English fallback,
+// the same rule as the rest of the seo.* strings).
+export function pairSteps(page, lang) {
+  const fromName = EXT_NAME[page.from] || String(page.from || '').toUpperCase();
+  const toName = EXT_NAME[page.to] || String(page.to || '').toUpperCase();
+  const toExt = String(page.to || '').toUpperCase();
+  if (lang === 'hi') {
+    const fromHi = HI_FORMAT_NAME[page.from] || fromName;
+    const toHi = HI_FORMAT_NAME[page.to] || toName;
+    if (page.mode === 'create') {
+      const label = ARCHIVE_CREATE.find((a) => a.path === page.path)?.label || toName;
+      return [
+        'पैक करने वाली फ़ाइलें जोड़ें।',
+        `${label} को आर्काइव फॉर्मैट के रूप में चुनें।`,
+        `Create पर क्लिक करें — ${label} आर्काइव सीधे डाउनलोड हो जाएगा।`,
+      ];
+    }
+    if (page.mode === 'speech') {
+      return [
+        `अपनी ${fromHi} ऑडियो या वीडियो फ़ाइल जोड़ें।`,
+        `${toHi} को ट्रांसक्रिप्ट फॉर्मैट के रूप में चुनें।`,
+        'Convert पर क्लिक करें — ट्रांसक्रिप्ट सीधे डाउनलोड हो जाएगी।',
+      ];
+    }
+    return [
+      `अपनी ${fromHi} फ़ाइल जोड़ें।`,
+      `${toHi} को आउटपुट फॉर्मैट के रूप में चुनें।`,
+      `Convert पर क्लिक करें — ${toHi} फ़ाइल सीधे डाउनलोड हो जाएगी।`,
+    ];
+  }
+  if (page.mode === 'create') {
+    const label = ARCHIVE_CREATE.find((a) => a.path === page.path)?.label || toName;
+    return [
+      'Add the files you want to pack.',
+      `Choose ${label} as the archive format.`,
+      `Click Create — the ${label} archive downloads straight to you.`,
+    ];
+  }
+  if (page.mode === 'speech') {
+    return [
+      `Add your ${fromName} audio or video file.`,
+      `Choose ${toExt} as the transcript format.`,
+      'Click Convert — the transcript downloads straight to you.',
+    ];
+  }
+  return [
+    `Add your ${fromName} file.`,
+    `Choose ${toExt} as the output format.`,
+    `Click Convert — the ${toName} file downloads straight to you.`,
+  ];
+}
+
+function howToJsonLdFromSteps(steps) {
+  if (!steps || !steps.length) return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    step: steps.map((text, i) => ({ '@type': 'HowToStep', position: i + 1, text })),
+  };
 }
 
 function breadcrumbJsonLd(canonical, pageTitle, lang) {
@@ -510,10 +613,13 @@ function buildPairPages() {
         // ("PDF to Word Converter — Free Online | PDFKaro") — two
         // different pages, one title. The pair page gets its own
         // title; the H1 stays "PDF to Word Converter" so the page
-        // still reads as the same task.
+        // still reads as the same task. The " — Free Online |
+        // PDFKaro" tail is appended in servePairPage, so the title
+        // here carries no "Online" of its own — an earlier version
+        // had it twice ("... (DOCX) Online — Free Online | ...").
         title:
           pair.from === 'pdf' && pair.to === 'docx'
-            ? 'Convert PDF to Word (DOCX) Online'
+            ? 'Convert PDF to Word (DOCX)'
             : title,
         h1: title,
         description,
@@ -611,7 +717,10 @@ function servePairPage(res, page, canonicalPath, db, req, pairPaths) {
   if (pairSeo) {
     headExtras.push(jsonLdScript(faqJsonLd(pairSeo.prefix, lang)));
   }
-  const howTo = howToJsonLd(['conv.step1', 'conv.step2', 'conv.step3'], lang);
+  // Pair-specific steps (see pairSteps): the visible <ol> and this
+  // HowTo block carry the same three strings.
+  const steps = pairSteps(page, lang);
+  const howTo = howToJsonLdFromSteps(steps);
   if (howTo) headExtras.push(jsonLdScript(howTo));
   headExtras.push(jsonLdScript(breadcrumbJsonLd(canonical, loc.h1, lang)));
   html = html.replace('</head>', `${headExtras.join('\n  ')}\n</head>`);
@@ -651,10 +760,32 @@ function servePairPage(res, page, canonicalPath, db, req, pairPaths) {
     ]) {
       if (href !== page.path && !related.some(([h]) => h === href)) related.push([href, label]);
     }
+    // The PDF→Word pair is the site's most-searched conversion and
+    // its canonical is the tool page, so its related links carry
+    // the tools a visitor is most likely to need next.
+    if (page.from === 'pdf' && page.to === 'docx') {
+      for (const [href, label] of [
+        ['/compress-pdf', 'Compress PDF'],
+        ['/ocr', 'OCR — Image to Text'],
+        ['/pdf-to-txt', 'PDF to Text'],
+      ]) {
+        if (!related.some(([h]) => h === href)) related.push([href, label]);
+      }
+    }
     section = relatedOnlyHtml(related, lang);
   }
   if (section) html = html.replace('</main>', `${section}\n  </main>`);
   html = applyServerI18n(html, lang);
+  // The visible HowTo <ol> gets the same pair-specific steps as the
+  // JSON-LD block above. The data-i18n-list attribute is dropped
+  // with it, so the browser loader does not overwrite the steps
+  // with the generic conv.step1-3 strings on arrival. This runs
+  // after applyServerI18n, which would otherwise fill the <ol>
+  // with those generic steps.
+  html = html.replace(
+    /<ol data-i18n-list="conv\.step1,conv\.step2,conv\.step3">[\s\S]*?<\/ol>/,
+    `<ol>\n        <li>${esc(steps[0])}</li>\n        <li>${esc(steps[1])}</li>\n        <li>${esc(steps[2])}</li>\n      </ol>`,
+  );
   res.type('html');
   res.setHeader('Vary', 'Accept-Language, Cookie');
   res.setHeader('Cache-Control', 'public, max-age=300');
@@ -666,21 +797,16 @@ function serveToolPage(res, relFile, slug, db, req) {
   const meta = TOOL_SEO[slug];
   const lang = detectServerLanguage(req);
   const canonical = `${siteUrl()}/${slug}`;
-  // Localised <title> / meta / OG for non-English renders. English
-  // keeps the static values already in the file (seo.*.title in
-  // English matches them). The static JSON-LD block's name and
-  // description are swapped too, so the Hindi page does not claim an
-  // English name in its structured data.
-  if (lang !== 'en' && meta) {
-    const title = tFor(lang, `seo.${meta.prefix}.title`);
+  // Single source of truth for the description (SEO pass, 29 Nov
+  // 2026): the i18n seo.<prefix>.meta string, for the served
+  // language, is injected as the page's meta description, its
+  // og:description AND the WebApplication description in the
+  // static JSON-LD block — overriding whatever the static file
+  // says, so the three can never drift apart again. The static
+  // files are kept in step too (defence in depth), but this
+  // injection is what a crawler actually sees.
+  if (meta) {
     const description = tFor(lang, `seo.${meta.prefix}.meta`);
-    if (title) {
-      html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
-      html = html.replace(
-        /(<meta property="og:title" content=")[^"]*(")/,
-        `$1${esc(title)}$2`,
-      );
-    }
     if (description) {
       html = html.replace(
         /(<meta name="description" content=")[^"]*(")/,
@@ -690,14 +816,29 @@ function serveToolPage(res, relFile, slug, db, req) {
         /(<meta property="og:description" content=")[^"]*(")/,
         `$1${esc(description)}$2`,
       );
+      html = html.replace(
+        /(<script type="application\/ld\+json">\{[^<]*?"description":")[^"]*(",)/,
+        `$1${esc(description)}$2`,
+      );
+    }
+  }
+  // Localised <title> / OG title for non-English renders. English
+  // keeps the static values already in the file (seo.*.title in
+  // English matches them). The static JSON-LD block's name is
+  // swapped too, so the Hindi page does not claim an English name
+  // in its structured data.
+  if (lang !== 'en' && meta) {
+    const title = tFor(lang, `seo.${meta.prefix}.title`);
+    if (title) {
+      html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
+      html = html.replace(
+        /(<meta property="og:title" content=")[^"]*(")/,
+        `$1${esc(title)}$2`,
+      );
     }
     html = html.replace(
       /(<script type="application\/ld\+json">\{[^<]*?"name":")[^"]*(",)/,
       `$1${esc(title || '')}$2`,
-    );
-    html = html.replace(
-      /(<script type="application\/ld\+json">\{[^<]*?"description":")[^"]*(",)/,
-      `$1${esc(description || '')}$2`,
     );
   }
   if (meta) {
@@ -709,7 +850,7 @@ function serveToolPage(res, relFile, slug, db, req) {
     const h1 = tFor(lang, `page.${meta.prefix}.title`) || meta.prefix;
     headExtras.push(jsonLdScript(breadcrumbJsonLd(canonical, h1, lang)));
     html = html.replace('</head>', `${headExtras.join('\n  ')}\n</head>`);
-    const related = meta.related.map(([href, labelKey]) => [href, labelKey, null]);
+    const related = meta.related.map(([href, labelKey, plainLabel]) => [href, labelKey, plainLabel || null]);
     html = html.replace('</main>', `${seoSectionHtml(meta.prefix, related, lang)}\n  </main>`);
   } else {
     html = addHreflang(html, canonical);
@@ -745,12 +886,122 @@ export function seoUrls() {
   }
   for (const page of buildPairPages()) {
     // A pair whose short URL is a tool page lives only under /convert/.
+    // Except PDF→Word: its canonical is the /pdf-to-word tool page
+    // itself, so the pair is not a separate sitemap entry at all.
+    if (page.from === 'pdf' && page.to === 'docx') continue;
     urls.add(page.shortTaken ? `/convert${page.path}` : page.path);
   }
   for (const { path: urlPath } of ARCHIVE_CREATE) {
     urls.add(urlPath);
   }
+  // The ten converter category pages are real pages with their own
+  // title/meta/H1 per family (see categorySeo), so they belong in
+  // the sitemap — one entry each, with the family in the query.
+  for (const family of CONVERTER_FAMILIES) {
+    urls.add(`/tools/convert.html?cat=${family.slug}`);
+  }
   return [...urls];
+}
+
+// --- Category pages (server-rendered extras) --------------------------
+// The category page (/tools/convert.html?cat=<family>) is served by
+// the HTML middleware in server/server.js, which already injects its
+// canonical + hreflang. These two helpers give it the rest of what
+// a real page needs, so the middleware stays thin:
+//
+//   categoryHeadExtras(canonical, catSlug, lang) — og:url + og:title
+//     + og:description + WebApplication + BreadcrumbList JSON-LD.
+//   categoryPairsHtml(catSlug) — the family's pair links as a
+//     server-rendered <ul>, grouped by input format exactly as the
+//     browser renders them (see renderPairsList in
+//     public/js/tools/convert.js). A crawler that never runs
+//     JavaScript still sees the outbound links; the browser script
+//     re-renders the same list on load, so nothing is shown twice.
+export function categoryHeadExtras(canonical, catSlug, lang) {
+  const seo = categorySeo(catSlug);
+  if (!seo) return '';
+  const webApp = jsonLd({ name: seo.title, description: seo.meta, url: canonical });
+  const crumbs = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: tFor(lang, 'nav.home') || 'Home', item: `${siteUrl()}/` },
+      { '@type': 'ListItem', position: 2, name: 'File Converter', item: `${siteUrl()}/convert.html` },
+      { '@type': 'ListItem', position: 3, name: seo.h1, item: canonical },
+    ],
+  };
+  return (
+    `  <meta property="og:title" content="${esc(seo.title)}">\n` +
+    `  <meta property="og:description" content="${esc(seo.meta)}">\n` +
+    `  <meta property="og:type" content="website">\n` +
+    `  <meta property="og:url" content="${esc(canonical)}">\n` +
+    `  <meta property="og:image" content="${siteUrl()}/og.png">\n` +
+    `  <meta name="twitter:card" content="summary_large_image">\n` +
+    jsonLdScript(webApp) +
+    '\n' +
+    jsonLdScript(crumbs)
+  );
+}
+
+export function categoryPairsHtml(catSlug) {
+  const family = CONVERTER_FAMILIES.find((entry) => entry.slug === catSlug);
+  if (!family) return '';
+  const byFrom = new Map();
+  for (const pair of family.pairs) {
+    if (!byFrom.has(pair.from)) byFrom.set(pair.from, []);
+    byFrom.get(pair.from).push(pair);
+  }
+  const items = [];
+  for (const [from, pairs] of byFrom) {
+    const links = pairs
+      .map((pair) => `<a href="${esc(deepUrlFor(pair.from, pair.to))}">.${esc(pair.to)}</a>`)
+      .join(', ');
+    items.push(`      <li>.${esc(from)} → ${links}</li>`);
+  }
+  if (family.modes.includes('create')) {
+    items.push(
+      '      <li>Any files → <a href="/files-to-zip">.zip, .7z, .tar, .tar.gz</a> — pack several files into one archive</li>',
+    );
+  }
+  if (family.modes.includes('extract')) {
+    items.push(
+      '      <li>.zip, .7z, .tar, .tar.gz, .rar → extracted files (as a .zip)</li>',
+    );
+  }
+  if (family.modes.includes('speech')) {
+    items.push(
+      '      <li>Audio or video → transcript (.txt or Word)</li>',
+    );
+  }
+  return `    <ul id="pairs-ul">\n${items.join('\n')}\n    </ul>`;
+}
+
+// --- Localised title/meta for the plain static pages -------------------
+// The body of /, /privacy.html, /about.html, /contact.html,
+// /terms.html and /refund.html is already server-translated, but
+// their <title> and meta description stayed English for every
+// language. These keys (seo.<page>.title / seo.<page>.meta in the
+// i18n files, English + Hindi) give the HTML middleware in
+// server/server.js a localised title/meta to serve. Any other
+// language falls back to English, the documented fallback.
+const STATIC_PAGE_SEO = {
+  '/': 'home',
+  '/privacy.html': 'privacy',
+  '/about.html': 'about',
+  '/contact.html': 'contact',
+  '/terms.html': 'terms',
+  '/refund.html': 'refund',
+};
+
+export function localisedStaticPageSeo(page, lang) {
+  const prefix = STATIC_PAGE_SEO[page];
+  if (!prefix) return null;
+  const title = tFor(lang, `seo.${prefix}.title`);
+  const meta = tFor(lang, `seo.${prefix}.meta`);
+  if (!title && !meta) return null;
+  // Escaped here: the middleware drops these straight into <title>
+  // and a meta content attribute.
+  return { title: title ? esc(title) : null, meta: meta ? esc(meta) : null };
 }
 
 export function seoRouter(db = null) {
@@ -771,11 +1022,54 @@ export function seoRouter(db = null) {
     // home and the canonical stays here. For the rest, the short
     // URL is the one true address and the /convert/ copy is just
     // an alias, so it serves the SAME canonical — one pair, one
-    // canonical, whichever URL opened it.
+    // canonical, whichever URL opened it. One exception: PDF→Word,
+    // whose canonical is the /pdf-to-word tool page (the pair is
+    // the same task as the tool, not a second page for it).
     router.get(`/convert${page.path}`, (req, res) =>
-      servePairPage(res, page, page.shortTaken ? `/convert${page.path}` : page.path, db, req, pairPaths),
+      servePairPage(
+        res,
+        page,
+        page.from === 'pdf' && page.to === 'docx'
+          ? '/pdf-to-word'
+          : page.shortTaken
+            ? `/convert${page.path}`
+            : page.path,
+        db,
+        req,
+        pairPaths,
+      ),
     );
   }
+
+  // IndexNow key file: https://pdfkaro.app/<key>.txt must answer
+  // with the key itself, plain text, so Bing/Yandex can verify the
+  // site owns the key before accepting URL submissions (see
+  // scripts/indexnow-submit.mjs).
+  router.get(`/${INDEXNOW_KEY}.txt`, (req, res) => {
+    res.type('text/plain').send(INDEXNOW_KEY);
+  });
+
+  // Branded 404 for unknown /convert/<slug> addresses (e.g.
+  // /convert/merge-pdf — merge is a tool, not a pair). Express's
+  // bare "Cannot GET ..." page is what a visitor used to see, with
+  // a bare <title>Error</title>. This one carries the site header
+  // and footer, a "page not found" message and a link home, and a
+  // noindex so a wrong address is never indexed. It sits after the
+  // pair routes above, so only genuinely unknown /convert/ paths
+  // reach it. (JSON 404s for /api/* are separate — untouched.)
+  router.get('/convert/:slug', (req, res) => {
+    let html;
+    try {
+      html = fs.readFileSync(path.join(publicDir, '404.html'), 'utf8');
+    } catch {
+      return res.status(404).send('Page not found');
+    }
+    res.status(404);
+    res.type('html');
+    res.setHeader('Vary', 'Accept-Language, Cookie');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(localiseHtml(applyServerI18n(applyBrand(html, db), detectServerLanguage(req)), req));
+  });
 
   router.get('/sitemap.xml', (req, res) => {
     // No <lastmod>: every page would carry today's date, which

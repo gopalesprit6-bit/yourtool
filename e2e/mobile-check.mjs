@@ -49,7 +49,7 @@ const pages = [
   { name: 'home', url: '/' },
   { name: 'merge', url: '/merge-pdf' },
   { name: 'pdf-to-word', url: '/pdf-to-word' },
-  { name: 'convert-hub', url: '/tools/convert.html' },
+  { name: 'convert-hub', url: '/convert.html' },
   { name: 'account', url: '/account.html' },
   { name: 'contact', url: '/contact.html' },
 ];
