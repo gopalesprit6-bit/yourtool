@@ -301,8 +301,9 @@ export async function fetchMe() {
 
 // Fills in the brand name/tagline from the server. Pages ship with
 // {{BRAND_NAME}} placeholders that the server replaces at serve time;
-// this covers anything rendered after load. It also shows the ad slots
-// when the admin has switched ads on (they stay hidden otherwise).
+// this covers anything rendered after load. Ad slots are not touched
+// here — adsense.js (started from site.js) owns them and unhides
+// only a slot it has actually filled.
 //
 // The legal details come from the same /api/site answer: the legal
 // name, the support email, and the business address. Until the
@@ -322,9 +323,14 @@ export async function applyBrand() {
     document.querySelectorAll('[data-brand-tagline]').forEach((el) => {
       el.textContent = site.tagline || el.textContent;
     });
-    document.querySelectorAll('.ad-slot').forEach((el) => {
-      el.hidden = !site.adsEnabled;
-    });
+    // Ad slots are owned by adsense.js now, not by this function:
+    // it unhides only a slot it has actually filled, so an empty
+    // slot never shows as a dashed box. (The old adsEnabled switch
+    // used to unhide every slot at once, which both showed empty
+    // boxes and raced the ad fill — whichever /api/site fetch
+    // finished last decided whether a filled slot stayed visible.)
+    // The switch itself still exists in the admin dashboard, but
+    // it no longer controls slot visibility on its own.
     if (site.name) document.title = document.title.replace('{{BRAND_NAME}}', site.name);
     fillBrandPlaceholders(site);
   } catch {

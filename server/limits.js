@@ -27,8 +27,22 @@ export function readSettings(db) {
     const value = Number(settings[key]);
     return Number.isInteger(value) && value > 0 ? value : fallback;
   };
+  // A stored value that is not a string (a row written by hand, or
+  // a corrupt value) falls back to '' instead of crashing the reader.
+  const text = (key) => (typeof settings[key] === 'string' ? settings[key] : '');
   return {
     adsEnabled: settings.ads_enabled === '1',
+    // AdSense + generic ad-network settings. The publisher id and
+    // slot ids are public by design — they appear in page source
+    // anyway — so /api/site returns them as-is.
+    adsenseEnabled: settings.adsense_enabled === '1',
+    adsensePublisherId: text('adsense_publisher_id'),
+    adsenseAutoAds: settings.adsense_auto_ads === '1',
+    adsenseSlotHome: text('adsense_slot_home'),
+    adsenseSlotTool: text('adsense_slot_tool'),
+    adsenseSlotConvert: text('adsense_slot_convert'),
+    customAdCodeHead: text('custom_ad_code_head'),
+    customAdCodeBody: text('custom_ad_code_body'),
     premiumEnabled: settings.premium_enabled === '1',
     anonDailyLimit: Number(settings.anon_daily_limit) || 5,
     freeDailyLimit: Number(settings.free_daily_limit) || 15,

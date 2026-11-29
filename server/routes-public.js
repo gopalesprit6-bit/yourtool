@@ -66,6 +66,22 @@ export function publicRouter(db, { jobQueue } = {}) {
       premiumYearlyPaise: plans.yearly.amountPaise,
       plans: [plans.monthly, plans.yearly],
       adsEnabled: settings.adsEnabled,
+      // AdSense + custom ad code, from the settings table. The
+      // publisher id and slot ids are public by design (they appear
+      // in page source anyway); the custom code is served as-is so
+      // pages can inject any ad network's snippet.
+      adsense: {
+        enabled: settings.adsenseEnabled,
+        publisherId: settings.adsensePublisherId,
+        autoAds: settings.adsenseAutoAds,
+        slotHome: settings.adsenseSlotHome,
+        slotTool: settings.adsenseSlotTool,
+        slotConvert: settings.adsenseSlotConvert,
+      },
+      customAdCode: {
+        head: settings.customAdCodeHead,
+        body: settings.customAdCodeBody,
+      },
       // So the login page can hide the Google button and the account
       // page can hide the upgrade buttons until they are set up.
       googleConfigured: Boolean(process.env.GOOGLE_CLIENT_ID),

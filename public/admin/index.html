@@ -39,6 +39,7 @@
   .checkbox-row { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
   .checkbox-row input { display: inline; width: auto; margin: 0; }
   input { display: block; width: 100%; max-width: 320px; box-sizing: border-box; margin-top: .35rem; padding: .55rem .65rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; }
+  textarea { display: block; width: 100%; max-width: 640px; box-sizing: border-box; margin-top: .35rem; padding: .55rem .65rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; font-family: ui-monospace, monospace; font-size: .85rem; }
   button { padding: .6rem 1rem; border: 0; border-radius: 6px; background: #18181b; color: #fff; font: inherit; cursor: pointer; }
   button:hover { background: #3f3f46; }
   button.secondary { background: #fff; color: #18181b; border: 1px solid #d4d4d8; }
@@ -168,7 +169,7 @@
 
   <section>
     <h2>Ads &amp; Premium</h2>
-    <p class="note">Ad slots on the tool pages stay hidden until ads are switched on. No ad network is wired in yet — the slot is a placeholder for later. The daily limits below are per tool, per day (the day ends at midnight IST): anonymous visitors get the first limit, signed-up free users the second, Premium users the third.</p>
+    <p class="note">Ad slots on the tool pages stay hidden until they are filled with a real ad — an empty slot takes no space. The daily limits below are per tool, per day (the day ends at midnight IST): anonymous visitors get the first limit, signed-up free users the second, Premium users the third. Google AdSense is set up in the "Advertising (AdSense)" section below.</p>
     <p class="note">Custom ad (your own poster or video): this is controlled from Firebase, not from here. Open the <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase console</a>, edit the <code>site/ads</code> document — <code>enabled</code> to switch it on or off, <code>type</code> to <code>image</code> or <code>video</code>, <code>mediaUrl</code> to the poster/video link, <code>linkUrl</code> to where a click goes — and the panel updates the next time any page loads. The Firebase project settings live in <code>public/js/firebase-config.js</code>.</p>
     <form id="ads-form">
       <label class="checkbox-row"><input name="adsEnabled" type="checkbox"> Show ad slots on tool pages</label>
@@ -184,6 +185,37 @@
       </label>
       <p id="ads-message" class="note" role="status" hidden></p>
       <button type="submit">Save settings</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Advertising (AdSense)</h2>
+    <p class="note">Google AdSense and other ad networks. Nothing here loads on the site until a visitor accepts the cookie banner — and AdSense itself needs the site live on its domain and approved by Google first (see the README's "AdSense readiness" section). All fields are empty/off until you fill them in.</p>
+    <p class="note"><strong>Only paste code from an ad network you trust.</strong> Pasted code runs on every page of the site: bad code can break the site for every visitor or show scammy ads. Paste it, save, and check a page yourself before leaving it on.</p>
+    <p class="note">Other networks' snippets may be blocked by the site's Content-Security-Policy, which only allows Google's ad domains (plus Razorpay and Firebase). If a network's ads do not show, tell Muse the network's domains — they have to be added to the policy in <code>server/server.js</code> first.</p>
+    <form id="adsense-form">
+      <label class="checkbox-row"><input name="adsenseEnabled" type="checkbox"> Enable advertising (AdSense + custom ad code)</label>
+      <label>AdSense publisher ID
+        <input name="adsensePublisherId" type="text" maxlength="32" placeholder="ca-pub-1234567890123456" autocomplete="off">
+      </label>
+      <label class="checkbox-row"><input name="adsenseAutoAds" type="checkbox"> Auto ads (Google places the ads itself; the slot IDs below are ignored)</label>
+      <label>Ad slot — home page
+        <input name="adsenseSlotHome" type="text" inputmode="numeric" maxlength="20" placeholder="1234567890" autocomplete="off">
+      </label>
+      <label>Ad slot — tool pages
+        <input name="adsenseSlotTool" type="text" inputmode="numeric" maxlength="20" placeholder="1234567890" autocomplete="off">
+      </label>
+      <label>Ad slot — converter pages
+        <input name="adsenseSlotConvert" type="text" inputmode="numeric" maxlength="20" placeholder="1234567890" autocomplete="off">
+      </label>
+      <label>Custom ad code — head (runs in &lt;head&gt; on every page)
+        <textarea name="customAdCodeHead" rows="4" maxlength="20000" placeholder="&lt;script async src=&quot;https://…&quot;&gt;&lt;/script&gt;"></textarea>
+      </label>
+      <label>Custom ad code — body (runs at the end of &lt;body&gt; on every page)
+        <textarea name="customAdCodeBody" rows="4" maxlength="20000" placeholder="&lt;ins …&gt;&lt;/ins&gt;"></textarea>
+      </label>
+      <p id="adsense-message" class="note" role="status" hidden></p>
+      <button type="submit">Save advertising settings</button>
     </form>
   </section>
 

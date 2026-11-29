@@ -275,6 +275,12 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
   // rupees from 1 to 100000. A price change applies to new purchases
   // only — an existing Premium plan stores no amount (see users.js:
   // only plan + expiry), so it is never re-priced.
+  //
+  // AdSense fields: adsenseEnabled / adsenseAutoAds are booleans;
+  // adsensePublisherId must look like ca-pub-1234567890123456 (or
+  // empty to clear); the three slot ids are digits only (or empty);
+  // customAdCodeHead / customAdCodeBody are text up to 20000
+  // characters (or empty to clear).
   router.post('/settings', adminOnly, (req, res) => {
     const body = req.body ?? {};
     const changes = {};
@@ -321,6 +327,35 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
       changes[key] = String(value);
       return null;
     };
+    // AdSense + generic ad-network settings (same rule — only sent
+    // fields change). An empty string is a valid value: it clears
+    // the field. The publisher id looks like ca-pub- followed by
+    // digits; slot ids are digits only; custom ad code is any text
+    // up to 20000 characters (a full ad-network snippet).
+    const setPublisherId = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'string' || (body[field] !== '' && !/^ca-pub-\d+$/.test(body[field]))) {
+        return `${field} must look like ca-pub-1234567890123456 or be empty`;
+      }
+      changes[key] = body[field];
+      return null;
+    };
+    const setSlot = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'string' || (body[field] !== '' && !/^\d+$/.test(body[field]))) {
+        return `${field} must be digits only or empty`;
+      }
+      changes[key] = body[field];
+      return null;
+    };
+    const setAdCode = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'string' || body[field].length > 20000) {
+        return `${field} must be text of up to 20000 characters`;
+      }
+      changes[key] = body[field];
+      return null;
+    };
     const error =
       setBool('ads_enabled', 'adsEnabled') ||
       setBool('premium_enabled', 'premiumEnabled') ||
@@ -330,7 +365,15 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
       setEmail('support_email', 'supportEmail') ||
       setAddress('business_address', 'businessAddress') ||
       setPrice('premium_monthly_rupees', 'premiumMonthlyRupees') ||
-      setPrice('premium_yearly_rupees', 'premiumYearlyRupees');
+      setPrice('premium_yearly_rupees', 'premiumYearlyRupees') ||
+      setBool('adsense_enabled', 'adsenseEnabled') ||
+      setPublisherId('adsense_publisher_id', 'adsensePublisherId') ||
+      setBool('adsense_auto_ads', 'adsenseAutoAds') ||
+      setSlot('adsense_slot_home', 'adsenseSlotHome') ||
+      setSlot('adsense_slot_tool', 'adsenseSlotTool') ||
+      setSlot('adsense_slot_convert', 'adsenseSlotConvert') ||
+      setAdCode('custom_ad_code_head', 'customAdCodeHead') ||
+      setAdCode('custom_ad_code_body', 'customAdCodeBody');
     if (error) return res.status(400).json({ error });
     if (Object.keys(changes).length === 0) {
       return res.status(400).json({ error: 'Nothing to update' });

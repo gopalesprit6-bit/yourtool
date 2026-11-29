@@ -186,6 +186,86 @@ check('settings: empty address ok', res.status, 200);
 settings = (await getJson('/api/admin/settings', admin)).body;
 check('settings: address cleared', settings.businessAddress, '');
 
+// --- AdSense + custom ad code: defaults, rejections, save, clear ---
+// Defaults on a fresh DB: off, no ids, no custom code.
+site = (await getJson('/api/site')).body;
+check('adsense: disabled by default', site.adsense.enabled, false);
+check('adsense: publisher empty by default', site.adsense.publisherId, '');
+check('adsense: auto ads off by default', site.adsense.autoAds, false);
+check('adsense: home slot empty by default', site.adsense.slotHome, '');
+check('adsense: tool slot empty by default', site.adsense.slotTool, '');
+check('adsense: convert slot empty by default', site.adsense.slotConvert, '');
+check('adsense: custom head empty by default', site.customAdCode.head, '');
+check('adsense: custom body empty by default', site.customAdCode.body, '');
+
+// Rejections: a bad value 400s with a clear error, and nothing
+// lands in the table — the public config still shows the defaults.
+async function expectAdBad(name, body) {
+  const bad = await post(admin, '/api/admin/settings', body);
+  check(name, bad.status, 400);
+  const err = await bad.json().catch(() => ({}));
+  check(`${name} (error message)`, typeof err.error === 'string' && err.error.length > 0, true);
+  const after = (await getJson('/api/site')).body;
+  check(`${name} (publisher unchanged)`, after.adsense.publisherId, '');
+  check(`${name} (home slot unchanged)`, after.adsense.slotHome, '');
+}
+
+await expectAdBad('adsense: letters in publisher rejected', { adsensePublisherId: 'ca-pub-abc' });
+await expectAdBad('adsense: wrong prefix rejected', { adsensePublisherId: 'pub-123' });
+await expectAdBad('adsense: bare prefix rejected', { adsensePublisherId: 'ca-pub-' });
+await expectAdBad('adsense: non-numeric slot rejected', { adsenseSlotHome: 'abc' });
+await expectAdBad('adsense: mixed slot rejected', { adsenseSlotHome: '12a' });
+await expectAdBad('adsense: negative slot rejected', { adsenseSlotHome: '-5' });
+await expectAdBad('adsense: non-numeric tool slot rejected', { adsenseSlotTool: 'abc' });
+await expectAdBad('adsense: non-numeric convert slot rejected', { adsenseSlotConvert: 'abc' });
+await expectAdBad('adsense: over-long head code rejected', {
+  customAdCodeHead: 'x'.repeat(20001),
+});
+await expectAdBad('adsense: over-long body code rejected', {
+  customAdCodeBody: 'x'.repeat(20001),
+});
+await expectAdBad('adsense: non-string publisher rejected', { adsensePublisherId: 123 });
+await expectAdBad('adsense: non-string slot rejected', { adsenseSlotHome: 1234567890 });
+
+// Accepts and persists: valid ids, slots and code, plus switching
+// AdSense on, are reflected in /api/site and the admin settings.
+res = await post(admin, '/api/admin/settings', {
+  adsenseEnabled: true,
+  adsensePublisherId: 'ca-pub-1234567890123456',
+  adsenseAutoAds: true,
+  adsenseSlotHome: '1234567890',
+  adsenseSlotTool: '1234567890',
+  adsenseSlotConvert: '1234567890',
+  customAdCodeHead: '<script src="https://example.com/ad.js"></script>',
+  customAdCodeBody: '<div class="ad">Buy Premium</div>',
+});
+check('adsense: save ok', res.status, 200);
+site = (await getJson('/api/site')).body;
+check('adsense: enabled follows the save', site.adsense.enabled, true);
+check('adsense: publisher follows the save', site.adsense.publisherId, 'ca-pub-1234567890123456');
+check('adsense: auto ads follows the save', site.adsense.autoAds, true);
+check('adsense: home slot follows the save', site.adsense.slotHome, '1234567890');
+check('adsense: tool slot follows the save', site.adsense.slotTool, '1234567890');
+check('adsense: convert slot follows the save', site.adsense.slotConvert, '1234567890');
+check(
+  'adsense: custom head follows the save',
+  site.customAdCode.head,
+  '<script src="https://example.com/ad.js"></script>',
+);
+check('adsense: custom body follows the save', site.customAdCode.body, '<div class="ad">Buy Premium</div>');
+settings = (await getJson('/api/admin/settings', admin)).body;
+check('adsense: admin settings show publisher', settings.ads.adsensePublisherId, 'ca-pub-1234567890123456');
+check('adsense: admin settings show enabled', settings.ads.adsenseEnabled, true);
+
+// Clearing works: an empty string wipes the field.
+res = await post(admin, '/api/admin/settings', { adsensePublisherId: '', adsenseSlotHome: '' });
+check('adsense: clear ok', res.status, 200);
+site = (await getJson('/api/site')).body;
+check('adsense: publisher cleared', site.adsense.publisherId, '');
+check('adsense: home slot cleared', site.adsense.slotHome, '');
+check('adsense: tool slot survives the clear', site.adsense.slotTool, '1234567890');
+check('adsense: still enabled after the clear', site.adsense.enabled, true);
+
 // --- Order creation uses the updated price ---
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, options = {}) => {

@@ -26,7 +26,7 @@ the server only sets `<html lang>` / `dir` from the `pdfkaro_lang` cookie or the
 ## Adding a language
 
 1. Copy `en.json` to `<code>.json` (e.g. `sw.json`) and translate every string.
-   Do not translate the 28 legal-body keys listed below — leave them in English.
+   Do not translate the 31 legal-body keys listed below — leave them in English.
 2. Add one entry to `languages.json`:
    `{"code": "sw", "dir": "ltr", "name": "Swahili", "nativeName": "Kiswahili"}`.
    The `meta` block inside the JSON file must match that entry exactly.
@@ -37,9 +37,12 @@ the server only sets `<html lang>` / `dir` from the `pdfkaro_lang` cookie or the
 
 ## Legal-body fallback (English in every language except en/hi)
 
-The 28 long Privacy/Terms body-paragraph keys are shown in English in every
+The 31 long Privacy/Terms body-paragraph keys are shown in English in every
 language except English and Hindi (Hindi has full translations). Headings,
-ledes and all other legal text ARE translated. Reason: translating binding
+ledes and all other legal text ARE translated — with one exception, the
+"Advertising" heading (privacy.adsTitle), which stays in English outside
+en/hi along with its two paragraphs, because the section is legal prose
+added as one block. Reason: translating binding
 legal prose into 20 languages in one pass would risk garbled or inaccurate
 legal meaning, and the quality bar forbids shipping garbled text. If a
 language later gets proper legal translations, translate those keys and remove
@@ -68,7 +71,7 @@ too and saves the choice, so the two agree. hreflang links point at the
 same canonical URL with `?lang=<code>`; the canonical itself stays the
 clean URL and the sitemap never lists `?lang=` variants.
 
-The 28 keys: `privacy.accountText`, `privacy.cookiesLi1–4`, `privacy.cookiesNote`,
+The 31 keys: `privacy.accountText`, `privacy.adsTitle`, `privacy.adsText1`, `privacy.adsText2`, `privacy.cookiesLi1–4`, `privacy.cookiesNote`,
 `privacy.cookiesText`, `privacy.filesText1–2`, `privacy.grievanceHtml`,
 `privacy.keepHtml`, `privacy.keepText1`, `privacy.paymentsText`,
 `privacy.rightsHtml`, `privacy.thirdLi1–3`, `privacy.thirdText`,

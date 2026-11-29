@@ -21,6 +21,7 @@ import {
   showInstallButton,
   t,
 } from './i18n.js';
+import { initAds } from './adsense.js';
 
 const THEME_KEY = 'pdfkaro_theme';
 
@@ -124,6 +125,14 @@ function registerServiceWorker() {
 }
 
 await initI18n({ onThemeToggle: toggleTheme });
+// Ads (AdSense + pasted network code) start here, not from a
+// per-page script tag: site.js already runs on every public page,
+// so one call covers the home page, every tool page and the legal
+// pages — the same pages the slots live on. initAds is a no-op on
+// /admin (the portal loads site.js only for the theme) and does
+// nothing until the admin switches ads on and the visitor accepts
+// the cookie banner (see adsense.js).
+initAds();
 buildOfflineBanner();
 watchInstallPrompt();
 registerServiceWorker();

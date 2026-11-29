@@ -180,6 +180,19 @@ export function openDatabase(dbPath = defaultDbPath) {
   // users get the premium limit. The limits are per tool, per day.
   const seedSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   seedSetting.run('ads_enabled', '0');
+  // AdSense + generic ad-network settings. Everything is off and
+  // empty until an admin fills it in — the publisher id and slot
+  // ids are public by design (they appear in page source anyway).
+  seedSetting.run('adsense_enabled', '0');
+  seedSetting.run('adsense_publisher_id', '');
+  seedSetting.run('adsense_auto_ads', '0');
+  seedSetting.run('adsense_slot_home', '');
+  seedSetting.run('adsense_slot_tool', '');
+  seedSetting.run('adsense_slot_convert', '');
+  // Custom ad code (any ad network's snippet): head goes in the
+  // page <head>, body where the ad should render.
+  seedSetting.run('custom_ad_code_head', '');
+  seedSetting.run('custom_ad_code_body', '');
   seedSetting.run('premium_enabled', '0');
   seedSetting.run('premium_daily_limit', '100');
 

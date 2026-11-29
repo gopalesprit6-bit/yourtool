@@ -112,6 +112,18 @@ async function loadSettings() {
   form.anonDailyLimit.value = settings.ads.anonDailyLimit;
   form.freeDailyLimit.value = settings.ads.freeDailyLimit;
   form.premiumDailyLimit.value = settings.ads.premiumDailyLimit;
+  // Advertising (AdSense + custom ad code): everything defaults to
+  // empty/off — a missing field (older database) reads as such, so
+  // the form never shows a value the server does not have.
+  const adsenseForm = document.getElementById('adsense-form');
+  adsenseForm.adsenseEnabled.checked = settings.ads.adsenseEnabled === true;
+  adsenseForm.adsensePublisherId.value = settings.ads.adsensePublisherId || '';
+  adsenseForm.adsenseAutoAds.checked = settings.ads.adsenseAutoAds === true;
+  adsenseForm.adsenseSlotHome.value = settings.ads.adsenseSlotHome || '';
+  adsenseForm.adsenseSlotTool.value = settings.ads.adsenseSlotTool || '';
+  adsenseForm.adsenseSlotConvert.value = settings.ads.adsenseSlotConvert || '';
+  adsenseForm.customAdCodeHead.value = settings.ads.customAdCodeHead || '';
+  adsenseForm.customAdCodeBody.value = settings.ads.customAdCodeBody || '';
   // Business & pricing: the live values from the settings table.
   // The GET response carries them top-level (and inside ads too);
   // either shape fills the form.
@@ -344,6 +356,33 @@ document.getElementById('business-form').addEventListener('submit', async (event
   message.textContent = res.ok
     ? 'Business & pricing saved. Price changes apply to new purchases only.'
     : data.error || 'Could not save business & pricing.';
+  message.className = res.ok ? 'note ok' : 'note error';
+  message.hidden = false;
+});
+
+document.getElementById('adsense-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = document.getElementById('adsense-message');
+  message.hidden = true;
+  const form = event.target;
+  const res = await api('/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      adsenseEnabled: form.adsenseEnabled.checked,
+      adsensePublisherId: form.adsensePublisherId.value.trim(),
+      adsenseAutoAds: form.adsenseAutoAds.checked,
+      adsenseSlotHome: form.adsenseSlotHome.value.trim(),
+      adsenseSlotTool: form.adsenseSlotTool.value.trim(),
+      adsenseSlotConvert: form.adsenseSlotConvert.value.trim(),
+      customAdCodeHead: form.customAdCodeHead.value,
+      customAdCodeBody: form.customAdCodeBody.value,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  message.textContent = res.ok
+    ? 'Advertising settings saved. Ads only show to visitors who accepted the cookie banner.'
+    : data.error || 'Could not save advertising settings.';
   message.className = res.ok ? 'note ok' : 'note error';
   message.hidden = false;
 });

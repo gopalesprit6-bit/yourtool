@@ -4,10 +4,10 @@
 //
 //   node tests/test-i18n-pwa.mjs
 //
-// Legal-body fallback (documented in public/i18n/README.md): the 28 long
+// Legal-body fallback (documented in public/i18n/README.md): the 31 long
 // Privacy/Terms body-paragraph keys are shown in English in every language
 // except en/hi. Headings, ledes and all other legal text ARE translated.
-// The test enforces that those 28 keys equal the English text outside
+// The test enforces that those 31 keys equal the English text outside
 // en/hi, and that every other key is translated (not equal to English).
 import { mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -28,9 +28,9 @@ function check(name, actual, expected) {
   if (!passed) failures.push(name);
 }
 
-// The 28 legal-body keys that intentionally stay in English outside en/hi.
+// The 31 legal-body keys that intentionally stay in English outside en/hi.
 const LEGAL_BODY = new Set([
-  'privacy.accountText', 'privacy.cookiesLi1', 'privacy.cookiesLi2', 'privacy.cookiesLi3',
+  'privacy.accountText', 'privacy.adsTitle', 'privacy.adsText1', 'privacy.adsText2', 'privacy.cookiesLi1', 'privacy.cookiesLi2', 'privacy.cookiesLi3',
   'privacy.cookiesLi4', 'privacy.cookiesNote', 'privacy.cookiesText', 'privacy.filesText1',
   'privacy.filesText2', 'privacy.grievanceHtml', 'privacy.keepHtml', 'privacy.keepText1',
   'privacy.paymentsText', 'privacy.rightsHtml', 'privacy.thirdLi1', 'privacy.thirdLi2',
