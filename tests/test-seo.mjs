@@ -165,9 +165,15 @@ try {
     if (missing.length) console.log('  missing from sitemap:', missing.slice(0, 5));
     const count = (body.match(/<url>/g) || []).length;
     check('sitemap url count', count, urls.length);
-    // 279 URLs: 270 as before, minus /convert/pdf-to-word (its
-    // canonical is the tool page), plus the 10 category pages.
-    check('sitemap url count is 279', count, 279);
+    // 280 URLs: 270 as before, minus /convert/pdf-to-word (its
+    // canonical is the tool page), plus the 10 category pages and
+    // the /advertise sales page.
+    check('sitemap url count is 280', count, 280);
+    check(
+      'sitemap has /advertise once',
+      (body.match(/<loc>https:\/\/pdfkaro\.app\/advertise<\/loc>/g) || []).length,
+      1,
+    );
     check('sitemap excludes /convert/pdf-to-word', body.includes('<loc>https://pdfkaro.app/convert/pdf-to-word</loc>'), false);
     // The only query-string URLs are the ten category pages;
     // nothing else (no ?lang=, no ?from=&to=) is listed.
@@ -189,6 +195,56 @@ try {
     check('robots sitemap', body.includes('Sitemap: https://pdfkaro.app/sitemap.xml'), true);
     check('robots disallow admin', body.includes('Disallow: /admin'), true);
     check('robots disallow api', body.includes('Disallow: /api/'), true);
+  }
+
+  // "Advertise With Us": the pretty /advertise URL serves the page
+  // with WebPage + BreadcrumbList JSON-LD. (Status, canonical and
+  // the fallback content are covered by the advertise-page block at
+  // the end of this file, so they are not repeated here.)
+  {
+    const page = await get('/advertise');
+    const blocks = jsonLdBlocks(page.body);
+    check('/advertise has WebPage JSON-LD', blocks.some((b) => b['@type'] === 'WebPage'), true);
+    check(
+      '/advertise WebPage url',
+      blocks.find((b) => b['@type'] === 'WebPage')?.url,
+      'https://pdfkaro.app/advertise',
+    );
+    check(
+      '/advertise has BreadcrumbList JSON-LD',
+      blocks.some((b) => b['@type'] === 'BreadcrumbList'),
+      true,
+    );
+    const filePage = await get('/advertise.html');
+    check(
+      '/advertise.html has no self canonical',
+      filePage.body.includes('href="https://pdfkaro.app/advertise.html"'),
+      false,
+    );
+  }
+
+  // Footer "Advertise" link: injected at serve time on every
+  // public page (static pages, tool pages, pair pages) only while
+  // ads_sales_enabled is on; absent from the raw HTML while off.
+  {
+    const db = app.locals.db;
+    const setAdSales = (value) =>
+      db.prepare("UPDATE settings SET value = ? WHERE key = 'ads_sales_enabled'").run(value);
+    setAdSales('1');
+    for (const page of ['/', '/merge-pdf', '/pdf-to-word']) {
+      const { body } = await get(page);
+      check(`footer advertise link on ${page} when on`, body.includes('href="/advertise"'), true);
+      check(
+        `footer advertise i18n on ${page} when on`,
+        body.includes('data-i18n="footer.advertise"'),
+        true,
+      );
+    }
+    setAdSales('0');
+    for (const page of ['/', '/merge-pdf']) {
+      const { body } = await get(page);
+      check(`footer advertise link absent on ${page} when off`, body.includes('href="/advertise"'), false);
+    }
   }
 
   // Homepage: all ten family cards, popular-pair cards, a view-all
@@ -641,6 +697,36 @@ try {
     check('home ad-slot hidden', body.includes('<div class="ad-slot"'), true);
     check('home ad-slot has hidden attr', /<div class="ad-slot"[^>]*hidden/.test(body), true);
     check('home custom-ad hidden', /<div class="custom-ad"[^>]*hidden/.test(body), true);
+  }
+
+  // --- Advertise page (ad-sales frontend) ---------------------------
+  // Served at /advertise (and /advertise.html) with the canonical
+  // https://pdfkaro.app/advertise. The page fills its rates from
+  // /api/site in the browser, so the raw HTML carries the honest
+  // fallbacks: "Contact for pricing" for every package, and the
+  // "payment details are added soon" line with the UPI pay block
+  // hidden — never a ₹0 price or a broken upi:// link.
+  for (const url of ['/advertise', '/advertise.html']) {
+    const { status, body } = await get(url);
+    check(`${url} status`, status, 200);
+    check(`${url} title`, body.includes(`<title>${enStrings['seo.advertise.title']}</title>`), true);
+    check(`${url} canonical`, body.includes('<link rel="canonical" href="https://pdfkaro.app/advertise">'), true);
+    check(`${url} h1`, body.includes('data-i18n="advertise.title"'), true);
+    check(`${url} rates fall back to contact pricing`, body.includes('Contact for pricing'), true);
+    check(`${url} no zero price`, body.includes('₹0'), false);
+    check(`${url} no empty upi link`, body.includes('upi://pay?pa=&'), false);
+    check(`${url} pay block hidden until a UPI ID is set`, /<div id="ads-pay-block"[^>]*hidden/.test(body), true);
+    check(`${url} pay-soon line present`, body.includes('data-i18n="advertise.paySoon"'), true);
+    check(`${url} razorpay note present`, body.includes('data-i18n="advertise.razorpayNote"'), true);
+  }
+  {
+    // Hindi, server-rendered: the title comes from seo.advertise.
+    const { body } = await get('/advertise?lang=hi');
+    check(
+      'advertise hi title matches i18n',
+      body.includes(`<title>${hiStrings['seo.advertise.title']}</title>`),
+      true,
+    );
   }
 } finally {
   await stopApp({ app, server });

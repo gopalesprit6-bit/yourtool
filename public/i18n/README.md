@@ -59,6 +59,20 @@ and English fallback is honest. `tests/test-i18n-pwa.mjs` allowlists `seo.*`
 keys the same way it allowlists the legal body, and checks that Hindi
 translates all of them.
 
+## Advertise-page fallback (English in every language except en/hi)
+
+The `advertise.*` keys (the "Advertise With Us" sales page: placements,
+packages, steps, UPI pay block, Razorpay note) plus `footer.advertise` follow
+the same rule: English and Hindi are real translations; the other 20
+languages carry the English text. Same reason — translating sales copy into
+20 languages in one pass would risk garbled text, and English fallback is
+honest. `tests/test-i18n-pwa.mjs` allowlists these keys the same way it
+allowlists the legal body and `seo.*`, and checks that Hindi translates all
+of them. One key is not a translation at all: `advertise.upiLabel` ("UPI
+ID:") is a payment-system token that stays as-is in every language,
+including Hindi. The two `seo.advertise.*` keys are covered by the
+SEO-content fallback above, not this one.
+
 ## Server-rendered language (Phase 7)
 
 The server renders the page in the visitor's language before sending it

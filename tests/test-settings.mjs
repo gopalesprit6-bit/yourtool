@@ -266,6 +266,95 @@ check('adsense: home slot cleared', site.adsense.slotHome, '');
 check('adsense: tool slot survives the clear', site.adsense.slotTool, '1234567890');
 check('adsense: still enabled after the clear', site.adsense.enabled, true);
 
+// --- "Advertise With Us" sales settings: defaults, rejections, save ---
+// Defaults on a fresh DB: the sales page is off, no UPI id, no
+// rates, and the contact email falls back to the support email
+// (support@example.com here, because the settings tests above
+// changed it from the brand.json seed).
+site = (await getJson('/api/site')).body;
+check('adsales: disabled by default', site.adSales.enabled, false);
+check('adsales: contact falls back to support email', site.adSales.contactEmail, 'support@example.com');
+check('adsales: upi empty by default', site.adSales.upiId, '');
+check('adsales: home rate empty by default', site.adSales.rateHomeWeek, '');
+check('adsales: tool rate empty by default', site.adSales.rateToolWeek, '');
+check('adsales: panel rate empty by default', site.adSales.ratePanelWeek, '');
+
+// Rejections: a bad value 400s with a clear error, and nothing
+// lands in the table — the public config still shows the defaults.
+async function expectAdSalesBad(name, body) {
+  const bad = await post(admin, '/api/admin/settings', body);
+  check(name, bad.status, 400);
+  const err = await bad.json().catch(() => ({}));
+  check(`${name} (error message)`, typeof err.error === 'string' && err.error.length > 0, true);
+  const after = (await getJson('/api/site')).body;
+  check(`${name} (upi unchanged)`, after.adSales.upiId, '');
+  check(`${name} (home rate unchanged)`, after.adSales.rateHomeWeek, '');
+}
+
+await expectAdSalesBad('adsales: upi without @ rejected', { adsUpiId: 'not-an-upi' });
+await expectAdSalesBad('adsales: upi handle too short rejected', { adsUpiId: 'a@bank' });
+await expectAdSalesBad('adsales: upi bank too short rejected', { adsUpiId: 'name@b' });
+await expectAdSalesBad('adsales: upi with bad char rejected', { adsUpiId: 'name@bank!' });
+await expectAdSalesBad('adsales: non-string upi rejected', { adsUpiId: 123 });
+await expectAdSalesBad('adsales: letters in rate rejected', { adsRateHomeWeek: 'abc' });
+await expectAdSalesBad('adsales: decimal rate rejected', { adsRateHomeWeek: '12.5' });
+await expectAdSalesBad('adsales: negative rate rejected', { adsRateHomeWeek: '-5' });
+await expectAdSalesBad('adsales: rate with suffix rejected', { adsRateHomeWeek: '500rs' });
+await expectAdSalesBad('adsales: non-string rate rejected', { adsRateHomeWeek: 500 });
+await expectAdSalesBad('adsales: bad contact email rejected', { adsContactEmail: 'not-an-email' });
+
+// Empty is a valid value for the UPI id and the rates: it clears
+// them (an empty rate means "contact for pricing").
+res = await post(admin, '/api/admin/settings', { adsUpiId: '', adsRateHomeWeek: '' });
+check('adsales: empty upi and rate ok', res.status, 200);
+
+// Accepts and persists: toggle on, a contact email, a UPI id and
+// whole-rupee weekly rates are reflected in /api/site and the
+// admin settings. ads_enabled (show ad slots on tool pages) is a
+// different key and stays off.
+res = await post(admin, '/api/admin/settings', {
+  adsSalesEnabled: true,
+  adsContactEmail: 'ads@example.com',
+  adsUpiId: 'gopal@okhdfc',
+  adsRateHomeWeek: '5000',
+  adsRateToolWeek: '2000',
+  adsRatePanelWeek: '10000',
+});
+check('adsales: save ok', res.status, 200);
+site = (await getJson('/api/site')).body;
+check('adsales: enabled follows the save', site.adSales.enabled, true);
+check('adsales: contact follows the save', site.adSales.contactEmail, 'ads@example.com');
+check('adsales: upi follows the save', site.adSales.upiId, 'gopal@okhdfc');
+check('adsales: home rate follows the save', site.adSales.rateHomeWeek, '5000');
+check('adsales: tool rate follows the save', site.adSales.rateToolWeek, '2000');
+check('adsales: panel rate follows the save', site.adSales.ratePanelWeek, '10000');
+check('adsales: ads_enabled untouched by the toggle', site.adsEnabled, false);
+settings = (await getJson('/api/admin/settings', admin)).body;
+check('adsales: admin settings show enabled', settings.ads.adsSalesEnabled, true);
+check('adsales: admin settings show upi', settings.ads.adsUpiId, 'gopal@okhdfc');
+
+// Switching the sales page off leaves the details in place.
+res = await post(admin, '/api/admin/settings', { adsSalesEnabled: false });
+check('adsales: toggle off ok', res.status, 200);
+site = (await getJson('/api/site')).body;
+check('adsales: disabled after toggle off', site.adSales.enabled, false);
+check('adsales: upi survives the toggle off', site.adSales.upiId, 'gopal@okhdfc');
+
+// A set contact email wins over the support-email fallback: the
+// fallback only fills the gap while the field is empty.
+res = await post(admin, '/api/admin/settings', { supportEmail: 'fallback@example.com' });
+check('adsales: support email change ok', res.status, 200);
+site = (await getJson('/api/site')).body;
+check('adsales: set contact beats the fallback', site.adSales.contactEmail, 'ads@example.com');
+
+// Empty clears the contact email again (it used to 400 — setEmail
+// rejects empty). After clearing, the read-time fallback to the
+// support email fills the gap, so the page still has an address.
+res = await post(admin, '/api/admin/settings', { adsContactEmail: '' });
+check('adsales: empty contact email clears ok', res.status, 200);
+site = (await getJson('/api/site')).body;
+check('adsales: cleared contact falls back to support email', site.adSales.contactEmail, 'fallback@example.com');
+
 // --- Order creation uses the updated price ---
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, options = {}) => {

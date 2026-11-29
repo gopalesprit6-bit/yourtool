@@ -356,6 +356,37 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
       changes[key] = body[field];
       return null;
     };
+    // "Advertise With Us" sales settings (same rule — only sent
+    // fields change). The contact email is '' (clears it, falling
+    // back to the support email at read time) or a valid email;
+    // setEmail cannot be used here because it rejects empty. A UPI
+    // id is '' (clears it) or looks like name@bank; a weekly rate
+    // is '' ("contact for pricing") or digits only (whole rupees) —
+    // setPrice is not used here, it rejects empty and requires >= 1.
+    const setContactEmail = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'string' || (body[field] !== '' && !isValidEmail(body[field]))) {
+        return `${field} must be a valid email address (up to 254 characters) or empty`;
+      }
+      changes[key] = body[field].trim();
+      return null;
+    };
+    const setUpiId = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'string' || (body[field] !== '' && !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}$/.test(body[field]))) {
+        return `${field} must look like name@bank or be empty`;
+      }
+      changes[key] = body[field];
+      return null;
+    };
+    const setRate = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'string' || (body[field] !== '' && !/^\d+$/.test(body[field]))) {
+        return `${field} must be whole rupees (digits only) or empty`;
+      }
+      changes[key] = body[field];
+      return null;
+    };
     const error =
       setBool('ads_enabled', 'adsEnabled') ||
       setBool('premium_enabled', 'premiumEnabled') ||
@@ -373,7 +404,13 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
       setSlot('adsense_slot_tool', 'adsenseSlotTool') ||
       setSlot('adsense_slot_convert', 'adsenseSlotConvert') ||
       setAdCode('custom_ad_code_head', 'customAdCodeHead') ||
-      setAdCode('custom_ad_code_body', 'customAdCodeBody');
+      setAdCode('custom_ad_code_body', 'customAdCodeBody') ||
+      setBool('ads_sales_enabled', 'adsSalesEnabled') ||
+      setContactEmail('ads_contact_email', 'adsContactEmail') ||
+      setUpiId('ads_upi_id', 'adsUpiId') ||
+      setRate('ads_rate_home_week', 'adsRateHomeWeek') ||
+      setRate('ads_rate_tool_week', 'adsRateToolWeek') ||
+      setRate('ads_rate_panel_week', 'adsRatePanelWeek');
     if (error) return res.status(400).json({ error });
     if (Object.keys(changes).length === 0) {
       return res.status(400).json({ error: 'Nothing to update' });

@@ -220,6 +220,31 @@
   </section>
 
   <section>
+    <h2>Advertising sales</h2>
+    <p class="note">Selling ad space directly to companies (the "Advertise With Us" page). Everything here is empty/off until you fill it in. Rates are per week; an empty rate shows as "Contact for pricing" on the page. The UPI ID is shown publicly on the advertise page, next to a "Pay via UPI" link — never put passwords, secrets or bank details here.</p>
+    <form id="adsales-form">
+      <label class="checkbox-row"><input name="adsSalesEnabled" type="checkbox"> Show an Advertise link in the footer</label>
+      <label>Advertising contact email
+        <input name="adsContactEmail" type="email" maxlength="254" placeholder="ads@example.com" autocomplete="off">
+      </label>
+      <label>UPI ID (shown publicly on the advertise page)
+        <input name="adsUpiId" type="text" maxlength="100" placeholder="name@okhdfcbank" autocomplete="off">
+      </label>
+      <label>Rate — home page banner (Rs / week)
+        <input name="adsRateHomeWeek" type="number" min="0" max="10000000" step="1" placeholder="Leave empty for “Contact for pricing”">
+      </label>
+      <label>Rate — tool page banner (Rs / week)
+        <input name="adsRateToolWeek" type="number" min="0" max="10000000" step="1" placeholder="Leave empty for “Contact for pricing”">
+      </label>
+      <label>Rate — custom panel takeover (Rs / week)
+        <input name="adsRatePanelWeek" type="number" min="0" max="10000000" step="1" placeholder="Leave empty for “Contact for pricing”">
+      </label>
+      <p id="adsales-message" class="note" role="status" hidden></p>
+      <button type="submit">Save advertising sales</button>
+    </form>
+  </section>
+
+  <section>
     <h2>Business &amp; pricing</h2>
     <p class="note">The support email and business address shown on the site (contact page, footer, legal pages), and the Premium prices. Price changes apply to new purchases only — an existing Premium plan keeps its original expiry and is never re-priced.</p>
     <form id="business-form">

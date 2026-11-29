@@ -82,6 +82,19 @@ export function publicRouter(db, { jobQueue } = {}) {
         head: settings.customAdCodeHead,
         body: settings.customAdCodeBody,
       },
+      // "Advertise With Us" sales details, from the settings table.
+      // The contact email falls back to the support email when the
+      // admin leaves it empty (see limits.js); an empty rate means
+      // "contact for pricing". This is separate from adsEnabled
+      // above, which means "show ad slots on tool pages".
+      adSales: {
+        enabled: settings.adsSalesEnabled,
+        contactEmail: settings.adsContactEmail,
+        upiId: settings.adsUpiId,
+        rateHomeWeek: settings.adsRateHomeWeek,
+        rateToolWeek: settings.adsRateToolWeek,
+        ratePanelWeek: settings.adsRatePanelWeek,
+      },
       // So the login page can hide the Google button and the account
       // page can hide the upgrade buttons until they are set up.
       googleConfigured: Boolean(process.env.GOOGLE_CLIENT_ID),

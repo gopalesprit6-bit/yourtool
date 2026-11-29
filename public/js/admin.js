@@ -124,6 +124,21 @@ async function loadSettings() {
   adsenseForm.adsenseSlotConvert.value = settings.ads.adsenseSlotConvert || '';
   adsenseForm.customAdCodeHead.value = settings.ads.customAdCodeHead || '';
   adsenseForm.customAdCodeBody.value = settings.ads.customAdCodeBody || '';
+  // Advertising sales ("Advertise With Us" page): everything
+  // defaults to empty/off — a missing field (older database) reads
+  // as such, so the form never shows a value the server does not
+  // have. An empty rate means "Contact for pricing" on the page.
+  const adsalesForm = document.getElementById('adsales-form');
+  adsalesForm.adsSalesEnabled.checked = settings.ads.adsSalesEnabled === true;
+  adsalesForm.adsContactEmail.value = settings.ads.adsContactEmail || '';
+  adsalesForm.adsUpiId.value = settings.ads.adsUpiId || '';
+  // A rate of 0 (or a missing one) means "Contact for pricing" on
+  // the page, so the field shows empty for both — 0 is never a
+  // price a visitor sees.
+  const adRate = (value) => (Number.isFinite(value) && value > 0 ? value : '');
+  adsalesForm.adsRateHomeWeek.value = adRate(settings.ads.adsRateHomeWeek);
+  adsalesForm.adsRateToolWeek.value = adRate(settings.ads.adsRateToolWeek);
+  adsalesForm.adsRatePanelWeek.value = adRate(settings.ads.adsRatePanelWeek);
   // Business & pricing: the live values from the settings table.
   // The GET response carries them top-level (and inside ads too);
   // either shape fills the form.
@@ -383,6 +398,35 @@ document.getElementById('adsense-form').addEventListener('submit', async (event)
   message.textContent = res.ok
     ? 'Advertising settings saved. Ads only show to visitors who accepted the cookie banner.'
     : data.error || 'Could not save advertising settings.';
+  message.className = res.ok ? 'note ok' : 'note error';
+  message.hidden = false;
+});
+
+document.getElementById('adsales-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = document.getElementById('adsales-message');
+  message.hidden = true;
+  const form = event.target;
+  // An empty rate field means "Contact for pricing" on the page,
+  // so it is sent as an empty string (the server stores it as
+  // unset), never as 0 — the page never shows ₹0.
+  const rate = (input) => (input.value.trim() === '' ? '' : Number(input.value));
+  const res = await api('/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      adsSalesEnabled: form.adsSalesEnabled.checked,
+      adsContactEmail: form.adsContactEmail.value.trim(),
+      adsUpiId: form.adsUpiId.value.trim(),
+      adsRateHomeWeek: rate(form.adsRateHomeWeek),
+      adsRateToolWeek: rate(form.adsRateToolWeek),
+      adsRatePanelWeek: rate(form.adsRatePanelWeek),
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  message.textContent = res.ok
+    ? 'Advertising sales saved. The Advertise page picks the new rates, UPI ID and contact email up on its next load.'
+    : data.error || 'Could not save advertising sales.';
   message.className = res.ok ? 'note ok' : 'note error';
   message.hidden = false;
 });

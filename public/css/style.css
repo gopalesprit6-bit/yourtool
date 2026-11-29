@@ -600,6 +600,13 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
 .price-card ul { padding-left: 1.2rem; }
 .price-card ul li { margin-bottom: 0.3rem; }
 
+/* Advertise page: the package price lines keep two lines of
+   height, so a rate filling in late ("Contact for pricing" ->
+   "₹1,500 / week") does not shift the cards below. The copy button
+   sits inline with the UPI ID. */
+.advertise-packages .price { min-height: 2.2em; }
+.copy-btn { margin-left: .5rem; padding: .35rem .7rem; font-size: .9rem; }
+
 /* Cookie banner — first-visit notice, bottom of the screen. Plain
    site code, no third-party consent manager. Sits above the chat
    button so it is never hidden behind it. */

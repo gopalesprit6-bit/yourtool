@@ -42,10 +42,11 @@ const LEGAL_BODY = new Set([
 // Strings that legitimately equal the English text in every language:
 // "File Converter" is the feature name, "Premium" the tier name, "₹0" a
 // price, and the format-name titles ("PDF to Word", "JPG to PNG", …) are
-// format tokens that stay as-is.
+// format tokens that stay as-is. "UPI ID:" is the payment-system token.
 const SAME_OK_ANY = new Set([
   'conv.pageTitle', 'hub.title', 'landing.converterTitle', 'landing.freePrice',
   'account.planPremium', 'landing.premiumTitle', 'terms.premiumTitle',
+  'advertise.upiLabel',
   'page.jpgToPdf.title', 'page.pdfToJpg.title', 'page.pdfToWord.title',
   'tool.jpgToPdf.title', 'tool.pdfToJpg.title', 'tool.pdfToWord.title',
   'pop.csvToExcel.title', 'pop.excelToCsv.title', 'pop.filesToZip.title',
@@ -116,10 +117,27 @@ for (const lang of langList) {
     );
     check(`${lang.code} seo keys stay English (fallback)`, seoDiff.length, 0);
     if (seoDiff.length) console.log(`  seo differs in ${lang.code}:`, seoDiff.slice(0, 5));
+    // "Advertise With Us" sales-page strings (advertise.* +
+    // footer.advertise): English + Hindi are real translations; the
+    // other 20 languages carry the English text as a documented
+    // fallback (same reasoning as the legal body and seo.* —
+    // translating sales copy into 20 languages in one pass would
+    // risk garbled text). See public/i18n/README.md. "UPI ID:" is
+    // a technical token, not a translation (see SAME_OK_ANY).
+    const advertiseDiff = keys.filter(
+      (k) =>
+        (k.startsWith('advertise.') || k === 'footer.advertise') &&
+        k !== 'advertise.upiLabel' &&
+        file.strings[k] !== en.strings[k],
+    );
+    check(`${lang.code} advertise keys stay English (fallback)`, advertiseDiff.length, 0);
+    if (advertiseDiff.length) console.log(`  advertise differs in ${lang.code}:`, advertiseDiff.slice(0, 5));
     const untranslated = keys.filter(
       (k) =>
         !LEGAL_BODY.has(k) &&
         !k.startsWith('seo.') &&
+        !k.startsWith('advertise.') &&
+        k !== 'footer.advertise' &&
         !SAME_OK_ANY.has(k) &&
         !(SAME_OK_BY_LANG[lang.code] || []).includes(k) &&
         file.strings[k] === en.strings[k],
@@ -138,6 +156,16 @@ const hiSeoSame = Object.keys(en.strings).filter(
 );
 check('hi seo keys differ from English', hiSeoSame.length, 0);
 if (hiSeoSame.length) console.log('  seo same in hi:', hiSeoSame.slice(0, 5));
+// hi translates the advertise strings too — every advertise.* key
+// must differ (except the "UPI ID:" token, which stays as-is).
+const hiAdvertiseSame = Object.keys(en.strings).filter(
+  (k) =>
+    (k.startsWith('advertise.') || k === 'footer.advertise') &&
+    k !== 'advertise.upiLabel' &&
+    hi.strings[k] === en.strings[k],
+);
+check('hi advertise keys differ from English', hiAdvertiseSame.length, 0);
+if (hiAdvertiseSame.length) console.log('  advertise same in hi:', hiAdvertiseSame.slice(0, 5));
 
 // --- detectLanguage (pure, DOM-free) --------------------------------------
 check('detect saved wins', detectLanguage(['hi'], 'fr', supported), 'fr');

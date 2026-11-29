@@ -300,6 +300,127 @@ try {
     check('no AdSense script element on an admin page', script === false);
     await ctx.close();
   }
+
+  // --- 7. Advertise page, rates empty: "Contact for pricing" ------
+  // With nothing set in the admin "Advertising sales" section, the
+  // page shows "Contact for pricing" for every package and hides the
+  // UPI pay block (no broken upi:// link with an empty pa), showing
+  // the "payment details are added soon" line instead. The contact
+  // line is NOT hidden: the server falls back to the support email
+  // at read time, so the page still has an address (the support
+  // email is already public in the footer on every page).
+  {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.goto(`${base}/advertise`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const state = await page.evaluate(() => ({
+      h1: document.querySelector('h1')?.textContent,
+      prices: [...document.querySelectorAll('.advertise-packages .price')].map((el) => el.textContent),
+      payHidden: document.getElementById('ads-pay-block')?.hidden,
+      paySoonHidden: document.getElementById('ads-pay-soon')?.hidden,
+      upiLink: document.querySelector('a[href^="upi://"]')?.getAttribute('href') || null,
+      contactHidden: document.getElementById('ads-contact-line')?.hidden,
+      contactHref: document.getElementById('ads-contact-email')?.getAttribute('href') || null,
+      contactSoonHidden: document.getElementById('ads-contact-soon')?.hidden,
+    }));
+    const site = await (await fetch(`${base}/api/site`)).json();
+    check('advertise h1', state.h1 === 'Advertise With Us', state.h1);
+    check(
+      'advertise rates empty show Contact for pricing',
+      state.prices.length === 3 && state.prices.every((p) => p === 'Contact for pricing'),
+      JSON.stringify(state.prices),
+    );
+    check(
+      'advertise no zero price when empty',
+      !state.prices.some((p) => p.includes('₹0')),
+      JSON.stringify(state.prices),
+    );
+    check('advertise UPI pay block hidden when empty', state.payHidden === true);
+    check('advertise pay-soon line shown when empty', state.paySoonHidden === false);
+    check('advertise no upi link when empty', state.upiLink === null, state.upiLink);
+    check(
+      'advertise contact line shows support-email fallback when empty',
+      state.contactHidden === false && state.contactHref === `mailto:${site.adSales.contactEmail}`,
+      state.contactHref,
+    );
+    check('advertise contact-soon line hidden when fallback email present', state.contactSoonHidden === true);
+    await ctx.close();
+  }
+
+  // --- 8. Advertise page, rates set: prices, UPI + contact show ---
+  // Only when the server exposes adSales on /api/site; otherwise
+  // this logs a skip and the empty-rates checks above are the
+  // coverage. (Dummy values only — no real contact details.)
+  {
+    const siteBefore = await (await fetch(`${base}/api/site`)).json();
+    if (!siteBefore.adSales) {
+      console.log('SKIP  advertise rates-set checks — /api/site has no adSales yet');
+    } else {
+      // Rates are strings in the settings API (whole rupees, digits
+      // only) and come back as strings from /api/site — not numbers.
+      await saveAdSettings(cookie, {
+        adsSalesEnabled: true,
+        adsContactEmail: 'ads@example.com',
+        adsUpiId: 'test@okhdfcbank',
+        adsRateHomeWeek: '1500',
+        adsRateToolWeek: '1000',
+        adsRatePanelWeek: '5000',
+      });
+      const site = await (await fetch(`${base}/api/site`)).json();
+      check(
+        '/api/site exposes adSales rates',
+        site.adSales.rateHomeWeek === '1500' && site.adSales.upiId === 'test@okhdfcbank',
+        JSON.stringify(site.adSales),
+      );
+      const ctx = await browser.newContext();
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+      const page = await ctx.newPage();
+      await page.goto(`${base}/advertise`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.waitForFunction(
+        () => document.getElementById('rate-home')?.textContent.includes('₹'),
+        null,
+        { timeout: 15000 },
+      );
+      const state = await page.evaluate(() => ({
+        home: document.getElementById('rate-home')?.textContent,
+        tool: document.getElementById('rate-tool')?.textContent,
+        panel: document.getElementById('rate-panel')?.textContent,
+        payHidden: document.getElementById('ads-pay-block')?.hidden,
+        paySoonHidden: document.getElementById('ads-pay-soon')?.hidden,
+        upiId: document.getElementById('ads-upi-id')?.textContent,
+        upiLink: document.getElementById('ads-upi-link')?.getAttribute('href'),
+        contactHidden: document.getElementById('ads-contact-line')?.hidden,
+        contactHref: document.getElementById('ads-contact-email')?.getAttribute('href'),
+      }));
+      check('advertise home rate shows', state.home === '₹1,500 / week', state.home);
+      check('advertise tool rate shows', state.tool === '₹1,000 / week', state.tool);
+      check('advertise panel rate shows', state.panel === '₹5,000 / week', state.panel);
+      check('advertise UPI pay block shown when set', state.payHidden === false);
+      check('advertise pay-soon line hidden when set', state.paySoonHidden === true);
+      check('advertise UPI ID shown', state.upiId === 'test@okhdfcbank', state.upiId);
+      check(
+        'advertise UPI link is well-formed',
+        state.upiLink === 'upi://pay?pa=test%40okhdfcbank&pn=PDFKaro&cu=INR',
+        state.upiLink,
+      );
+      check(
+        'advertise contact mailto shown',
+        state.contactHidden === false && state.contactHref === 'mailto:ads@example.com',
+        state.contactHref,
+      );
+      // The copy button copies the UPI ID and confirms.
+      await page.getByRole('button', { name: 'Copy UPI ID' }).click();
+      await page.waitForFunction(
+        () => document.getElementById('ads-copy-upi')?.textContent === 'Copied',
+        null,
+        { timeout: 5000 },
+      );
+      const copied = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+      check('advertise copy button copies the UPI ID', copied === 'test@okhdfcbank', copied);
+      await ctx.close();
+    }
+  }
 } finally {
   await browser.close();
   await new Promise((resolve) => server.close(resolve));

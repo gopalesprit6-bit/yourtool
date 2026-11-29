@@ -7,7 +7,7 @@ import { defaultDbPath, openDatabase } from './db.js';
 import { publicRouter } from './routes-public.js';
 import { convertRouter, CONVERTER_FAMILIES } from './routes-convert.js';
 import { createJobQueue } from './queue.js';
-import { seoRouter, siteUrl, applyBrand, localiseHtml, applyServerI18n, addHreflang, categorySeo, categoryHeadExtras, categoryPairsHtml, localisedStaticPageSeo } from './seo.js';
+import { seoRouter, siteUrl, applyBrand, localiseHtml, applyServerI18n, addHreflang, categorySeo, categoryHeadExtras, categoryPairsHtml, localisedStaticPageSeo, injectAdvertiseFooterLink } from './seo.js';
 import { adminOrdersRouter } from './routes-admin-orders.js';
 import { adminRouter } from './routes-admin.js';
 import { authRouter } from './routes-auth.js';
@@ -177,6 +177,11 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
         // passed so the support email, address and Premium prices
         // come from the settings table, the live source of truth.
         let out = applyBrand(html, db);
+        // The footer "Advertise" link is injected at serve time
+        // (never edited into the HTML files) and only when
+        // ads_sales_enabled is on — before applyServerI18n, so
+        // the data-i18n="footer.advertise" text fills.
+        out = injectAdvertiseFooterLink(out, db);
         // The visitor's language, from the pdfkaro_lang cookie or the
         // Accept-Language header — sets <html lang> and dir so the
         // first paint already matches; the browser loader then fills
@@ -217,6 +222,11 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
           ? canonicalMatch[1]
           : `${siteUrl()}${page === '/index.html' ? '/' : page}`;
         if (cat) canonical = `${siteUrl()}/tools/convert.html?cat=${cat.slug}`;
+        // /advertise.html is the file address; the pretty /advertise
+        // is the one canonical — the .html copy serves the same
+        // canonical, it never claims its own (pair-page alias
+        // pattern: one page, one canonical).
+        if (page === '/advertise.html') canonical = `${siteUrl()}/advertise`;
         out = addHreflang(out, canonical);
         if (cat) {
           // One distinct title/meta/H1 per family (see seo.js

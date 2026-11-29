@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Advertise With Us — PDFKaro</title>
+  <meta name="description" content="Reach people who work with PDFs every day — advertise on PDFKaro's home page, tool pages, or a custom panel. Weekly rates, paid by UPI.">
+  <script>
+  // Apply the saved/OS theme before first paint, so the page never
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pdfkaro.app/advertise">
+  <meta property="og:title" content="Advertise With Us — PDFKaro">
+  <meta property="og:description" content="Reach people who work with PDFs every day — advertise on PDFKaro's home page, tool pages, or a custom panel. Weekly rates, paid by UPI.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://pdfkaro.app/advertise">
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
+    <a href="/split-pdf" data-i18n="nav.split">Split</a>
+    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
+    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
+  </nav>
+</header>
+  <main>
+    <h1 data-i18n="advertise.title">Advertise With Us</h1>
+    <p class="lede" data-i18n="advertise.lede">Reach people who work with PDFs every day. Your ad runs on PDFKaro's home page, on tool pages, or as a full custom panel — for one week at a time.</p>
+
+    <h2 data-i18n="advertise.placementsTitle">Where your ad appears</h2>
+    <div class="pricing">
+      <div class="price-card">
+        <h3 data-i18n="advertise.homeTitle">Home page banner</h3>
+        <p data-i18n="advertise.homeDesc">A banner below the tools grid on the home page — the first thing every visitor sees.</p>
+      </div>
+      <div class="price-card">
+        <h3 data-i18n="advertise.toolTitle">Tool page banner</h3>
+        <p data-i18n="advertise.toolDesc">A banner on any tool page — shown to visitors while they use that tool.</p>
+      </div>
+      <div class="price-card">
+        <h3 data-i18n="advertise.panelTitle">Custom panel takeover</h3>
+        <p data-i18n="advertise.panelDesc">A full takeover of the custom ad panel on the home page and tool pages — your poster or video, with a link to your site.</p>
+      </div>
+    </div>
+
+    <h2 data-i18n="advertise.packagesTitle">Packages</h2>
+    <div class="pricing advertise-packages">
+      <div class="price-card">
+        <h3 data-i18n="advertise.homeTitle">Home page banner</h3>
+        <p class="price" id="rate-home">Contact for pricing</p>
+        <p data-i18n="advertise.homeDesc">A banner below the tools grid on the home page — the first thing every visitor sees.</p>
+      </div>
+      <div class="price-card">
+        <h3 data-i18n="advertise.toolTitle">Tool page banner</h3>
+        <p class="price" id="rate-tool">Contact for pricing</p>
+        <p data-i18n="advertise.toolDesc">A banner on any tool page — shown to visitors while they use that tool.</p>
+      </div>
+      <div class="price-card">
+        <h3 data-i18n="advertise.panelTitle">Custom panel takeover</h3>
+        <p class="price" id="rate-panel">Contact for pricing</p>
+        <p data-i18n="advertise.panelDesc">A full takeover of the custom ad panel on the home page and tool pages — your poster or video, with a link to your site.</p>
+      </div>
+    </div>
+
+    <h2 data-i18n="advertise.howTitle">How it works</h2>
+    <ol data-i18n-list="advertise.step1,advertise.step2,advertise.step3,advertise.step4">
+      <li>Write to us at the advertising email below and tell us what you want to advertise.</li>
+      <li>We agree on the placement and the dates together.</li>
+      <li>You pay by UPI (or by card once Razorpay payment links are live).</li>
+      <li>Your ad goes live on the agreed date.</li>
+    </ol>
+
+    <h2 data-i18n="advertise.payTitle">Pay by UPI</h2>
+    <div id="ads-pay-block" hidden>
+      <p><span data-i18n="advertise.upiLabel">UPI ID:</span> <code id="ads-upi-id"></code>
+        <button type="button" class="btn-secondary copy-btn" id="ads-copy-upi" data-i18n="advertise.copyUpi">Copy UPI ID</button>
+      </p>
+      <p><a id="ads-upi-link" class="btn-primary" href="#" data-i18n="advertise.payViaUpi">Pay via UPI</a></p>
+    </div>
+    <p id="ads-pay-soon" data-i18n="advertise.paySoon">Payment details are added soon — contact us to arrange payment.</p>
+    <p data-i18n="advertise.razorpayNote">Card and UPI payment links (via Razorpay) will be available here once Razorpay is activated.</p>
+
+    <h2 data-i18n="advertise.contactTitle">Contact</h2>
+    <p id="ads-contact-line" hidden><a id="ads-contact-email" href="#"></a></p>
+    <p id="ads-contact-soon" data-i18n-html="advertise.contactSoonHtml">The advertising email is added soon — meanwhile, write to us through the <a href="/contact.html">contact page</a>.</p>
+  </main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
+</footer>
+  <script type="module">
+    import { applyBrand } from '/js/common.js';
+    import { englishReady, t } from '/js/i18n.js';
+    applyBrand();
+    // Advertising rates, UPI ID and contact email come from
+    // GET /api/site (settings.adSales). Everything ships empty/off,
+    // so the page must stay honest with nothing set: a missing rate
+    // shows "Contact for pricing" (never a zero price or a blank), a missing
+    // UPI ID hides the pay block, and a missing email hides the
+    // mailto line. The static HTML already carries those fallbacks,
+    // so the page reads right before this fetch lands — and the
+    // price lines keep their height either way, so filling a rate
+    // in late does not shift the layout.
+    //
+    // The price lines have no data-i18n attribute on purpose: the
+    // language loader would overwrite a filled-in rate with the
+    // fallback text on every language change. Instead this render
+    // runs again on pdfkaro:language (fired after the loader has
+    // applied the new strings), so a rate always shows in the
+    // visitor's language.
+    let adSales = null;
+    function formatRate(value) {
+      if (!Number.isFinite(value) || value <= 0) return t('advertise.contactPricing');
+      return t('advertise.perWeek', { price: Math.round(value).toLocaleString('en-IN') });
+    }
+    function renderAdSales() {
+      const sales = adSales || {};
+      document.getElementById('rate-home').textContent = formatRate(Number(sales.rateHomeWeek));
+      document.getElementById('rate-tool').textContent = formatRate(Number(sales.rateToolWeek));
+      document.getElementById('rate-panel').textContent = formatRate(Number(sales.ratePanelWeek));
+      const upiId = typeof sales.upiId === 'string' ? sales.upiId.trim() : '';
+      document.getElementById('ads-pay-block').hidden = !upiId;
+      document.getElementById('ads-pay-soon').hidden = !!upiId;
+      if (upiId) {
+        document.getElementById('ads-upi-id').textContent = upiId;
+        document.getElementById('ads-upi-link').href =
+          `upi://pay?pa=${encodeURIComponent(upiId)}&pn=PDFKaro&cu=INR`;
+      }
+      const email = typeof sales.contactEmail === 'string' ? sales.contactEmail.trim() : '';
+      document.getElementById('ads-contact-line').hidden = !email;
+      document.getElementById('ads-contact-soon').hidden = !!email;
+      if (email) {
+        const link = document.getElementById('ads-contact-email');
+        link.textContent = email;
+        link.href = `mailto:${email}`;
+      }
+    }
+    document.getElementById('ads-copy-upi').addEventListener('click', async (event) => {
+      const upiId = document.getElementById('ads-upi-id').textContent;
+      if (!upiId) return;
+      const button = event.currentTarget;
+      try {
+        await navigator.clipboard.writeText(upiId);
+      } catch {
+        // Clipboard blocked (old browser, no permission): select the
+        // ID text instead, so the visitor can still copy it by hand.
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById('ads-upi-id'));
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return;
+      }
+      const label = button.textContent;
+      button.textContent = t('advertise.copied');
+      setTimeout(() => { button.textContent = label; }, 2000);
+    });
+    // Wait for the English strings (the t() fallback) before the
+    // first render; the pdfkaro:language listener re-renders after
+    // the loader applies a picked language.
+    englishReady.then(async () => {
+      try {
+        const res = await fetch('/api/site');
+        if (res.ok) {
+          const site = await res.json();
+          adSales = site.adSales || null;
+        }
+      } catch {
+        // Unreachable or no adSales yet (the server worker adds it):
+        // the static fallbacks stand.
+      }
+      renderAdSales();
+    });
+    document.addEventListener('pdfkaro:language', renderAdSales);
+  </script>
+<script type="module" src="/js/site.js"></script>
+<script type="module" src="/js/chat.js"></script>
+</body>
+</html>

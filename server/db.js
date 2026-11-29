@@ -193,6 +193,18 @@ export function openDatabase(dbPath = defaultDbPath) {
   // page <head>, body where the ad should render.
   seedSetting.run('custom_ad_code_head', '');
   seedSetting.run('custom_ad_code_body', '');
+  // "Advertise With Us" sales page. NOTE: ads_sales_enabled is a
+  // different key from ads_enabled on purpose — ads_enabled already
+  // means "show ad slots on tool pages" (limits.js, admin portal),
+  // while this one gates only the footer "Advertise" link and the
+  // /advertise page itself. Contact email, UPI id and weekly rates
+  // all ship empty — no personal details or prices are seeded.
+  seedSetting.run('ads_sales_enabled', '0');
+  seedSetting.run('ads_contact_email', '');
+  seedSetting.run('ads_upi_id', '');
+  seedSetting.run('ads_rate_home_week', '');
+  seedSetting.run('ads_rate_tool_week', '');
+  seedSetting.run('ads_rate_panel_week', '');
   seedSetting.run('premium_enabled', '0');
   seedSetting.run('premium_daily_limit', '100');
 

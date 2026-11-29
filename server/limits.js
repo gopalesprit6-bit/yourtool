@@ -43,6 +43,19 @@ export function readSettings(db) {
     adsenseSlotConvert: text('adsense_slot_convert'),
     customAdCodeHead: text('custom_ad_code_head'),
     customAdCodeBody: text('custom_ad_code_body'),
+    // "Advertise With Us" sales page. adsSalesEnabled is NOT the
+    // ads_enabled key above — that one means "show ad slots on tool
+    // pages"; this one gates only the footer "Advertise" link and
+    // the /advertise page. The contact email falls back to the
+    // support email when empty (a read-time fallback, not a stored
+    // value); the UPI id and weekly rates stay empty until an admin
+    // fills them in (empty rate means "contact for pricing").
+    adsSalesEnabled: settings.ads_sales_enabled === '1',
+    adsContactEmail: (text('ads_contact_email') || settings.support_email) ?? '',
+    adsUpiId: text('ads_upi_id'),
+    adsRateHomeWeek: text('ads_rate_home_week'),
+    adsRateToolWeek: text('ads_rate_tool_week'),
+    adsRatePanelWeek: text('ads_rate_panel_week'),
     premiumEnabled: settings.premium_enabled === '1',
     anonDailyLimit: Number(settings.anon_daily_limit) || 5,
     freeDailyLimit: Number(settings.free_daily_limit) || 15,

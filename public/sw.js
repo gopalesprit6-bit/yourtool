@@ -15,6 +15,7 @@
 // stale files. The version is the only invalidation this worker
 // has: if the cache name does not change, the old files keep
 // serving, however small the edit was.
+// v6 (Advertise page, 30 Nov 2026): /advertise joins the precache.
 // v5 (SEO pass, 29 Nov 2026): static files changed again (pretty
 // tool links, localised titles, lazy pdf-lib, ad-slot reservation),
 // so the cache name moves with them. v4 (fix round, 29 Nov 2026):
@@ -23,7 +24,7 @@
 // (/merge-pdf, not /tools/merge.html), so an offline reload fell
 // back to the home page instead of the tool — the file paths alone
 // never match a pretty-URL request.
-const CACHE = 'pdfkaro-v5';
+const CACHE = 'pdfkaro-v6';
 const SHELL = [
   '/',
   '/index.html',
@@ -38,6 +39,10 @@ const SHELL = [
   '/privacy.html',
   '/terms.html',
   '/refund.html',
+  // The canonical /advertise (200). NOT /advertise.html — one
+  // precache entry per page, under its canonical address, like the
+  // pretty tool URLs below.
+  '/advertise',
   '/tools/merge.html',
   '/tools/split.html',
   '/tools/compress.html',

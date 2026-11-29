@@ -463,6 +463,17 @@ Google AdSense is wired in (`public/js/adsense.js`, admin dashboard → "Adverti
 - **Honest earnings note.** Ads pay per 1,000 views (RPM), and India traffic RPM is low — a small tools site earns very little, and zero traffic means zero earnings. AdSense pays by bank transfer only after the balance reaches the $100 threshold, which can take a long time at low traffic. The bank details and PAN are entered by the owner in his own AdSense account — never by Muse, and never in this repo or in chat.
 - **Video ads need video content.** A tools site earns from display/banner ads, not video ads — there is no video on the site for a video ad to play in. With Auto ads on, Google can also show vignette/interstitial ads (full-screen ads between page views). The YouTube channel earns separately through the YouTube Partner Programme, not through this site — the two never mix.
 
+### Advertising sales (direct ads from companies)
+
+Separate from AdSense: a company can buy space directly, through the "Advertise With Us" page (`/advertise`, linked from the footer once the switch below is on). Three placements, each sold for one week at a time: a home-page banner below the tools grid, a banner on tool pages, and a full takeover of the custom ad panel (the Firebase panel from the "Custom ad" bullet above). How a company ad goes live:
+
+1. The owner sets the details in the admin dashboard ("Advertising sales"): the weekly rate for each placement (empty = "Contact for pricing" on the page), the advertising contact email, and the UPI ID for payment. The "Show an Advertise link in the footer" switch puts the page in the footer.
+2. The company writes to the advertising email; owner and company agree on the placement and the dates.
+3. The company pays by UPI — the UPI ID is shown on the page with a copy button and a "Pay via UPI" link that opens the visitor's UPI app. Until the UPI ID is set, the page says payment details are added soon instead of showing a broken payment link.
+4. The owner puts the creative in the Firebase custom-ad panel (`site/ads` document — `enabled`, `type`, `mediaUrl`, `linkUrl`, as above) for the agreed dates. The panel updates the next time any page loads.
+
+Card and UPI payment links via Razorpay come later, after Razorpay activation — the page says so until then. No rates, email or UPI ID are ever filled in by default; the fields ship empty for the owner to fill, and no passwords or secrets go in this section.
+
 ## Accounts, AI chat & Premium (Phase 3)
 
 ### Accounts

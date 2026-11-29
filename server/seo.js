@@ -775,6 +775,7 @@ function servePairPage(res, page, canonicalPath, db, req, pairPaths) {
     section = relatedOnlyHtml(related, lang);
   }
   if (section) html = html.replace('</main>', `${section}\n  </main>`);
+  html = injectAdvertiseFooterLink(html, db);
   html = applyServerI18n(html, lang);
   // The visible HowTo <ol> gets the same pair-specific steps as the
   // JSON-LD block above. The data-i18n-list attribute is dropped
@@ -855,6 +856,7 @@ function serveToolPage(res, relFile, slug, db, req) {
   } else {
     html = addHreflang(html, canonical);
   }
+  html = injectAdvertiseFooterLink(html, db);
   html = applyServerI18n(html, lang);
   res.type('html');
   res.setHeader('Vary', 'Accept-Language, Cookie');
@@ -873,6 +875,7 @@ export function seoUrls() {
     '/terms.html',
     '/refund.html',
     '/contact.html',
+    '/advertise',
     '/signup.html',
     '/login.html',
     '/forgot.html',
@@ -991,6 +994,11 @@ const STATIC_PAGE_SEO = {
   '/contact.html': 'contact',
   '/terms.html': 'terms',
   '/refund.html': 'refund',
+  // The Advertise page has two addresses — the pretty /advertise
+  // and the /advertise.html file — but one canonical, so both keys
+  // map to the same seo.advertise.* strings.
+  '/advertise.html': 'advertise',
+  '/advertise': 'advertise',
 };
 
 export function localisedStaticPageSeo(page, lang) {
@@ -1004,11 +1012,123 @@ export function localisedStaticPageSeo(page, lang) {
   return { title: title ? esc(title) : null, meta: meta ? esc(meta) : null };
 }
 
+// --- "Advertise With Us" page -------------------------------------------
+// Footer link injection: the footer links paragraph is hardcoded in
+// every public HTML file (About / Privacy / Terms / Refund /
+// Contact), so the "Advertise" link is injected at serve time
+// instead of edited into each file. It appears only when the admin
+// has switched ads_sales_enabled on — when off, the raw HTML
+// carries no trace of it. The anchor is inserted BEFORE
+// applyServerI18n runs, so the data-i18n="footer.advertise" text
+// fills from the i18n files (until that key ships, the English
+// "Advertise" in the file stays — applyServerI18n leaves an
+// element alone when its key is missing). The Contact anchor is
+// the same string in every page, so one replace covers all of
+// them; a page that already carries the link is left alone.
+export function injectAdvertiseFooterLink(html, db) {
+  if (!db || typeof html !== 'string') return html;
+  let enabled = false;
+  try {
+    enabled = readSettings(db).adsSalesEnabled;
+  } catch {
+    return html;
+  }
+  if (!enabled) return html;
+  const anchor = '<a href="/contact.html" data-i18n="footer.contact">Contact</a></p>';
+  if (!html.includes(anchor) || html.includes('href="/advertise"')) return html;
+  return html.replace(
+    anchor,
+    '<a href="/contact.html" data-i18n="footer.contact">Contact</a>' +
+      '<a href="/advertise" data-i18n="footer.advertise">Advertise</a></p>',
+  );
+}
+
+// WebPage + BreadcrumbList JSON-LD for /advertise, following the
+// categoryHeadExtras pattern. The title/meta come from the
+// seo.advertise.* i18n keys; until those ship, the English
+// fallback keeps the page valid instead of serving empty strings.
+export function advertiseHeadExtras(canonical, lang) {
+  const title = tFor(lang, 'seo.advertise.title') || 'Advertise With Us';
+  const meta = tFor(lang, 'seo.advertise.meta') || '';
+  const webPage = {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    description: meta,
+    url: canonical,
+  };
+  const crumbs = breadcrumbJsonLd(canonical, title, lang);
+  const og =
+    `  <meta property="og:title" content="${esc(title)}">\n` +
+    `  <meta property="og:description" content="${esc(meta)}">\n` +
+    `  <meta property="og:type" content="website">\n` +
+    `  <meta property="og:url" content="${esc(canonical)}">\n` +
+    `  <meta property="og:image" content="${siteUrl()}/og.png">\n` +
+    `  <meta name="twitter:card" content="summary_large_image">`;
+  return `${og}\n${jsonLdScript(webPage)}\n${jsonLdScript(crumbs)}`;
+}
+
+// Serve public/advertise.html under the pretty /advertise URL.
+// Returns false when the file is not there yet, so the router
+// falls through to the 404 instead of crashing on a missing file.
+// /advertise.html is served by the static middleware in
+// server/server.js, which forces the same canonical — one page,
+// one canonical, whichever URL opened it (the pair-page alias
+// pattern).
+function serveAdvertisePage(res, canonicalPath, db, req) {
+  let html;
+  try {
+    html = fs.readFileSync(path.join(publicDir, 'advertise.html'), 'utf8');
+  } catch {
+    return false;
+  }
+  const canonical = `${siteUrl()}${canonicalPath}`;
+  const lang = detectServerLanguage(req);
+  const seo = localisedStaticPageSeo(canonicalPath, lang);
+  // Only override the file's own title/meta when the localised
+  // seo.advertise.* strings exist; otherwise the file's title
+  // stands (the JSON-LD/OG below carry the English fallback).
+  if (seo?.title) {
+    html = html.replace(/<title>[^<]*<\/title>/, `<title>${seo.title}</title>`);
+  }
+  if (seo?.meta) {
+    html = html.replace(
+      /<meta name="description" content="[^"]*">/,
+      `<meta name="description" content="${seo.meta}">`,
+    );
+  }
+  // The head extras carry a full OG set, so drop any the file
+  // already has — one set per page, never two.
+  html = html.replace(/<meta property="og:(title|description|type|url|image)"[^>]*>\n?/g, '');
+  html = html.replace(/<meta name="twitter:card"[^>]*>\n?/g, '');
+  const headExtras = [hreflangLinks(canonical), advertiseHeadExtras(canonical, lang)];
+  html = html.replace('</head>', `${headExtras.join('\n  ')}\n</head>`);
+  const canonicalTag = `<link rel="canonical" href="${canonical}">`;
+  html = /<link rel="canonical" href="[^"]+">/.test(html)
+    ? html.replace(/<link rel="canonical" href="[^"]+">/, canonicalTag)
+    : html.replace('</head>', `${canonicalTag}\n</head>`);
+  html = injectAdvertiseFooterLink(html, db);
+  html = applyServerI18n(html, lang);
+  res.type('html');
+  res.setHeader('Vary', 'Accept-Language, Cookie');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(localiseHtml(applyBrand(html, db), req));
+  return true;
+}
+
 export function seoRouter(db = null) {
   const router = Router();
   const pairPages = buildPairPages();
   const archivePages = buildArchivePages();
   const pairPaths = new Set(pairPages.map((p) => p.path));
+
+  // "Advertise With Us": the pretty /advertise URL serves the same
+  // public/advertise.html file as /advertise.html, under the one
+  // canonical https://pdfkaro.app/advertise (the pair-page alias
+  // pattern). A missing file falls through to the 404.
+  router.get('/advertise', (req, res, next) => {
+    if (!serveAdvertisePage(res, '/advertise', db, req)) next();
+  });
 
   for (const [slug, relFile] of Object.values(TOOL_PRETTY)) {
     router.get(`/${slug}`, (req, res) => serveToolPage(res, relFile, slug, db, req));
@@ -1068,7 +1188,15 @@ export function seoRouter(db = null) {
     res.type('html');
     res.setHeader('Vary', 'Accept-Language, Cookie');
     res.setHeader('Cache-Control', 'public, max-age=300');
-    res.send(localiseHtml(applyServerI18n(applyBrand(html, db), detectServerLanguage(req)), req));
+    res.send(
+      localiseHtml(
+        applyServerI18n(
+          injectAdvertiseFooterLink(applyBrand(html, db), db),
+          detectServerLanguage(req),
+        ),
+        req,
+      ),
+    );
   });
 
   router.get('/sitemap.xml', (req, res) => {
