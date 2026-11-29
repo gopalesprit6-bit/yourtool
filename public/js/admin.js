@@ -112,6 +112,17 @@ async function loadSettings() {
   form.anonDailyLimit.value = settings.ads.anonDailyLimit;
   form.freeDailyLimit.value = settings.ads.freeDailyLimit;
   form.premiumDailyLimit.value = settings.ads.premiumDailyLimit;
+  // Business & pricing: the live values from the settings table.
+  // The GET response carries them top-level (and inside ads too);
+  // either shape fills the form.
+  const businessForm = document.getElementById('business-form');
+  businessForm.supportEmail.value = settings.supportEmail ?? settings.ads.supportEmail ?? '';
+  businessForm.businessAddress.value =
+    settings.businessAddress ?? settings.ads.businessAddress ?? '';
+  businessForm.premiumMonthlyRupees.value =
+    settings.premiumMonthlyRupees ?? settings.ads.premiumMonthlyRupees ?? '';
+  businessForm.premiumYearlyRupees.value =
+    settings.premiumYearlyRupees ?? settings.ads.premiumYearlyRupees ?? '';
   const emailStatus = document.getElementById('email-status');
   if (!settings.mailConfigured) {
     emailStatus.textContent =
@@ -199,7 +210,7 @@ async function loadUsers() {
     resetBtn.className = 'secondary';
     resetBtn.textContent = 'Reset password';
     resetBtn.addEventListener('click', async () => {
-      const next = window.prompt(`New password for ${user.name} (at least 10 characters):`);
+      const next = window.prompt(`New password for ${user.name} (at least 12 characters):`);
       if (next === null) return;
       const update = await api(`/users/${user.id}/reset-password`, {
         method: 'POST',
@@ -219,6 +230,70 @@ async function loadUsers() {
     actions.append(planSelect, daysInput, applyBtn, resetBtn);
 
     row.append(name, email, method, plan, expires, active, created, actions);
+    rows.appendChild(row);
+  }
+}
+
+// Orders: every Razorpay order with its buyer, and a refund button
+// for paid ones. A refund returns the money to the buyer's original
+// payment method and drops the plan back to Free.
+function formatAmount(paise) {
+  return `Rs ${(paise / 100).toFixed(0)}`;
+}
+
+async function loadOrders() {
+  const errorBox = document.getElementById('orders-error');
+  errorBox.hidden = true;
+  const res = await api('/orders');
+  const data = await res.json();
+  const rows = document.getElementById('order-rows');
+  rows.innerHTML = '';
+  document.getElementById('orders-empty').hidden = data.orders.length > 0;
+  for (const order of data.orders) {
+    const row = document.createElement('tr');
+
+    const buyer = document.createElement('td');
+    buyer.textContent = order.email
+      ? `${order.name || ''} (${order.email})`.trim()
+      : `User ${order.userId}`;
+    const plan = document.createElement('td');
+    plan.textContent = order.plan === 'yearly' ? 'Premium (yearly)' : 'Premium (monthly)';
+    const amount = document.createElement('td');
+    amount.textContent = formatAmount(order.amountPaise);
+    const status = document.createElement('td');
+    status.textContent = order.status;
+    const payment = document.createElement('td');
+    payment.textContent = order.razorpayPaymentId ?? '—';
+    const created = document.createElement('td');
+    created.textContent = formatDate(order.createdAt);
+
+    const actions = document.createElement('td');
+    if (order.status === 'paid') {
+      const refundBtn = document.createElement('button');
+      refundBtn.type = 'button';
+      refundBtn.className = 'secondary';
+      refundBtn.textContent = 'Refund';
+      refundBtn.addEventListener('click', async () => {
+        if (
+          !window.confirm(
+            `Refund ${formatAmount(order.amountPaise)} to ${order.email || `user ${order.userId}`}? The money goes back to the original payment method and the plan returns to Free.`,
+          )
+        ) {
+          return;
+        }
+        const refund = await api(`/orders/${order.id}/refund`, { method: 'POST' });
+        if (!refund.ok) {
+          const data = await refund.json().catch(() => ({}));
+          errorBox.textContent = data.error || 'Could not process the refund.';
+          errorBox.hidden = false;
+          return;
+        }
+        await loadOrders();
+      });
+      actions.appendChild(refundBtn);
+    }
+
+    row.append(buyer, plan, amount, status, payment, created, actions);
     rows.appendChild(row);
   }
 }
@@ -248,6 +323,29 @@ document.getElementById('email-form').addEventListener('submit', async (event) =
   message.className = res.ok ? 'note ok' : 'note error';
   message.hidden = false;
   if (res.ok) event.target.reset();
+});
+
+document.getElementById('business-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = document.getElementById('business-message');
+  message.hidden = true;
+  const form = event.target;
+  const res = await api('/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      supportEmail: form.supportEmail.value.trim(),
+      businessAddress: form.businessAddress.value,
+      premiumMonthlyRupees: Number(form.premiumMonthlyRupees.value),
+      premiumYearlyRupees: Number(form.premiumYearlyRupees.value),
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  message.textContent = res.ok
+    ? 'Business & pricing saved. Price changes apply to new purchases only.'
+    : data.error || 'Could not save business & pricing.';
+  message.className = res.ok ? 'note ok' : 'note error';
+  message.hidden = false;
 });
 
 document.getElementById('ads-form').addEventListener('submit', async (event) => {
@@ -350,6 +448,7 @@ async function loadHealth() {
   await loadTools(stats);
   await loadSettings();
   await loadUsers();
+  await loadOrders();
   await loadHealth();
   setInterval(loadHealth, 10000);
 })();

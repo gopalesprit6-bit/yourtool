@@ -52,3 +52,18 @@ export async function sendMailToUsers(db, { subject, message }) {
   });
   return { sent: recipients.length, recipients: recipients.length };
 }
+
+// Sends one email to one address — password resets, receipts, expiry
+// reminders. Same SMTP settings as the bulk sender above; throws
+// NOT_CONFIGURED when they are missing, so callers can say so
+// instead of pretending the mail went out.
+export async function sendMail({ to, subject, text }) {
+  if (!isMailConfigured()) {
+    const err = new Error('Email sending is not set up yet');
+    err.code = 'NOT_CONFIGURED';
+    throw err;
+  }
+  const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+  await makeTransport().sendMail({ from, to, subject, text });
+  return { sent: 1 };
+}

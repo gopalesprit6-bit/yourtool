@@ -20,11 +20,27 @@ export function hashIp(ip) {
 export function readSettings(db) {
   const rows = db.prepare('SELECT key, value FROM settings').all();
   const settings = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+  // Whole-rupee prices: a stored value that is not a positive whole
+  // number (missing, or written by hand) falls back to the shipped
+  // defaults, so a bad row can never sell Premium for Rs 0.
+  const rupees = (key, fallback) => {
+    const value = Number(settings[key]);
+    return Number.isInteger(value) && value > 0 ? value : fallback;
+  };
   return {
     adsEnabled: settings.ads_enabled === '1',
     premiumEnabled: settings.premium_enabled === '1',
     anonDailyLimit: Number(settings.anon_daily_limit) || 5,
     freeDailyLimit: Number(settings.free_daily_limit) || 15,
     premiumDailyLimit: Number(settings.premium_daily_limit) || 100,
+    // Live business details and Premium prices. These are the single
+    // source of truth at runtime — config/brand.json only supplies
+    // the shipped defaults that db.js seeds into these keys on first
+    // run (see the seed comment there). Admin edits land here, in
+    // the database, and never touch the file.
+    supportEmail: settings.support_email ?? '',
+    businessAddress: settings.business_address ?? '',
+    premiumMonthlyRupees: rupees('premium_monthly_rupees', 99),
+    premiumYearlyRupees: rupees('premium_yearly_rupees', 799),
   };
 }

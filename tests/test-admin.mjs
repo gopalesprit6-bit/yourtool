@@ -220,7 +220,13 @@ try {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ currentPassword: 'OldPassword123', newPassword: 'short' }),
   });
-  check('new password under 10 chars -> 400', shortPassword.status, 400);
+  check('new password under 12 chars -> 400', shortPassword.status, 400);
+  const elevenChars = await authed(`${base}/api/admin/password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword: 'OldPassword123', newPassword: 'ElevenChar1' }),
+  });
+  check('new password of 11 chars -> 400', elevenChars.status, 400);
   const changed = await authed(`${base}/api/admin/password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -233,6 +239,53 @@ try {
   const newLogin = await login(base, 'admin', 'NewPassword456');
   check('new password works after change -> 200', newLogin.status, 200);
   check('new login sets a session cookie', newLogin.cookie.startsWith('pdfkaro_session='), true);
+
+  // --- Admin orders: list + refund guards ---
+  const db = app.app.locals.db;
+  const buyer = db
+    .prepare(
+      "INSERT INTO users (name, email, password_hash, auth_provider, plan, created_at) VALUES (?, ?, ?, 'email', 'free', ?)",
+    )
+    .run('Order Buyer', 'buyer@example.com', 'x', new Date().toISOString());
+  const unpaid = db
+    .prepare(
+      "INSERT INTO orders (user_id, razorpay_order_id, plan, amount_paise, status, created_at) VALUES (?, ?, 'monthly', 9900, 'created', ?)",
+    )
+    .run(buyer.lastInsertRowid, 'order_test_unpaid', new Date().toISOString());
+  const paid = db
+    .prepare(
+      "INSERT INTO orders (user_id, razorpay_order_id, razorpay_payment_id, plan, amount_paise, status, created_at) VALUES (?, ?, ?, 'yearly', 79900, 'paid', ?)",
+    )
+    .run(buyer.lastInsertRowid, 'order_test_paid', 'pay_test_paid', new Date().toISOString());
+  const ordersAnon = await fetch(`${base}/api/admin/orders`);
+  check('orders without a cookie -> 401', ordersAnon.status, 401);
+  const ordersRes = await fetch(`${base}/api/admin/orders`, {
+    headers: { Cookie: newLogin.cookie },
+  });
+  check('orders list -> 200', ordersRes.status, 200);
+  const ordersBody = await ordersRes.json();
+  check('orders list has both orders', ordersBody.orders.length, 2);
+  const listedPaid = ordersBody.orders.find((o) => o.razorpayOrderId === 'order_test_paid');
+  check('orders list carries buyer email', listedPaid.email, 'buyer@example.com');
+  check('orders list carries amount', listedPaid.amountPaise, 79900);
+  check('orders list carries payment id', listedPaid.razorpayPaymentId, 'pay_test_paid');
+  const refundUnpaid = await fetch(`${base}/api/admin/orders/${unpaid.lastInsertRowid}/refund`, {
+    method: 'POST',
+    headers: { Cookie: newLogin.cookie },
+  });
+  check('refund of unpaid order -> 400', refundUnpaid.status, 400);
+  const refundMissing = await fetch(`${base}/api/admin/orders/99999/refund`, {
+    method: 'POST',
+    headers: { Cookie: newLogin.cookie },
+  });
+  check('refund of unknown order -> 404', refundMissing.status, 404);
+  // No Razorpay keys in tests, so a real refund attempt fails at
+  // Razorpay — the endpoint must answer 502, not crash or hang.
+  const refundPaid = await fetch(`${base}/api/admin/orders/${paid.lastInsertRowid}/refund`, {
+    method: 'POST',
+    headers: { Cookie: newLogin.cookie },
+  });
+  check('refund without Razorpay keys -> 502', refundPaid.status, 502);
 
   const logout = await fetch(`${base}/api/admin/logout`, {
     method: 'POST',

@@ -17,7 +17,7 @@ export function hashToken(token, secret = '') {
 }
 
 export function hashPassword(password) {
-  return bcrypt.hash(password, 10);
+  return bcrypt.hash(password, 12);
 }
 
 // True when the username exists and the password matches. Deliberately
@@ -81,11 +81,21 @@ export function readSessionCookie(req) {
 }
 
 // Cookie flags: httpOnly so page scripts can't read the token, Lax so
-// top-level navigation to /admin still sends it. Secure is false here
-// because local development runs over plain http — turn it on (and serve
-// over https) before exposing the admin area on the public internet.
+// top-level navigation to /admin still sends it. Secure is on in
+// production (the live site runs over https) — without it the cookie
+// would travel in cleartext on any plain-http request and could be
+// stolen. Local development runs over plain http, so it stays off
+// there; the server refuses to start in production without a session
+// secret (see server.js), and the same rule applies here.
 export function sessionCookieOptions() {
-  return { httpOnly: true, sameSite: 'lax', path: '/', secure: false, maxAge: SESSION_TTL_MS };
+  const secure = process.env.NODE_ENV === 'production';
+  return { httpOnly: true, sameSite: 'lax', path: '/', secure, maxAge: SESSION_TTL_MS };
+}
+
+// The same flags, for clearing the cookie: a clear without Secure
+// would not remove a Secure cookie in the browser.
+export function clearSessionCookieOptions() {
+  return { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' };
 }
 
 // Middleware for /api/admin/* (except login): rejects the request
@@ -115,6 +125,47 @@ export function requireUser(db, secret = '') {
   };
 }
 
+// A generic per-key rate limiter for POST endpoints that must not
+// be hammered (signup, password reset, payment order/verify). Same
+// shape as the login guard: N attempts per key per window, counted
+// in memory, reset on restart. Keys are usually the visitor's IP,
+// or the user id once signed in.
+export function createRateLimiter({ maxAttempts = 10, windowMs = 60 * 60 * 1000 } = {}) {
+  const attempts = new Map(); // key -> { count, firstAt }
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of attempts) {
+      if (now - entry.firstAt > windowMs) attempts.delete(key);
+    }
+  }, 60 * 60 * 1000);
+  sweep.unref();
+
+  function entryFor(key) {
+    const entry = attempts.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.firstAt > windowMs) {
+      attempts.delete(key);
+      return null;
+    }
+    return entry;
+  }
+
+  return {
+    allowed(key) {
+      const entry = entryFor(key);
+      return !entry || entry.count < maxAttempts;
+    },
+    hit(key) {
+      const entry = entryFor(key);
+      if (entry) entry.count += 1;
+      else attempts.set(key, { count: 1, firstAt: Date.now() });
+    },
+    reset(key) {
+      attempts.delete(key);
+    },
+  };
+}
+
 // Login rate limiting, kept in memory: 5 failed attempts from one IP
 // within 15 minutes, then the door stays shut until the window passes.
 // A successful login clears the count.
@@ -122,6 +173,17 @@ export function createLoginGuard() {
   const attempts = new Map(); // ip -> { count, firstAt }
   const maxAttempts = 5;
   const windowMs = 15 * 60 * 1000;
+
+  // Expired entries would otherwise sit in the map forever — sweep
+  // them once an hour. unref() so the timer never keeps a test
+  // process (or the server, on its own) alive.
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [ip, entry] of attempts) {
+      if (now - entry.firstAt > windowMs) attempts.delete(ip);
+    }
+  }, 60 * 60 * 1000);
+  sweep.unref();
 
   function entryFor(ip) {
     const entry = attempts.get(ip);

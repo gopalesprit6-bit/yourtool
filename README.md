@@ -98,12 +98,80 @@ the everyday format wins the pretty URL and the other pair stays
 reachable through the query form.
 
 - `GET /sitemap.xml` lists every canonical URL (tools, pairs,
-  category pages, plain pages). `GET /robots.txt` allows crawling,
+  plain pages). Category filter pages (`/tools/convert.html?cat=…`)
+  are real pages but are not in the sitemap — they are views of one
+  file, not separate content. `GET /robots.txt` allows crawling,
   keeps `/admin` and `/api/` out, and points at the sitemap.
 - The homepage shows all ten converter families as cards (like the
   PDF tool cards), plus popular conversion cards, a "View all
   converters" link, and "Converter" in the nav on every page — the
   converter is no longer behind one button.
+
+## SEO: rich pages, Hindi, hreflang (Phase 7)
+
+Phase 5 gave every page its own title and URL. Phase 7 gives the
+pages something worth ranking for:
+
+- **Rich tool pages.** All 14 tool pages and the 6 most-searched
+  pair pages (`/word-to-pdf`, `/pdf-to-ppt`, `/mp4-to-mp3`,
+  `/jpg-to-png`, `/pdf-to-txt`, `/files-to-zip`) have a "When to use
+  it" paragraph and 3 unique FAQs each, written for that tool — no
+  duplicated boilerplate. The prose lives in `public/i18n/*.json`
+  under `seo.*` keys (English + Hindi are real translations; the
+  other 20 languages carry the English text as a documented
+  fallback, same as the 28 legal-body keys — see
+  `public/i18n/README.md`). Structure (which keys, which related
+  links) lives in `server/seo-content.js`. The other ~240 pair pages
+  get related links only — the same FAQ on 240 pages would be
+  duplicate content, which ranks worse than no FAQ.
+- **Structured data.** Every tool and top-pair page serves FAQPage,
+  HowTo and BreadcrumbList JSON-LD alongside the existing
+  WebApplication block. All of it is in the raw HTML.
+- **Internal linking.** Every tool page links to 4 related tools or
+  pairs (e.g. PDF to Word links to Word to PDF, PDF to Text, PDF to
+  PowerPoint and OCR); every pair page links to its reverse pair and
+  neighbours. All links use the existing deep URLs.
+- **Server-rendered language.** The `<title>`, meta description,
+  H1, lede, uses paragraph and FAQs are rendered by the server in
+  the visitor's language — from the same i18n JSON files the browser
+  loader uses — so a crawler sees Hindi without running JavaScript.
+  Verified by test: fetch `/merge-pdf` with `Accept-Language: hi`
+  and the raw HTML contains the Hindi title, H1 and FAQs.
+- **Hindi / regional SEO.** Hindi titles and metas target the
+  queries people actually type: "pdf merge kaise kare", "pdf ko word
+  me badle", "jpg se pdf banaye", "pdf ko text me badle", "files ko
+  zip kaise banaye". Every pair page gets a Hindi title server-side
+  (hand-written for the top 6, a generic Hindi template for the
+  rest). This is the realistic early ranking path: the big
+  English-first sites are weak on Hindi queries.
+- **hreflang.** Every page carries hreflang for all 22 languages
+  plus x-default. Language is a UI preference, not separate URLs, so
+  each hreflang href is the same canonical URL with `?lang=<code>`
+  — a real, crawlable rendering (the server honours `?lang=`, the
+  browser loader reads it too and saves the choice) — while the
+  canonical stays the clean URL, so the variants never split ranking
+  signals. The sitemap lists only canonical URLs, never `?lang=`
+  variants, and never duplicates.
+- **Performance (Core Web Vitals).** Nothing new on the pages costs
+  speed: no webfonts (system font stack), no images in the content,
+  one 16 KB stylesheet (about 4 KB gzipped), no render-blocking
+  script in `<head>` except the tiny theme snippet that stops the
+  theme flashing. The SEO sections are plain server-rendered HTML.
+  HTML pages now send `Cache-Control: public, max-age=300` with
+  `Vary: Accept-Language, Cookie`, and the service-worker cache was
+  bumped to `pdfkaro-v2` so the new stylesheet is not served stale.
+  Measured on the build machine only — there is no live VPS to
+  measure against yet, so real Core Web Vitals (LCP/CLS/INP) must be
+  read from Search Console's Page Experience report after go-live.
+
+What code cannot do: no page, however well built, outranks
+iLovePDF or Smallpdf for generic English "pdf to word" on launch —
+that needs backlinks and authority, which only time, real usage and
+content earn. The realistic early wins are Hindi/regional queries,
+long-tail English ("pdf to word converter free online", "merge pdf
+online free no upload"), and brand queries ("pdfkaro", "pdfkaro
+merge pdf"). Nobody can promise #1 for "pdf to word" in English,
+and this README does not.
 
 ### Go-live checklist (when the domain + hosting are ready)
 
@@ -116,10 +184,71 @@ This phase is the groundwork; on go-live day:
    and the sitemap use it. Until it is set they default to
    `https://pdfkaro.app`.
 3. In Google Search Console, add the site and submit
-   `https://pdfkaro.app/sitemap.xml`.
-4. Add the production Google OAuth redirect URI
+   `https://pdfkaro.app/sitemap.xml`. Full steps (Gopal's action at
+   go-live, free — do not sign up for anything before the site is
+   live):
+   a. Go to search.google.com/search-console and sign in with the
+      Google account that owns the site. Add property →
+      URL prefix → `https://pdfkaro.app` → Continue.
+   b. Verify ownership by DNS: Search Console shows a TXT record —
+      add it at the domain registrar (Hostinger → DNS / Zone Editor
+      → add TXT record, host `@`, value as shown), then click Verify.
+      (HTML-file upload also works, but the DNS record survives
+      redeploys; the HTML file would need re-uploading.)
+   c. Left menu → Sitemaps → enter `sitemap.xml` → Submit. Status
+      should turn to "Success" and show 270 URLs discovered. If it
+      shows errors, check `https://pdfkaro.app/sitemap.xml` opens
+      and every `<loc>` returns 200.
+   d. Wait for the first crawl (usually 1–3 days), then check
+      Pages → "Why pages aren't indexed" and fix whatever it lists
+      (it will list the real reasons — e.g. a page Google chose not
+      to index — rather than guessing).
+   e. To speed up the first pages, use URL Inspection: paste a URL
+      (start with `/`, `/merge-pdf`, `/pdf-to-word`,
+      `/word-to-pdf`), click "Request indexing". Do the top 10–20
+      pages this way; do not request all 270 at once — Google
+      rate-limits it and the sitemap already lists them.
+   f. After a week, check Performance → Queries to see which queries
+      already show the site (expect Hindi and long-tail queries
+      first — see the Phase 7 section), and Experience → Core Web
+      Vitals for the real LCP/CLS numbers from visitors.
+   g. Bing Webmaster Tools (free, same idea, about 15 minutes):
+      bing.com/webmasters → Add site → import from Google Search
+      Console (one click, copies the verification) or verify by the
+      same DNS TXT record → submit the same sitemap URL under
+      Sitemaps. Bing also feeds DuckDuckGo, so this covers more than
+      Bing alone.
+   h. Do not pay anyone for "SEO submission" or "guaranteed #1
+      ranking" — both submissions above are free, and no one can
+      guarantee #1 (see the Phase 7 section).
+4. Publish the Google OAuth app (it is still in Testing mode — only
+   the test user can sign in) and add the production redirect URI
    `https://pdfkaro.app/api/auth/google/callback` to the OAuth
-   client (see the `GOOGLE_CLIENT_ID` row below).
+   client (see the `GOOGLE_CLIENT_ID` row below). Then sign in once
+   with a Google account that is NOT the test user, to prove it
+   works end to end.
+5. In the Razorpay Dashboard → Settings → Webhooks, add
+   `https://pdfkaro.app/api/payments/webhook` (tick
+   `payment.captured` and `payment.failed`) and put the webhook
+   secret in `.env` as `RAZORPAY_WEBHOOK_SECRET`. Without this, a
+   payment whose browser tab closes mid-checkout takes the money
+   and never activates Premium.
+6. Set `SESSION_SECRET` to a random string of at least 32
+   characters — the server refuses to start in production without
+   one.
+7. Run the first backup and test the restore once:
+   `node scripts/backup-db.mjs`, then copy the newest file in
+   `data/backups/` over a scratch copy and open it (see the script
+   header). After that, back up daily — Task Scheduler on Windows,
+   cron on Linux — and keep a copy off the machine (a second drive
+   or Backblaze B2, free for the first 10 GB).
+8. Add a free uptime monitor (UptimeRobot, free tier: 50 monitors,
+   5-minute checks) on `https://pdfkaro.app/api/health`, so a
+   crashed server is noticed in minutes instead of days.
+9. Optional: upgrade Firebase to Blaze (no base fee — it only bills
+   above the free quotas, about $0.45 a month at 100,000 page views
+   a day) so the ad panel does not silently stop at 50,000
+   Firestore reads a day.
 
 No ranking is promised: where a page lands depends on the live
 domain, time, and competition. What is promised is that every page
@@ -213,6 +342,8 @@ npm install -g pm2
 pm2 start scripts/start-prod.js --name pdfkaro
 pm2 save
 pm2 startup   # prints a command — run it once, it makes PM2 start on boot
+pm2 install pm2-logrotate   # keeps the logs from growing forever
+pm2 set pm2-logrotate:max_size 10M
 pm2 status    # shows the process; pm2 logs pdfkaro shows the log
 pm2 restart pdfkaro   # after a code update
 ```
@@ -273,7 +404,9 @@ Payments run through Razorpay (India, UPI/cards). The checkout is built but **sw
 
 ### AI chat
 
-A floating chat button (bottom right, every page) talks to `POST /api/ai/chat`, which proxies Google Gemini (free tier, model `gemini-2.5-flash` by default, `GEMINI_MODEL` to change it). The key lives only in `.env` and only on the server — the browser never sees it. The bot's knowledge is `server/knowledge.js`: the 14 tools, the tiers, the prices, how-tos, and the FAQ. It answers in the user's language (Hindi, Hinglish, English) and refuses off-topic questions.
+A floating chat button (bottom right, every page) talks to `POST /api/ai/chat`, which proxies Google Gemini (free tier, model `gemini-3.5-flash-lite` by default, `GEMINI_MODEL` to change it). The key lives only in `.env` and only on the server — the browser never sees it. The bot's knowledge is `server/knowledge.js`: the 14 tools, the tiers, the prices, how-tos, and the FAQ. It answers in the user's language (Hindi, Hinglish, English) and refuses off-topic questions.
+
+**AI chat limits — read this before promising the caps.** The free Gemini key is shared across the whole site: `gemini-3.5-flash-lite` allows about 15 requests a minute and 500 a day, site-wide. That is enough for the advertised caps (anonymous 10, free 30, Premium 200 a day) at the traffic a new site gets, because one visitor rarely uses their whole allowance. The old default, `gemini-3.5-flash`, allowed only about 20 requests a day for the whole site — one Premium user alone would have used it up, so it was changed. If the chat ever starts failing with quota errors at real traffic, the fix is to enable billing on the Google Cloud project (about $0.005 a chat message; roughly $30 a month at 200 messages a day) — not to raise the caps.
 
 To switch it on: create a free API key at Google AI Studio (aistudio.google.com) under the site's Google account and put it in `.env` as `GEMINI_API_KEY`. Until then the chat answers "AI chat is not set up yet". `AI_CHAT_MOCK=1` (never in production) answers with a canned reply instead of calling Google — it exists only so the browser tests can check the widget without a key.
 
@@ -315,6 +448,7 @@ public/vendor/           browser libraries (built by npm install, gitignored)
 scripts/vendor-copy.js   copies libraries from node_modules into public/vendor/
 scripts/start-prod.js    production start (sets NODE_ENV=production, runs the server)
 scripts/setup-admin.js   creates the admin user from .env
+scripts/backup-db.mjs    daily backup of data/pdfkaro.db to data/backups/ (keeps 7 days)
 server/                  backend (admin portal, /api/site, /api/events)
 server/limits.js         ads/premium settings + the daily conversion allowance
 server/routes-convert.js the server-side tools (PDF to Word, OCR, file converter)
@@ -358,7 +492,7 @@ Environment variables (set these on the host; locally they live in `.env`, which
 | --- | --- |
 | `SITE_URL` | Public address the canonical URLs and sitemap use (default `https://pdfkaro.app`). Set it to the live domain on go-live. |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | Admin login for `/admin`. Set both, then run `node scripts/setup-admin.js` once on the host (or once locally — the admin lives in `data/pdfkaro.db`, which is not in Git, so a fresh host needs its own setup run). |
-| `SESSION_SECRET` | Random string mixed into session token hashes. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Changing it signs everyone out. |
+| `SESSION_SECRET` | Random string mixed into session token hashes — at least 32 characters in production; the server refuses to start without one. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Changing it signs everyone out. |
 | `PORT` | Port to listen on (hosts usually set this themselves; default 3000). |
 | `HOST` | Address to bind to (default `0.0.0.0`). `127.0.0.1` keeps the site local-only. |
 | `CONVERT_RATE_LIMIT_PER_HOUR` | Per-IP hourly cap shared by every heavy endpoint (PDF to Word, OCR, converter, archives, speech) — one bucket, not one per endpoint (default 20). |
@@ -368,13 +502,14 @@ Environment variables (set these on the host; locally they live in `.env`, which
 | `SOFFICE_BIN` / `FFMPEG_BIN` / `FFPROBE_BIN` / `SEVEN_ZIP_BIN` | Where the converter engines find LibreOffice, ffmpeg/ffprobe and 7z when they are not on PATH (default: `soffice`, `ffmpeg`, `ffprobe`, `7z`). |
 | `NODE_ENV` | Set to `production` on a host (the start-prod script does this). The server then trusts one proxy hop, so rate limits see real visitor IPs. |
 | `GEMINI_API_KEY` | Google Gemini API key for the AI chat (free tier, from Google AI Studio). Without it the chat answers "not set up yet". Never in code or Git. |
-| `GEMINI_MODEL` | Gemini model for the chat (default `gemini-3.5-flash`). `gemini-3.8-flash` was overloaded (503) when the key was wired; set this to switch models. |
+| `GEMINI_MODEL` | Gemini model for the chat (default `gemini-3.5-flash-lite`). The old default `gemini-3.5-flash` allows only about 20 free requests a day for the whole site, so it was changed — `flash-lite` allows about 15 a minute / 500 a day. Set this to switch models. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client for "Continue with Google". Without them the button is hidden. `GOOGLE_REDIRECT_URI` overrides the callback address (default: the site's own address + `/api/auth/google/callback`). While the OAuth consent screen is in Testing mode, only listed test users can sign in. When the domain goes live, add the production redirect URI `https://pdfkaro.app/api/auth/google/callback` to the OAuth client in Google Cloud Console (APIs & Services → Credentials), or Google sign-in will fail on the live site. |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Razorpay merchant keys for Premium checkout. Without them payments stay switched off. |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SMTP for the admin "Email users" box (Gmail app password is the free way). Without them the box says so and the CSV export is the way to mail users. |
+| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook secret (Dashboard → Settings → Webhooks, URL `https://pdfkaro.app/api/payments/webhook`, tick `payment.captured` + `payment.failed`). Without it, a payment whose browser tab closes mid-checkout takes the money and never activates Premium. |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SMTP for the admin "Email users" box and for password-reset emails (Gmail app password is the free way). Without them the email box says so and the CSV export is the way to mail users, and the "Forgot password?" form tells the user to contact the admin instead. |
 | `AI_CHAT_MOCK` | Set to `1` (never in production) to answer chat with a canned reply instead of calling Google — for browser tests only. |
 
-Things that do not survive a fresh deploy (they live outside Git by design): the SQLite database (`data/pdfkaro.db` — admin user, tool toggles, usage stats, ads/premium settings) and the tesseract language data cache (re-downloads on first OCR). The converter engines also need their tools on the host (LibreOffice, ffmpeg, 7z, Python with fontTools/faster-whisper — see "Universal file converter" above); a fresh host without them serves the converter pages but every conversion fails with a clear error. If the host wipes its disk on every deploy, attach a persistent disk for `data/` or the stats and settings reset each time.
+Things that do not survive a fresh deploy (they live outside Git by design): the SQLite database (`data/pdfkaro.db` — admin user, tool toggles, usage stats, ads/premium settings) and the tesseract language data cache (re-downloads on first OCR). **Back the database up daily** — `node scripts/backup-db.mjs` writes a dated copy to `data/backups/` and keeps the last 7; run it from Task Scheduler on Windows or cron on Linux, and keep a copy off the machine (a second drive or Backblaze B2, free for the first 10 GB). A backup is only useful if the restore was tried once — test it as the script header explains. The converter engines also need their tools on the host (LibreOffice, ffmpeg, 7z, Python with fontTools/faster-whisper — see "Universal file converter" above); a fresh host without them serves the converter pages but every conversion fails with a clear error. If the host wipes its disk on every deploy, attach a persistent disk for `data/` or the stats and settings reset each time.
 
 ## Add a new tool
 

@@ -7,6 +7,8 @@
 // kept on the server.
 import { Router } from 'express';
 import multer from 'multer';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createCanvas } from '@napi-rs/canvas';
@@ -64,9 +66,156 @@ function fileTypeError(message) {
   return err;
 }
 
+// Uploads go to disk, not RAM: with memory storage a full queue
+// (20 waiting + 2 running) could hold 22 × 100 MB in RAM on a 4 GB
+// box. Each request gets its own temp dir, deleted when the response
+// finishes — the handlers read the file from disk only when they
+// need it, so a queued upload costs disk, not memory.
+function uploadDirMiddleware(req, res, next) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdfkaro-upload-'));
+  req.uploadDir = dir;
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    fs.rm(dir, { recursive: true, force: true }, () => {});
+  };
+  res.on('finish', cleanup);
+  res.on('close', cleanup);
+  next();
+}
+
+const diskStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, req.uploadDir),
+  filename: (req, file, cb) => {
+    // Keep the original extension (handlers read it off the name)
+    // but nothing else — the name itself never reaches a shell.
+    const name = String(file.originalname || 'file').toLowerCase();
+    const dot = name.lastIndexOf('.');
+    const ext = dot >= 0 ? name.slice(dot) : '';
+    cb(null, `upload-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
+  },
+});
+
+// Reads an uploaded file back, whether multer kept it on disk (live)
+// or in memory (a test posting a buffer directly).
+function uploadedBuffer(file) {
+  if (!file) return null;
+  if (file.buffer) return file.buffer;
+  if (file.path) return fs.readFileSync(file.path);
+  return null;
+}
+
+// What the first bytes say a file is. Returns a format key, or null
+// when the bytes match nothing in the table (text formats and a few
+// others cannot be sniffed, and the engines validate them instead).
+// A renamed .exe passes the old extension check; it does not pass this.
+function sniffedFormat(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4) return null;
+  const ascii = (start, length) => buffer.toString('latin1', start, start + length);
+  if (buffer[0] === 0x89 && ascii(1, 3) === 'PNG') return 'png';
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpg';
+  if (ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a') return 'gif';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'webp';
+  if (ascii(0, 2) === 'BM') return 'bmp';
+  if (ascii(0, 2) === 'II' && buffer[2] === 0x2a && buffer[3] === 0x00) return 'tiff';
+  if (ascii(0, 2) === 'MM' && buffer[2] === 0x00 && buffer[3] === 0x2a) return 'tiff';
+  if (ascii(0, 5) === '%PDF-') return 'pdf';
+  if (ascii(0, 2) === 'PK' && (buffer[2] === 0x03 || buffer[2] === 0x05 || buffer[2] === 0x07)) {
+    return 'zip';
+  }
+  if (ascii(0, 6) === '7z\xbc\xaf\x27\x1c') return '7z';
+  if (buffer[0] === 0x1f && buffer[1] === 0x8b) return 'gz';
+  if (ascii(257, 5) === 'ustar') return 'tar';
+  if (ascii(0, 7) === 'Rar!\x1a\x07') return 'rar';
+  // AAC first: its ADTS header (0xFFF1 / 0xFFF9) also matches the
+  // MP3 frame-sync test below, so it has to be checked before it.
+  if (buffer[0] === 0xff && (buffer[1] === 0xf1 || buffer[1] === 0xf9)) return 'aac';
+  if (ascii(0, 3) === 'ID3' || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0)) return 'mp3';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE') return 'wav';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'AVI ') return 'avi';
+  if (ascii(0, 4) === 'OggS') return 'ogg';
+  if (ascii(0, 4) === 'fLaC') return 'flac';
+  if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) {
+    return 'mkv';
+  }
+  if (ascii(4, 4) === 'ftyp') {
+    const brand = ascii(8, 4);
+    if (brand === 'heic' || brand === 'mif1' || brand === 'heix' || brand === 'heim') return 'heic';
+    return 'mp4';
+  }
+  if (ascii(0, 4) === '\x00\x01\x00\x00') return 'ttf';
+  if (ascii(0, 4) === 'OTTO') return 'otf';
+  if (ascii(0, 4) === 'wOFF') return 'woff';
+  if (ascii(0, 4) === 'wOF2') return 'woff2';
+  if (ascii(0, 4) === '8BPS') return 'psd';
+  if (
+    buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0
+  ) {
+    return 'ole';
+  }
+  return null;
+}
+
+// The format each claimed extension must sniff as. Extensions that
+// are text (txt, csv, json, …) are not in the table — their bytes
+// cannot be told apart, and the engines parse them and fail safely.
+const CLAIMED_FORMAT = {
+  pdf: 'pdf',
+  png: 'png',
+  jpg: 'jpg',
+  jpeg: 'jpg',
+  gif: 'gif',
+  webp: 'webp',
+  bmp: 'bmp',
+  tif: 'tiff',
+  tiff: 'tiff',
+  heic: 'heic',
+  zip: 'zip',
+  docx: 'zip',
+  xlsx: 'zip',
+  pptx: 'zip',
+  epub: 'zip',
+  doc: 'ole',
+  xls: 'ole',
+  ppt: 'ole',
+  '7z': '7z',
+  gz: 'gz',
+  tar: 'tar',
+  rar: 'rar',
+  mp3: 'mp3',
+  wav: 'wav',
+  aac: 'aac',
+  flac: 'flac',
+  ogg: 'ogg',
+  m4a: 'mp4',
+  mp4: 'mp4',
+  mov: 'mp4',
+  avi: 'avi',
+  mkv: 'mkv',
+  webm: 'mkv',
+  wmv: 'wmv',
+  ttf: 'ttf',
+  otf: 'otf',
+  woff: 'woff',
+  woff2: 'woff2',
+  psd: 'psd',
+};
+
+// Throws a 400 when the file's first bytes say it is something else
+// than its extension claims. Unknown extensions and unrecognised
+// bytes pass through — the engines validate those and fail safely.
+function assertFileType(buffer, claimedExt) {
+  const expected = CLAIMED_FORMAT[String(claimedExt || '').toLowerCase()];
+  if (!expected) return;
+  const sniffed = sniffedFormat(buffer);
+  if (!sniffed || sniffed === expected) return;
+  throw fileTypeError(`This file does not look like a .${claimedExt} file`);
+}
+
 function makeUpload(rules, message, maxBytes = MAX_FILE_BYTES) {
   return multer({
-    storage: multer.memoryStorage(),
+    storage: diskStorage,
     limits: { fileSize: maxBytes },
     fileFilter: (req, file, cb) => {
       const name = (file.originalname || '').toLowerCase();
@@ -84,7 +233,7 @@ function makeUpload(rules, message, maxBytes = MAX_FILE_BYTES) {
 // SUPPORTED list after upload, so the filter cannot know what is
 // valid yet. The size cap still applies.
 const anyFileUpload = (maxBytes = MAX_CONVERT_BYTES) =>
-  multer({ storage: multer.memoryStorage(), limits: { fileSize: maxBytes } });
+  multer({ storage: diskStorage, limits: { fileSize: maxBytes } });
 
 const pdfUpload = makeUpload(
   [{ mime: 'application/pdf', ext: '.pdf' }],
@@ -416,6 +565,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     requireDailyLimit('pdf-to-word'),
     heavyRateLimit,
     requireQueueRoom,
+    uploadDirMiddleware,
     handleUpload(pdfUpload.single('file')),
     async (req, res) => {
       const file = req.file;
@@ -424,7 +574,9 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
       try {
-        const docx = await runQueued(() => pdfToDocx(file.buffer));
+        const buffer = uploadedBuffer(file);
+        assertFileType(buffer, 'pdf');
+        const docx = await runQueued(() => pdfToDocx(buffer));
         recordEvent('pdf-to-word', true);
         recordToolUse(db, req.toolIdentity, 'pdf-to-word');
         // Keep the original name, minus anything that could break a header.
@@ -444,6 +596,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
         if (busyResponse(res, err)) return;
         recordEvent('pdf-to-word', false);
         if (timeoutResponse(res, err)) return;
+        if (err.status) return res.status(err.status).json({ error: err.message });
         res.status(400).json({ error: 'Could not read this PDF file' });
       }
     },
@@ -455,6 +608,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     requireDailyLimit('ocr'),
     heavyRateLimit,
     requireQueueRoom,
+    uploadDirMiddleware,
     handleUpload(ocrUpload.single('file')),
     async (req, res) => {
       const file = req.file;
@@ -477,12 +631,14 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
       // below terminates the worker either way.
       const ocrJob = { worker: null, cancelled: false };
       try {
+        const buffer = uploadedBuffer(file);
+        assertFileType(buffer, isPdf ? 'pdf' : extOf(file.originalname));
         const { text, pages } = await runQueued(async () => {
           let images;
           let pages;
           if (isPdf) {
             const pdf = await pdfjsLib
-              .getDocument({ data: Uint8Array.from(file.buffer), disableWorker: true })
+              .getDocument({ data: Uint8Array.from(buffer), disableWorker: true })
               .promise;
             if (pdf.numPages > MAX_OCR_PAGES) {
               throw fileTypeError('PDFs over 10 pages are not supported for OCR');
@@ -495,7 +651,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
             }
           } else {
             pages = 1;
-            images = [file.buffer];
+            images = [buffer];
           }
           ocrJob.worker = await Tesseract.createWorker(lang, undefined, {
             cachePath: tessCache,
@@ -583,6 +739,14 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     }
     const found = CONVERT_MAP.get(`${from}>${to}`);
     if (!found) return res.status(400).json({ error: 'Unsupported conversion' });
+    // The file's first bytes must match what its extension claims —
+    // a renamed executable is not a Word document.
+    try {
+      assertFileType(uploadedBuffer(file), from);
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
     req.convertFamily = found.family;
     req.convertPair = found.pair;
     next();
@@ -601,6 +765,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     '/convert',
     heavyRateLimit,
     requireQueueRoom,
+    uploadDirMiddleware,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     resolveConvertPair,
     requireConvertFamily,
@@ -610,7 +775,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
       try {
         const result = await runQueued(() =>
           family.engine.convertFile({
-            buffer: req.file.buffer,
+            buffer: uploadedBuffer(req.file),
             fromExt: pair.from,
             toExt: pair.to,
           }),
@@ -635,11 +800,12 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     requireDailyLimit('convert-archives'),
     heavyRateLimit,
     requireQueueRoom,
+    uploadDirMiddleware,
     handleUpload(anyFileUpload().array('files', 100), MAX_CONVERT_BYTES),
     async (req, res) => {
       const files = (req.files || []).map((file) => ({
         name: file.originalname,
-        buffer: file.buffer,
+        buffer: uploadedBuffer(file),
       }));
       const format = safeExt(req.body?.format);
       if (!files.length) {
@@ -671,6 +837,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     requireDailyLimit('convert-archives'),
     heavyRateLimit,
     requireQueueRoom,
+    uploadDirMiddleware,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     async (req, res) => {
       const file = req.file;
@@ -679,9 +846,11 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
       try {
+        const buffer = uploadedBuffer(file);
+        assertFileType(buffer, extOf(file.originalname));
         const result = await runQueued(() =>
           archivesEngine.extractArchive({
-            buffer: file.buffer,
+            buffer,
             fromExt: extOf(file.originalname),
           }),
         );
@@ -706,6 +875,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     requireDailyLimit('convert-images'),
     heavyRateLimit,
     requireQueueRoom,
+    uploadDirMiddleware,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     async (req, res) => {
       const file = req.file;
@@ -714,9 +884,11 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
       try {
+        const buffer = uploadedBuffer(file);
+        assertFileType(buffer, extOf(file.originalname));
         const result = await runQueued(() =>
           imagesEngine.compressImage({
-            buffer: file.buffer,
+            buffer,
             fromExt: extOf(file.originalname),
             quality: Number(req.body?.quality) || 80,
             maxWidth: req.body?.maxWidth ? Number(req.body.maxWidth) : undefined,
@@ -742,6 +914,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     requireDailyLimit('convert-media'),
     heavyRateLimit,
     requireQueueRoom,
+    uploadDirMiddleware,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     async (req, res) => {
       const file = req.file;
@@ -750,9 +923,11 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
         return res.status(400).json({ error: 'No file uploaded' });
       }
       try {
+        const buffer = uploadedBuffer(file);
+        assertFileType(buffer, extOf(file.originalname));
         const result = await runQueued(() =>
           mediaEngine.compressVideo({
-            buffer: file.buffer,
+            buffer,
             fromExt: extOf(file.originalname),
           }),
         );
@@ -779,6 +954,7 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     requireDailyLimit('speech-to-text'),
     heavyRateLimit,
     requireQueueRoom,
+    uploadDirMiddleware,
     handleUpload(anyFileUpload().single('file'), MAX_CONVERT_BYTES),
     async (req, res) => {
       const file = req.file;
@@ -793,13 +969,15 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
         return res.status(400).json({ error: 'Format must be json, txt or docx' });
       }
       try {
+        const buffer = uploadedBuffer(file);
+        assertFileType(buffer, extOf(file.originalname));
         // Speech is the slowest job on the server (the model runs on
         // CPU), so it gets the longest queue timeout — 11 minutes,
         // matching the socket timeout above.
         const { text, language } = await runQueued(
           () =>
             speechEngine.transcribe({
-              buffer: file.buffer,
+              buffer,
               fromExt: extOf(file.originalname),
             }),
           { timeoutMs: 660000 },

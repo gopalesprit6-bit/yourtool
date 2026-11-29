@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Terms — {{BRAND_NAME}}</title>
   <meta name="description" content="Terms of use for {{BRAND_NAME}}.">
+  <script>
+  // Apply the saved/OS theme before first paint, so the page never
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://pdfkaro.app/terms.html">
   <meta property="og:title" content="Terms — {{BRAND_NAME}}">
   <meta property="og:description" content="Terms of use for {{BRAND_NAME}}.">
@@ -16,36 +25,59 @@
 <header class="site-header">
   <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="/index.html">Home</a>
-    <a href="/tools/merge.html">Merge</a>
-    <a href="/tools/split.html">Split</a>
-    <a href="/tools/compress.html">Compress</a>
-    <a href="/tools/protect.html">Protect</a>
-    <a href="/convert.html">Converter</a>
-    <a href="/about.html">About</a>
-    <a href="/account.html">Account</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="/tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="/tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="/tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
   <main>
-    <h1>Terms</h1>
-    <p class="lede">The tools are free to use. A few fair rules apply.</p>
-    <h2>Using the tools</h2>
-    <p>You may use the tools for any lawful purpose. You are responsible for the files you process and for having the right to use them.</p>
-    <h2>Passwords</h2>
-    <p>If you protect a PDF, keep its password safe. There is no way to recover a password you forget — the file is encrypted on your device and nobody else has a copy.</p>
-    <h2>No warranty</h2>
-    <p>The tools are provided as-is. Processing happens in your browser, so always keep a copy of any important original — especially before compressing, which re-renders pages as images and cannot be undone.</p>
-    <h2>Fair use</h2>
-    <p>Do not use the site in a way that harms it or others, and do not try to bypass the per-file size limit.</p>
+    <h1 data-i18n="terms.title">Terms</h1>
+    <p class="lede" data-i18n="terms.lede">The browser tools are free to use, and Premium is an optional paid upgrade. A few fair rules apply.</p>
+
+    <h2 data-i18n="terms.usingTitle">Using the tools</h2>
+    <p data-i18n="terms.usingText">You may use the tools for any lawful purpose. You are responsible for the files you process and for having the right to use them.</p>
+
+    <h2 data-i18n="terms.premiumTitle">Premium</h2>
+    <p data-i18n="terms.premiumText">Premium costs Rs {{PREMIUM_MONTHLY_RUPEES}} for 30 days or Rs {{PREMIUM_YEARLY_RUPEES}} for 365 days, one-time payment via Razorpay (UPI/cards), inclusive of all taxes. No auto-renewal — Premium ends on the expiry date on your Account page and the account returns to Free. Premium raises your daily limits: 100 uses of every tool a day and 200 AI chat messages a day.</p>
+
+    <h2 data-i18n="terms.accountsTitle">Accounts</h2>
+    <p data-i18n-html="terms.accountsHtml">One person, one account. When you sign up, give an accurate email address — it is how we reach you about your account and your payments. Your password is your responsibility: keep it private, and do not share your account with anyone else. If you think someone else has used your account, tell us straight away by emailing the support address listed on the <a href="/contact.html">Contact page</a>.</p>
+
+    <h2 data-i18n="terms.acceptableTitle">Acceptable use</h2>
+    <p data-i18n="terms.acceptableText">Do not use the site in a way that harms it or others: do not try to bypass the per-file size limit or the daily use limits, do not upload files you have no right to use, and do not use the tools for anything unlawful. We may suspend or close an account that breaks these rules.</p>
+
+    <h2 data-i18n="terms.passwordsTitle">Passwords</h2>
+    <p data-i18n="terms.passwordsText">If you protect a PDF, keep its password safe. There is no way to recover a password you forget — the file is encrypted on your device and nobody else has a copy.</p>
+
+    <h2 data-i18n="terms.deliveryTitle">Digital delivery</h2>
+    <p data-i18n="terms.deliveryText">Premium is a digital service. It activates immediately after successful payment; nothing is shipped to you, and there is nothing to download or install.</p>
+
+    <h2 data-i18n="terms.liabilityTitle">Liability</h2>
+    <p data-i18n="terms.liabilityText">The services are provided as-is, without warranties of any kind. Keep originals of your files — always keep a copy of any important original, especially before compressing, which re-renders pages as images and cannot be undone. We are not liable for files you lose, or for results a tool produces from a file you gave it.</p>
+
+    <h2 data-i18n="terms.lawTitle">Governing law</h2>
+    <p data-i18n="terms.lawText">These terms are governed by the laws of India. Any dispute arising from them will be handled under Indian law.</p>
+
+    <h2 data-i18n="terms.changesTitle">Changes to these terms</h2>
+    <p data-i18n="terms.changesText">We may update these terms from time to time, for example when we add a feature or change a price. The date below shows when they were last changed. If a change affects your Premium plan, we will show the new terms on the site before they take effect.</p>
+
+    <p data-i18n="legal.updated">Last updated: 29 November 2026</p>
   </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
-  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
   <script type="module">
     import { applyBrand } from '/js/common.js';
     applyBrand();
   </script>
+<script type="module" src="/js/site.js"></script>
 <script type="module" src="/js/chat.js"></script>
 </body>
 </html>

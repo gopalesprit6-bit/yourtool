@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>About — {{BRAND_NAME}}</title>
   <meta name="description" content="What {{BRAND_NAME}} is and how it works.">
+  <script>
+  // Apply the saved/OS theme before first paint, so the page never
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://pdfkaro.app/about.html">
   <meta property="og:title" content="About — {{BRAND_NAME}}">
   <meta property="og:description" content="What {{BRAND_NAME}} is and how it works.">
@@ -16,35 +25,37 @@
 <header class="site-header">
   <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="/index.html">Home</a>
-    <a href="/tools/merge.html">Merge</a>
-    <a href="/tools/split.html">Split</a>
-    <a href="/tools/compress.html">Compress</a>
-    <a href="/tools/protect.html">Protect</a>
-    <a href="/convert.html">Converter</a>
-    <a href="/about.html">About</a>
-    <a href="/account.html">Account</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="/tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="/tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="/tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
   <main>
-    <h1>About {{BRAND_NAME}}</h1>
+    <h1 data-i18n="about.title">About {{BRAND_NAME}}</h1>
     <p class="lede">{{BRAND_TAGLINE}}</p>
-    <p>{{BRAND_NAME}} is a set of free PDF tools — merge, split, compress, rotate, convert, watermark, number, protect, unlock, extract, and reorder. Everything runs in your browser, so your files are never uploaded to a server.</p>
-    <h2>Why it works this way</h2>
-    <p>Most PDF tools upload your file, process it on a server, and send it back. That means your documents leave your device, sit on someone else's computer, and have to be deleted afterwards. {{BRAND_NAME}} skips all of that: the same work happens locally, in the tab you already have open. It is faster, it works offline once loaded, and there is nothing to trust us with — we never see your files.</p>
-    <h2>What it costs</h2>
-    <p>Nothing. The tools are free, with no account and no file limit beyond a 50 MB per-file cap that keeps the browser responsive.</p>
-    <h2>What it cannot do</h2>
-    <p>Compressing a PDF re-renders its pages as images, so the text in a compressed file is no longer selectable. Very large or complex PDFs can be slow on older devices. Password-protected PDFs need their password before any tool can open them.</p>
+    <p data-i18n="about.intro">{{BRAND_NAME}} is a set of PDF tools — merge, split, compress, rotate, convert, watermark, number, protect, unlock, extract, and reorder. The PDF tools run in your browser, so those files are never uploaded. The converter tools (PDF to Word, OCR, and the File Converter) run on our server instead: your file is uploaded, converted, and deleted — nothing is kept.</p>
+    <h2 data-i18n="about.whyTitle">Why it works this way</h2>
+    <p data-i18n="about.whyText">Most PDF tools upload your file, process it on a server, and send it back. That means your documents leave your device, sit on someone else's computer, and have to be deleted afterwards. {{BRAND_NAME}} skips all of that for the PDF tools: the same work happens locally, in the tab you already have open. It is faster, it works offline once loaded, and there is nothing to trust us with — we never see those files. The converter tools do need a server (turning a PDF into Word, or reading text out of a scan, takes software a browser cannot run), so those files are uploaded, converted in memory, and deleted straight after.</p>
+    <h2 data-i18n="about.costTitle">What it costs</h2>
+    <p data-i18n="about.costText">The browser tools are free. You can use them without an account — 5 uses of every tool a day. A free account raises that to 15 uses of every tool a day. Optional Premium (Rs {{PREMIUM_MONTHLY_RUPEES}} for 30 days or Rs {{PREMIUM_YEARLY_RUPEES}} for 365 days, one-time payment, no auto-renewal) raises the limits further: 100 uses of every tool a day and 200 AI chat messages a day. Browser tools accept files up to 50 MB each; converter tools accept files up to 100 MB each.</p>
+    <h2 data-i18n="about.cannotTitle">What it cannot do</h2>
+    <p data-i18n="about.cannotText">Compressing a PDF re-renders its pages as images, so the text in a compressed file is no longer selectable. Very large or complex PDFs can be slow on older devices. Password-protected PDFs need their password before any tool can open them.</p>
   </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
-  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
   <script type="module">
     import { applyBrand } from '/js/common.js';
     applyBrand();
   </script>
+<script type="module" src="/js/site.js"></script>
 <script type="module" src="/js/chat.js"></script>
 </body>
 </html>

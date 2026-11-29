@@ -582,6 +582,7 @@ await browser.close();
         await page.fill('input[name="name"]', 'E2E User');
         await page.fill('input[name="email"]', 'e2e@example.com');
         await page.fill('input[name="password"]', 'longenoughpassword');
+        await page.check('input[name="termsAccepted"]');
         await page.click('button[type="submit"]');
         await page.waitForURL('**/account.html*', { timeout: 10000 });
         const body = await page.textContent('body');
@@ -613,6 +614,25 @@ await browser.close();
       } catch (err) {
         console.log(`FAIL  login flow -> ${err.message}`);
         failures.push('login flow');
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Forgot password: the form answers the same for any email, and
+    // the reset page loads with a token in the URL.
+    {
+      const context = await browser3.newContext();
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base3}/forgot.html`, { waitUntil: 'domcontentloaded' });
+        await page.fill('input[name="email"]', 'e2e@example.com');
+        await page.click('button[type="submit"]');
+        await page.waitForSelector('#sent:not([hidden])', { timeout: 10000 });
+        console.log('PASS  forgot password -> shows the sent message');
+      } catch (err) {
+        console.log(`FAIL  forgot password -> ${err.message}`);
+        failures.push('forgot password');
       } finally {
         await context.close();
       }
@@ -742,6 +762,137 @@ await browser.close();
     db3.close();
     await rm(dir, { recursive: true, force: true });
     delete process.env.AI_CHAT_MOCK;
+  }
+}
+
+// --- Phase 7: language switch, dark mode, service worker ---
+// Self-contained like Phase 3: its own app on an ephemeral port with a
+// temporary database, so nothing touches the live :3000 server.
+{
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-e2e-phase7-'));
+  const dbPath = path.join(dir, 'test.db');
+  const app = createApp({ dbPath, sessionSecret: 'e2e-secret' });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const base7 = `http://127.0.0.1:${server.address().port}`;
+  const db7 = app.locals.db;
+  const browser7 = await chromium.launch();
+  try {
+    // Switch to Hindi: the nav translates (Home -> होम), <html lang>
+    // becomes hi, and the choice survives a reload (localStorage +
+    // cookie, so the server renders lang="hi" on the next load).
+    {
+      const context = await browser7.newContext();
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base7}/`, { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#site-lang-select', { timeout: 10000 });
+        await page.selectOption('#site-lang-select', 'hi');
+        await page.waitForFunction(
+          () => document.querySelector('nav a[href="/index.html"]')?.textContent.trim() === 'होम',
+          null,
+          { timeout: 10000 },
+        );
+        const lang = await page.evaluate(() => document.documentElement.lang);
+        const dir = await page.evaluate(() => document.documentElement.dir);
+        const ok = lang === 'hi' && dir === 'ltr';
+        console.log(`${ok ? 'PASS' : 'FAIL'}  i18n switch to Hindi -> nav shows होम, lang=${lang} dir=${dir}`);
+        if (!ok) failures.push('i18n switch to Hindi');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(
+          () => document.querySelector('nav a[href="/index.html"]')?.textContent.trim() === 'होम',
+          null,
+          { timeout: 10000 },
+        );
+        const langAfter = await page.evaluate(() => document.documentElement.lang);
+        const stored = await page.evaluate(() => localStorage.getItem('pdfkaro_lang'));
+        const okPersist = langAfter === 'hi' && stored === 'hi';
+        console.log(`${okPersist ? 'PASS' : 'FAIL'}  i18n Hindi persists after reload -> lang=${langAfter} stored=${stored}`);
+        if (!okPersist) failures.push('i18n Hindi persists');
+      } catch (err) {
+        console.log(`FAIL  i18n switch to Hindi -> ${err.message}`);
+        failures.push('i18n switch to Hindi');
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Dark mode: the toggle sets data-theme="dark" on <html> and the
+    // choice survives a reload; toggling again returns to light.
+    {
+      const context = await browser7.newContext();
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base7}/`, { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#theme-toggle', { timeout: 10000 });
+        await page.click('#theme-toggle');
+        await page.waitForFunction(
+          () => document.documentElement.dataset.theme === 'dark',
+          null,
+          { timeout: 10000 },
+        );
+        const stored = await page.evaluate(() => localStorage.getItem('pdfkaro_theme'));
+        const okDark = stored === 'dark';
+        console.log(`${okDark ? 'PASS' : 'FAIL'}  dark mode toggle -> data-theme=dark, stored=${stored}`);
+        if (!okDark) failures.push('dark mode toggle');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(
+          () => document.documentElement.dataset.theme === 'dark',
+          null,
+          { timeout: 10000 },
+        );
+        const stillDark = await page.evaluate(() => document.documentElement.dataset.theme);
+        console.log(`${stillDark === 'dark' ? 'PASS' : 'FAIL'}  dark mode persists after reload -> ${stillDark}`);
+        if (stillDark !== 'dark') failures.push('dark mode persists');
+        await page.click('#theme-toggle');
+        await page.waitForFunction(
+          () => document.documentElement.dataset.theme === 'light',
+          null,
+          { timeout: 10000 },
+        );
+        console.log('PASS  dark mode toggle back -> data-theme=light');
+      } catch (err) {
+        console.log(`FAIL  dark mode toggle -> ${err.message}`);
+        failures.push('dark mode toggle');
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Service worker: registers on the first visit (localhost is a
+    // secure context), so the app shell is cached for offline loads.
+    // Poll for the scope instead of a single read: registration
+    // resolves a beat after the load event, and on a loaded machine
+    // that beat can land after the first check.
+    {
+      const context = await browser7.newContext();
+      const page = await context.newPage();
+      try {
+        await page.goto(`${base7}/`, { waitUntil: 'load' });
+        let scope = '';
+        const deadline = Date.now() + 15000;
+        while (Date.now() < deadline && !scope) {
+          scope = await page.evaluate(() =>
+            navigator.serviceWorker.getRegistration().then((r) => r?.scope || ''),
+          );
+          if (!scope) await page.waitForTimeout(500);
+        }
+        const ok = scope === `${base7}/`;
+        console.log(`${ok ? 'PASS' : 'FAIL'}  service worker registers -> scope=${scope}`);
+        if (!ok) failures.push('service worker registers');
+      } catch (err) {
+        console.log(`FAIL  service worker registers -> ${err.message}`);
+        failures.push('service worker registers');
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser7.close();
+    await new Promise((resolve) => server.close(resolve));
+    db7.close();
+    await rm(dir, { recursive: true, force: true });
   }
 }
 

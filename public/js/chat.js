@@ -5,6 +5,10 @@
 // (last 30 messages) so a conversation survives a reload. No login
 // is needed to chat; the daily message cap depends on the tier
 // (anonymous 10, free account 30, Premium 200).
+//
+// The widget's own labels follow the page language (chat.* keys);
+// the assistant's replies come from the server in English.
+import { t } from './i18n.js';
 
 const STORAGE_KEY = 'pdfkaro_chat_history';
 const MAX_STORED = 30;
@@ -31,18 +35,18 @@ function buildWidget() {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'chat-fab';
-  button.setAttribute('aria-label', 'Chat with PDFKaro assistant');
+  button.setAttribute('aria-label', t('chat.aria'));
   button.textContent = '💬';
 
   const panel = document.createElement('div');
   panel.className = 'chat-panel';
   panel.hidden = true;
   panel.innerHTML =
-    '<div class="chat-head"><strong>PDFKaro Assistant</strong>' +
-    '<button type="button" aria-label="Close chat">✕</button></div>' +
+    `<div class="chat-head"><strong>${t('chat.title')}</strong>` +
+    `<button type="button" aria-label="${t('chat.close')}">✕</button></div>` +
     '<div class="chat-messages"></div>' +
-    '<form class="chat-form"><input type="text" placeholder="Ask about any PDF tool…" autocomplete="off" maxlength="2000">' +
-    '<button type="submit">Send</button></form>';
+    `<form class="chat-form"><input type="text" placeholder="${t('chat.placeholder')}" autocomplete="off" maxlength="2000">` +
+    `<button type="submit">${t('chat.send')}</button></form>`;
 
   document.body.append(button, panel);
   return { button, panel };
@@ -68,14 +72,26 @@ function addMessage(role, text) {
 function renderHistory() {
   messagesEl.innerHTML = '';
   if (history.length === 0) {
-    addMessage(
-      'bot',
-      'Hi! I can help with any PDFKaro tool — merging, splitting, compressing, converting to Word, OCR, and more. What do you want to do?',
-    );
+    addMessage('bot', t('chat.greeting'));
     return;
   }
   for (const item of history) addMessage(item.role === 'model' ? 'bot' : 'user', item.text);
 }
+
+// The widget is built before the language file loads, so its
+// labels start in English and are re-applied when the language
+// arrives (or changes from the header selector).
+document.addEventListener('pdfkaro:language', () => {
+  button.setAttribute('aria-label', t('chat.aria'));
+  const head = panel.querySelector('.chat-head strong');
+  if (head) head.textContent = t('chat.title');
+  const close = panel.querySelector('.chat-head button');
+  if (close) close.setAttribute('aria-label', t('chat.close'));
+  input.setAttribute('placeholder', t('chat.placeholder'));
+  const send = form.querySelector('button[type="submit"]');
+  if (send) send.textContent = t('chat.send');
+  if (history.length === 0) renderHistory();
+});
 
 button.addEventListener('click', () => {
   panel.hidden = !panel.hidden;

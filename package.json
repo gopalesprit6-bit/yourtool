@@ -24,7 +24,7 @@
     "postinstall": "node scripts/vendor-copy.js",
     "setup": "node scripts/vendor-copy.js",
     "start": "node server/server.js",
-    "test": "node tests/test-pdf-ops.mjs && node tests/test-admin.mjs && node tests/test-server-tools.mjs && node tests/test-custom-ad.mjs && node tests/test-auth.mjs && node tests/test-ai.mjs && node tests/test-payments.mjs && node tests/test-convert-documents.mjs && node tests/test-convert-media.mjs && node tests/test-convert-archives.mjs && node tests/test-convert-images.mjs && node tests/test-convert-textfonts.mjs && node tests/test-convert-design.mjs && node tests/test-convert-maps.mjs && node tests/test-convert-routes.mjs && node tests/test-seo.mjs && node tests/test-traffic.mjs"
+    "test": "node tests/test-pdf-ops.mjs && node tests/test-admin.mjs && node tests/test-server-tools.mjs && node tests/test-custom-ad.mjs && node tests/test-auth.mjs && node tests/test-auth-reset.mjs && node tests/test-ai.mjs && node tests/test-payments.mjs && node tests/test-settings.mjs && node tests/test-convert-documents.mjs && node tests/test-convert-media.mjs && node tests/test-convert-archives.mjs && node tests/test-convert-images.mjs && node tests/test-convert-textfonts.mjs && node tests/test-convert-design.mjs && node tests/test-convert-maps.mjs && node tests/test-convert-routes.mjs && node tests/test-seo.mjs && node tests/test-traffic.mjs && node tests/test-i18n-pwa.mjs"
   },
   "type": "module",
   "version": "0.1.0"

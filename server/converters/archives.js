@@ -101,6 +101,54 @@ async function listFiles(dir, base = dir, out = [], total = { bytes: 0 }) {
   return out;
 }
 
+// Reads the archive listing (no extraction) and adds up the unpacked
+// sizes. Rejects anything over the same caps listFiles enforces after
+// extraction — the listing is the cheap check, listFiles stays as the
+// backstop for formats whose listing hides the real size (a .tar.gz
+// lists only the .tar inside it).
+async function checkArchiveSize(inputPath) {
+  let stdout;
+  try {
+    ({ stdout } = await execFileAsync(SEVEN_ZIP, ['l', '-slt', inputPath], {
+      timeout: TIMEOUT_MS,
+      maxBuffer: 10 * 1024 * 1024,
+    }));
+  } catch (err) {
+    if (err?.killed || err?.code === 'ETIMEDOUT') {
+      throw new Error('Archive operation timed out');
+    }
+    throw new Error('Could not read this archive file');
+  }
+  let entries = 0;
+  let totalBytes = 0;
+  for (const line of String(stdout).split('\n')) {
+    if (line.startsWith('Path = ')) entries += 1;
+    if (line.startsWith('Size = ')) {
+      const size = Number(line.slice('Size = '.length).trim());
+      if (Number.isFinite(size)) totalBytes += size;
+    }
+  }
+  if (entries > MAX_EXTRACTED_FILES) throw new Error('Archive contains over 500 files');
+  if (totalBytes > MAX_EXTRACTED_BYTES) {
+    throw new Error('Archive extracts to over the 200 MB limit');
+  }
+}
+
+// Removes symlinks from an extracted tree before anything reads or
+// re-packs it. A link could point outside the staging dir (for
+// example at the project .env), and the re-pack step would follow it.
+async function stripSymlinks(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) {
+      await rm(full, { force: true });
+    } else if (entry.isDirectory()) {
+      await stripSymlinks(full);
+    }
+  }
+}
+
 // Unpack an archive buffer into a fresh dir inside `dir`; returns the
 // dir and the relative file list. A .tar.gz unpacks in two steps: 7z
 // first yields the .tar, which is then unpacked in place.
@@ -109,6 +157,10 @@ async function extractToDir(buffer, fromExt, dir) {
   const outDir = path.join(dir, 'extracted');
   await mkdir(outDir, { recursive: true });
   await writeFile(inputPath, buffer);
+  // Check the size BEFORE unpacking: the old code extracted first and
+  // only counted afterwards, so a small archive could expand to
+  // gigabytes on disk before anything stopped it.
+  await checkArchiveSize(inputPath);
   await run7z(['x', '-y', inputPath, `-o${outDir}`], dir);
   // gzip holds a single file: if that file is a tar, unpack it too.
   // Only for .gz inputs — a zip that legitimately contains a .tar
@@ -122,6 +174,7 @@ async function extractToDir(buffer, fromExt, dir) {
       await rm(path.join(outDir, tar), { force: true });
     }
   }
+  await stripSymlinks(outDir);
   const files = await listFiles(outDir);
   if (!files.length) throw new Error('Archive is empty');
   return { outDir, files };

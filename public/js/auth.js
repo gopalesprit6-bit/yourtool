@@ -28,7 +28,7 @@ export async function checkToolUse(tool) {
 // (anonymous visitors, 5 uses a day) or go Premium (free accounts,
 // 15 uses a day). Placed under the status line when the page has one,
 // otherwise at the top of the page.
-export function showUpgradePrompt(allowance) {
+export async function showUpgradePrompt(allowance) {
   document.querySelector('.upgrade-banner')?.remove();
   const banner = document.createElement('div');
   banner.className = 'upgrade-banner';
@@ -36,8 +36,21 @@ export function showUpgradePrompt(allowance) {
   const action = document.createElement('a');
   action.className = 'btn-primary';
   if (allowance.upgrade === 'premium') {
-    text.textContent =
-      "You've used today's free uses of this tool. Go Premium for 100 uses a day — ₹99 a month or ₹799 a year.";
+    // The price comes from /api/site (the settings table) — never
+    // hardcoded here. If the site answer is unreachable, the banner
+    // just leaves the price out instead of quoting a stale one.
+    let priceLine = 'Go Premium for 100 uses a day.';
+    try {
+      const site = await (await fetch('/api/site')).json();
+      if (Number.isInteger(site.premiumMonthlyRupees) && Number.isInteger(site.premiumYearlyRupees)) {
+        priceLine =
+          `Go Premium for 100 uses a day — ₹${site.premiumMonthlyRupees} a month or ` +
+          `₹${site.premiumYearlyRupees} a year.`;
+      }
+    } catch {
+      // Price unknown; the generic line above stands.
+    }
+    text.textContent = `You've used today's free uses of this tool. ${priceLine}`;
     action.href = '/account.html#pricing';
     action.textContent = 'Go Premium';
   } else {

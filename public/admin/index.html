@@ -3,6 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<script>
+  // Apply the saved/OS theme before first paint, so the page never
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
+
 <title>Admin — {{BRAND_NAME}}</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #f4f4f5; color: #18181b; margin: 0; }
@@ -35,6 +44,18 @@
   .error { color: #b91c1c; }
   .recent { color: #52525b; font-size: .9rem; }
   .recent li { margin-bottom: .25rem; }
+</style>
+<style>
+  /* Dark mode for the admin portal (same theme key as the public site). */
+  [data-theme="dark"] body { background: #101818; color: #e9f1f1; }
+  [data-theme="dark"] header, [data-theme="dark"] section { background: #1a2626; border-color: #33494a; }
+  [data-theme="dark"] header p, [data-theme="dark"] .stat span { color: #a9b9b9; }
+  [data-theme="dark"] .stat { background: #222f2f; border-color: #33494a; }
+  [data-theme="dark"] th, [data-theme="dark"] td { border-color: #2a3a3a; }
+  [data-theme="dark"] input, [data-theme="dark"] select { background: #1a2626; color: #e9f1f1; border-color: #33494a; }
+  .header-controls { display: flex; gap: 0.5rem; align-items: center; }
+  .header-controls select { padding: 0.35rem 0.5rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; font-size: 0.9rem; }
+  .header-btn { border: 1px solid #d4d4d8; border-radius: 6px; padding: 0.35rem 0.6rem; cursor: pointer; font: inherit; background: #fff; }
 </style>
 </head>
 <body>
@@ -101,6 +122,19 @@
   </section>
 
   <section>
+    <h2>Orders</h2>
+    <p class="note">Every Razorpay order, newest first. A paid order can be refunded here — the money goes back to the buyer's original payment method and the plan returns to Free. Refunds are only possible for paid orders with a payment ID.</p>
+    <table>
+      <thead>
+        <tr><th>Buyer</th><th>Plan</th><th>Amount</th><th>Status</th><th>Payment ID</th><th>Created</th><th></th></tr>
+      </thead>
+      <tbody id="order-rows"></tbody>
+    </table>
+    <p id="orders-error" class="error" role="alert" hidden></p>
+    <p id="orders-empty" class="note" hidden>No orders yet — they appear here as soon as someone buys Premium.</p>
+  </section>
+
+  <section>
     <h2>Email users</h2>
     <p class="note" id="email-status">One email to every registered user, all addresses in BCC so nobody sees anyone else's address.</p>
     <form id="email-form">
@@ -138,6 +172,27 @@
   </section>
 
   <section>
+    <h2>Business &amp; pricing</h2>
+    <p class="note">The support email and business address shown on the site (contact page, footer, legal pages), and the Premium prices. Price changes apply to new purchases only — an existing Premium plan keeps its original expiry and is never re-priced.</p>
+    <form id="business-form">
+      <label>Support email
+        <input name="supportEmail" type="email" maxlength="254" required>
+      </label>
+      <label>Business address
+        <input name="businessAddress" type="text" maxlength="500">
+      </label>
+      <label>Premium — 1 month (Rs)
+        <input name="premiumMonthlyRupees" type="number" min="1" max="100000" step="1" required>
+      </label>
+      <label>Premium — 1 year (Rs)
+        <input name="premiumYearlyRupees" type="number" min="1" max="100000" step="1" required>
+      </label>
+      <p id="business-message" class="note" role="status" hidden></p>
+      <button type="submit">Save business &amp; pricing</button>
+    </form>
+  </section>
+
+  <section>
     <h2>Settings</h2>
     <dl id="settings"></dl>
   </section>
@@ -148,8 +203,8 @@
       <label>Current password
         <input name="currentPassword" type="password" autocomplete="current-password" required>
       </label>
-      <label>New password (at least 10 characters)
-        <input name="newPassword" type="password" autocomplete="new-password" required minlength="10">
+      <label>New password (at least 12 characters)
+        <input name="newPassword" type="password" autocomplete="new-password" required minlength="12">
       </label>
       <p id="password-message" class="note" role="status" hidden></p>
       <button type="submit">Change password</button>
@@ -158,5 +213,6 @@
   </section>
 </main>
 <script src="/js/admin.js"></script>
+<script type="module" src="/js/site.js"></script>
 </body>
 </html>

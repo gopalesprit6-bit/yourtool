@@ -271,6 +271,17 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
 .how-it-works ol { margin: 0.4rem 0 0; padding-left: 1.3rem; }
 .privacy-note { color: var(--muted); font-size: 0.95rem; }
 
+/* Phase 7 SEO content: the "When to use it" paragraph, FAQs and
+   related-tool links the server injects on tool and top pair pages.
+   Plain text, same surfaces as the rest of the page — no images, no
+   extra requests, so it costs nothing in Core Web Vitals. */
+.seo-content { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.5rem; }
+.seo-content h2 { margin-top: 1.5rem; }
+.seo-content .faq h3 { font-size: 1.05rem; margin: 1rem 0 0.25rem; }
+.seo-content .faq p { margin: 0 0 0.5rem; }
+.seo-content .related ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.seo-content .related li { margin: 0; }
+
 /* Ad slot (placeholder). Hidden until the admin switches ads on.
    No ad network is wired in yet — this is just the reserved space,
    waiting for a network snippet to fill it later. */
@@ -557,3 +568,137 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
 .price-card .price { font-size: 1.7rem; font-weight: 700; }
 .price-card ul { padding-left: 1.2rem; }
 .price-card ul li { margin-bottom: 0.3rem; }
+
+/* Cookie banner — first-visit notice, bottom of the screen. Plain
+   site code, no third-party consent manager. Sits above the chat
+   button so it is never hidden behind it. */
+
+.cookie-banner {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 80;
+  max-width: 640px;
+  margin: 0 auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+  padding: 1rem 1.25rem;
+}
+
+.cookie-banner p { margin: 0 0 0.75rem; }
+.cookie-banner p:last-child { margin-bottom: 0; }
+
+.cookie-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.cookie-actions .btn-primary { padding: 0.45rem 1.1rem; }
+
+/* Header controls — language selector, theme toggle, install
+   button. Built by /js/i18n.js so every page gets the same set. */
+
+.header-controls {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.header-controls select {
+  width: auto;
+  padding: 0.35rem 0.5rem;
+  background: var(--teal-dark);
+  color: #fff;
+  border: 1px solid #2a6b70;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.header-btn {
+  background: var(--teal-dark);
+  color: #fff;
+  border: 1px solid #2a6b70;
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.header-btn:hover { background: #0d4a4f; }
+
+/* Offline banner — shown when the browser loses the network, so a
+   server-side conversion fails with words instead of silence. */
+
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 70;
+  background: #7a1f1a;
+  color: #fff;
+  text-align: center;
+  padding: 0.6rem 1rem;
+  font-weight: 600;
+}
+
+.offline-banner[hidden] { display: none; }
+
+/* Dark mode. Light keeps the existing brand teal exactly as it was;
+   dark swaps the page surfaces, not the brand. Every variable the
+   pages use is redefined here, so tool pages, modals, auth pages,
+   legal pages and the admin portal all follow. */
+
+[data-theme="dark"] {
+  --teal-light: #16383c;
+  --ink: #e9f1f1;
+  --muted: #a9b9b9;
+  --line: #33494a;
+  --bg: #101818;
+  --card: #1a2626;
+  --danger: #ff9d94;
+  --ok: #7fce9b;
+}
+
+[data-theme="dark"] a { color: #7fc4c4; }
+[data-theme="dark"] a:hover { color: #a5d8d8; }
+
+[data-theme="dark"] input[type="text"],
+[data-theme="dark"] input[type="password"],
+[data-theme="dark"] input[type="number"],
+[data-theme="dark"] select {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+[data-theme="dark"] .btn-secondary {
+  background: var(--card);
+  color: var(--ink);
+}
+
+[data-theme="dark"] .google-btn {
+  background: var(--card);
+  color: var(--ink);
+}
+
+[data-theme="dark"] .link-btn { color: #7fc4c4; }
+
+[data-theme="dark"] .drop-zone.dragging { background: #1e4a4e; }
+
+[data-theme="dark"] .chat-msg.bot { background: #243434; }
+[data-theme="dark"] .chat-msg.user { background: #1e4a4e; }
+
+[data-theme="dark"] .upgrade-banner { background: #33270a; }
+
+[data-theme="dark"] .toast { background: #e9f1f1; color: #101818; }
+
+/* Right-to-left languages (Arabic, Urdu): the header select just
+   reads right; the flex layout mirrors on its own. */
+[dir="rtl"] .header-controls select { text-align: right; }

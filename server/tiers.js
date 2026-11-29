@@ -28,8 +28,15 @@ export function resolveIdentity(db, req, secret = '') {
 }
 
 function toolLimit(settings, identity) {
+  // The admin can switch Premium off (premium_enabled in settings).
+  // When it is off, Premium users get the free allowance and no new
+  // Premium can be bought (the payments route checks the same flag) —
+  // the toggle used to control nothing at all.
   if (identity.kind === 'user') {
-    return identity.plan === 'premium' ? settings.premiumDailyLimit : settings.freeDailyLimit;
+    if (identity.plan === 'premium' && settings.premiumEnabled) {
+      return settings.premiumDailyLimit;
+    }
+    return settings.freeDailyLimit;
   }
   return settings.anonDailyLimit;
 }
@@ -102,12 +109,17 @@ function aiKey(identity) {
   return identity.kind === 'user' ? `user:${identity.userId}` : `ip:${identity.ipHash}`;
 }
 
-function aiLimit(identity) {
-  return AI_LIMITS[identity.kind === 'user' ? identity.plan : 'anon'];
+function aiLimit(db, identity) {
+  // Same rule as the tool limits: when the admin switches Premium
+  // off, Premium users fall back to the free AI allowance.
+  if (identity.kind === 'user' && identity.plan === 'premium') {
+    return readSettings(db).premiumEnabled ? AI_LIMITS.premium : AI_LIMITS.free;
+  }
+  return AI_LIMITS[identity.kind === 'user' ? 'free' : 'anon'];
 }
 
 export function aiRemaining(db, identity) {
-  const limit = aiLimit(identity);
+  const limit = aiLimit(db, identity);
   const row = db.prepare('SELECT count FROM ai_usage WHERE day = ? AND key = ?').get(todayIst(), aiKey(identity));
   const used = row ? row.count : 0;
   return { allowed: used < limit, remaining: Math.max(0, limit - used), used, limit };

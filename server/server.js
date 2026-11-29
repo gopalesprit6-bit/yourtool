@@ -7,7 +7,8 @@ import { defaultDbPath, openDatabase } from './db.js';
 import { publicRouter } from './routes-public.js';
 import { convertRouter, CONVERTER_FAMILIES } from './routes-convert.js';
 import { createJobQueue } from './queue.js';
-import { seoRouter, siteUrl } from './seo.js';
+import { seoRouter, siteUrl, applyBrand, localiseHtml, applyServerI18n, addHreflang } from './seo.js';
+import { adminOrdersRouter } from './routes-admin-orders.js';
 import { adminRouter } from './routes-admin.js';
 import { authRouter } from './routes-auth.js';
 import { aiRouter } from './routes-ai.js';
@@ -36,13 +37,42 @@ const publicDir = path.join(projectRoot, 'public');
 // and only once payments are configured. Nothing else loads it.
 const CSP =
   "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; " +
-  "connect-src 'self' https://firestore.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'";
+  "connect-src 'self' https://firestore.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; " +
+  "base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+
+// State-changing calls to the admin and payment APIs must come from
+// our own pages. A browser always sends Origin (or Referer) on a
+// fetch/POST, so a page on another site cannot drive these endpoints
+// in a signed-in visitor's browser. Requests with neither header
+// (curl, tests, non-browser clients) are let through — this is a
+// browser-attack check, not authentication.
+function sameOriginOnly(req, res, next) {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    return next();
+  }
+  const origin = req.get('origin') || req.get('referer') || '';
+  if (!origin) return next();
+  const host = req.get('host') || '';
+  let ok = false;
+  try {
+    ok = new URL(origin).origin === `${req.protocol}://${host}`;
+  } catch {
+    ok = false;
+  }
+  if (!ok) return res.status(403).json({ error: 'Forbidden' });
+  next();
+}
 
 // Builds the app without starting it, so tests can import it and listen
 // on an ephemeral port. The database handle is kept on app.locals.db.
 export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
   loadEnv();
   const secret = sessionSecret ?? process.env.SESSION_SECRET ?? '';
+  // A short or missing session secret in production would make every
+  // login cookie forgeable — refuse to start rather than run exposed.
+  if (process.env.NODE_ENV === 'production' && secret.length < 32) {
+    throw new Error('SESSION_SECRET must be at least 32 characters in production');
+  }
   const port = Number(process.env.PORT) || 3000;
   const db = openDatabase(dbPath);
 
@@ -73,8 +103,19 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', CSP);
+    // HTTPS-only once deployed: a year of HSTS, including subdomains.
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
+
+  // The Razorpay webhook arrives as a signed JSON body — the raw
+  // bytes are what the HMAC is checked against, so this path is
+  // parsed as a Buffer before express.json() gets a chance to turn
+  // it into an object. (The webhook route itself lives in
+  // routes-payments.js.)
+  app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 
   app.use(express.json({ limit: '100kb' }));
 
@@ -88,19 +129,40 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
     if (!file.startsWith(publicDir + path.sep)) return next();
     fs.readFile(file, 'utf8', (err, html) => {
       if (err) return next();
-      const brand = readBrand();
-      let out = html
-        .replaceAll('{{BRAND_NAME}}', brand.name)
-        .replaceAll('{{BRAND_TAGLINE}}', brand.tagline);
+      // applyBrand fills {{BRAND_NAME}}, the tagline, and the
+      // legal/contact placeholders — escaped, and the contact lines
+      // hide themselves when the value is empty. The db handle is
+      // passed so the support email, address and Premium prices
+      // come from the settings table, the live source of truth.
+      let out = applyBrand(html, db);
+      // The visitor's language, from the pdfkaro_lang cookie or the
+      // Accept-Language header — sets <html lang> and dir so the
+      // first paint already matches; the browser loader then fills
+      // in the translated text from the matching i18n JSON file.
+      // applyServerI18n fills the data-i18n elements in the raw HTML
+      // (titles, H1s, ledes) so a crawler sees the visitor's language
+      // without JavaScript; addHreflang points at the ?lang= variants.
+      out = localiseHtml(out, req);
+      const lang = out.match(/<html lang="([a-z-]+)"/)?.[1] || 'en';
+      out = applyServerI18n(out, lang);
+      const canonicalMatch = out.match(/<link rel="canonical" href="([^"]+)">/);
+      const canonical = canonicalMatch
+        ? canonicalMatch[1]
+        : `${siteUrl()}${page === '/index.html' ? '/' : page}`;
+      out = addHreflang(out, canonical);
+      res.setHeader('Vary', 'Accept-Language, Cookie');
+      res.setHeader('Cache-Control', 'public, max-age=300');
       // The converter category page is one file serving ten families;
       // its canonical address carries the family in the query string.
+      // Replace the file's static canonical — appending a second one
+      // would leave the page with two canonicals.
       if (page === '/tools/convert.html') {
         const cat = String(req.query.cat || '');
         if (CONVERTER_FAMILIES.some((family) => family.slug === cat)) {
-          out = out.replace(
-            '</head>',
-            `<link rel="canonical" href="${siteUrl()}/tools/convert.html?cat=${cat}">\n</head>`,
-          );
+          const catCanonical = `<link rel="canonical" href="${siteUrl()}/tools/convert.html?cat=${cat}">`;
+          out = /<link rel="canonical" href="[^"]+">/.test(out)
+            ? out.replace(/<link rel="canonical" href="[^"]+">/, catCanonical)
+            : out.replace('</head>', `${catCanonical}\n</head>`);
         }
       }
       res.type('html').send(out);
@@ -125,14 +187,15 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
   // /word-to-ppt, ...), plus /sitemap.xml and /robots.txt. These are
   // not files on disk, so they fall through the static middleware
   // above and land here. Unknown paths fall through to the 404.
-  app.use(seoRouter());
+  app.use(seoRouter(db));
 
   app.use('/api', publicRouter(db, { jobQueue }));
   app.use('/api', convertRouter(db, { sessionSecret: secret, jobQueue }));
   app.use('/api', authRouter(db, { sessionSecret: secret }));
   app.use('/api', aiRouter(db, { sessionSecret: secret }));
-  app.use('/api', paymentsRouter(db, { sessionSecret: secret }));
-  app.use('/api/admin', adminRouter(db, { sessionSecret: secret, dbPath, port }));
+  app.use('/api', sameOriginOnly, paymentsRouter(db, { sessionSecret: secret }));
+  app.use('/api/admin', sameOriginOnly, adminRouter(db, { sessionSecret: secret, dbPath, port }));
+  app.use('/api/admin', sameOriginOnly, adminOrdersRouter(db, { sessionSecret: secret }));
 
   // Never leak internals to the client — log the real error here and
   // send a generic message instead.
@@ -164,7 +227,27 @@ if (isMain) {
   // in X-Forwarded-For. Trusting one proxy hop keeps the rate limiter
   // and the daily limits keyed to real visitors instead of the proxy.
   if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
-  app.listen(port, host, () => {
+  const server = app.listen(port, host, () => {
     console.log(`${readBrand().name} listening on http://localhost:${port}`);
   });
+  // Shut down cleanly: stop taking new connections, let running
+  // conversions finish, close the database — then exit. If a job is
+  // still running after 10 seconds, stop waiting and exit anyway.
+  let shuttingDown = false;
+  function shutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Stopping (${signal}) — letting running jobs finish...`);
+    server.close(() => {
+      try {
+        app.locals.db.close();
+      } catch {
+        // Already closed — nothing to do.
+      }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 10000).unref();
+  }
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }

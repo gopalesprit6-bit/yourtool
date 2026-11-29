@@ -5,7 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Your account — {{BRAND_NAME}}</title>
   <meta name="description" content="Your PDFKaro plan, usage, and settings.">
+  <script>
+  // Apply the saved/OS theme before first paint, so the page never
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="canonical" href="https://pdfkaro.app/account.html">
   <meta property="og:title" content="Your account — {{BRAND_NAME}}">
   <meta property="og:description" content="Your PDFKaro plan, usage, and settings.">
@@ -16,60 +24,60 @@
 <header class="site-header">
   <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="/index.html">Home</a>
-    <a href="/tools/merge.html">Merge</a>
-    <a href="/tools/split.html">Split</a>
-    <a href="/tools/compress.html">Compress</a>
-    <a href="/tools/protect.html">Protect</a>
-    <a href="/convert.html">Converter</a>
-    <a href="/about.html">About</a>
-    <a href="/account.html">Account</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="/tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="/tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="/tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
 <main>
-  <h1>Your account</h1>
+  <h1 data-i18n="account.title">Your account</h1>
 
   <div id="signed-out" class="auth-card" hidden>
-    <p>You're not signed in.</p>
-    <p><a class="btn-primary" href="/login.html">Sign in</a>
-    <a class="btn-secondary" href="/signup.html">Create a free account</a></p>
+    <p data-i18n="account.notSignedIn">You're not signed in.</p>
+    <p><a class="btn-primary" href="/login.html" data-i18n="auth.signinBtn">Sign in</a>
+    <a class="btn-secondary" href="/signup.html" data-i18n="account.createFreeBtn">Create a free account</a></p>
   </div>
 
   <div id="signed-in" hidden>
     <div class="auth-card">
       <p><strong id="user-name"></strong><br><span id="user-email"></span></p>
-      <p>Plan: <strong id="user-plan"></strong><br>
-      <span id="user-expiry"></span></p>
-      <p>Tool uses today: <strong id="uses-today"></strong><br>
-      AI chat messages today: <strong id="ai-today"></strong></p>
-      <button id="sign-out" class="btn-secondary" type="button">Sign out</button>
+      <p data-i18n="account.planLabel">Plan: <strong id="user-plan"></strong><br>
+      <span id="user-expiry"></span><br id="user-expiry-break"><span id="user-no-renew"></span></p>
+      <p data-i18n="account.usesToday">Tool uses today: <strong id="uses-today"></strong></p>
+      <p data-i18n="account.aiToday">AI chat messages today: <strong id="ai-today"></strong></p>
+      <button id="sign-out" class="btn-secondary" type="button" data-i18n="account.signOut">Sign out</button>
     </div>
 
-    <h2 id="pricing">Go Premium</h2>
+    <h2 id="pricing" data-i18n="account.goPremiumTitle">Go Premium</h2>
     <div class="pricing">
       <div class="price-card">
-        <h3>Free</h3>
-        <p class="price">₹0</p>
+        <h3 data-i18n="landing.freeTitle">Free</h3>
+        <p class="price" data-i18n="landing.freePrice">₹0</p>
         <ul>
-          <li>15 uses of every tool, every day</li>
-          <li>30 AI chat messages a day</li>
-          <li>No card needed</li>
+          <li data-i18n="account.freeLi1">15 uses of every tool, every day</li>
+          <li data-i18n="account.freeLi2">30 AI chat messages a day</li>
+          <li data-i18n="account.freeLi3">No card needed</li>
         </ul>
-        <p>You're on this plan now.</p>
+        <p data-i18n="account.freeCurrent">You're on this plan now.</p>
       </div>
       <div class="price-card premium">
-        <h3>Premium</h3>
-        <p class="price">₹99 <span class="hint">/ month</span></p>
-        <p class="price">₹799 <span class="hint">/ year</span></p>
+        <h3 data-i18n="landing.premiumTitle">Premium</h3>
+        <p class="price"><span id="price-monthly">{{PREMIUM_MONTHLY_PRICE}}</span> <span class="hint" data-i18n="account.perMonthTax">/ month (inclusive of all taxes)</span></p>
+        <p class="price"><span id="price-yearly">{{PREMIUM_YEARLY_PRICE}}</span> <span class="hint" data-i18n="account.perYearTax">/ year (inclusive of all taxes)</span></p>
         <ul>
-          <li>100 uses of every tool, every day</li>
-          <li>200 AI chat messages a day</li>
-          <li>Tied to your email, for 30 or 365 days</li>
+          <li data-i18n="landing.premiumLi1">100 uses of every tool, every day</li>
+          <li data-i18n="landing.premiumLi2">200 AI chat messages a day</li>
+          <li data-i18n="landing.premiumLi3">Tied to your email, for 30 or 365 days</li>
         </ul>
-        <p id="payments-note" class="hint" hidden>Payments are not set up yet — check back soon.</p>
+        <p id="payments-note" class="hint" hidden data-i18n="account.paymentsNotSetup">Payments are not set up yet — check back soon.</p>
         <p>
-          <button id="buy-monthly" class="btn-primary" type="button" hidden>Buy 1 month — ₹99</button>
-          <button id="buy-yearly" class="btn-primary" type="button" hidden>Buy 1 year — ₹799</button>
+          <button id="buy-monthly" class="btn-primary" type="button" hidden data-i18n="account.buyMonth">Buy 1 month — {{PREMIUM_MONTHLY_PRICE}}</button>
+          <button id="buy-yearly" class="btn-primary" type="button" hidden data-i18n="account.buyYear">Buy 1 year — {{PREMIUM_YEARLY_PRICE}}</button>
         </p>
         <p id="payment-message" class="hint" role="status" hidden></p>
       </div>
@@ -77,29 +85,75 @@
   </div>
 </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
-  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
 <script type="module">
   import { applyBrand } from '/js/common.js';
+  import { t } from '/js/i18n.js';
   applyBrand();
 
   const me = await (await fetch('/api/auth/me')).json().catch(() => ({ signedIn: false }));
+  // The plan, expiry and buy-button lines follow the page language:
+  // they render in English first (this script runs before the
+  // language file loads) and again on pdfkaro:language.
+  let planState = null;
+  function renderPlan() {
+    if (!planState) return;
+    const { plan, expiryDate, isPremiumNow } = planState;
+    document.getElementById('user-plan').textContent =
+      plan === 'premium' ? t('account.planPremium') : t('account.planFree');
+    const expiryEl = document.getElementById('user-expiry');
+    const expiryBreak = document.getElementById('user-expiry-break');
+    const noRenewEl = document.getElementById('user-no-renew');
+    if (isPremiumNow) {
+      expiryEl.textContent = t('account.premiumUntil', {
+        date: expiryDate.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
+      });
+      noRenewEl.textContent = t('account.noRenew');
+      expiryEl.hidden = false;
+      expiryBreak.hidden = false;
+      noRenewEl.hidden = false;
+    } else {
+      expiryEl.hidden = true;
+      expiryBreak.hidden = true;
+      noRenewEl.hidden = true;
+    }
+  }
+  document.addEventListener('pdfkaro:language', renderPlan);
   if (!me.signedIn) {
     document.getElementById('signed-out').hidden = false;
   } else {
     document.getElementById('signed-in').hidden = false;
     document.getElementById('user-name').textContent = me.user.name;
     document.getElementById('user-email').textContent = me.user.email;
-    document.getElementById('user-plan').textContent =
-      me.user.plan === 'premium' ? 'Premium' : 'Free';
-    document.getElementById('user-expiry').textContent = me.user.planExpiresAt
-      ? `Premium until ${new Date(me.user.planExpiresAt).toLocaleDateString()}`
-      : 'No expiry — free accounts never expire.';
+    // Premium shows its expiry in IST, with a no-auto-renewal note.
+    // Anything else — free, or a stale past expiry — shows no expiry
+    // line at all.
+    const expiryDate = me.user.planExpiresAt ? new Date(me.user.planExpiresAt) : null;
+    const isPremiumNow =
+      me.user.plan === 'premium' && expiryDate && expiryDate.getTime() > Date.now();
+    planState = { plan: me.user.plan, expiryDate, isPremiumNow };
+    renderPlan();
     document.getElementById('uses-today').textContent = me.usedToday;
     document.getElementById('ai-today').textContent = `${me.aiUsedToday} of ${me.aiLimit}`;
 
     // Upgrade buttons appear only once payments are wired up.
+    // Prices come from /api/site (the settings table, via the
+    // server) — never hardcoded here — so a price the admin just
+    // changed is what the buttons show, even on a cached page.
+    const site = await (await fetch('/api/site')).json().catch(() => ({}));
+    if (Number.isInteger(site.premiumMonthlyRupees)) {
+      document.getElementById('price-monthly').textContent = `₹${site.premiumMonthlyRupees}`;
+      document.getElementById('buy-monthly').textContent =
+        t('account.buyMonth', { priceMonthly: `₹${site.premiumMonthlyRupees}` });
+    }
+    if (Number.isInteger(site.premiumYearlyRupees)) {
+      document.getElementById('price-yearly').textContent = `₹${site.premiumYearlyRupees}`;
+      document.getElementById('buy-yearly').textContent =
+        t('account.buyYear', { priceYearly: `₹${site.premiumYearlyRupees}` });
+    }
     const status = await (await fetch('/api/payments/status')).json().catch(() => ({ configured: false }));
     if (status.configured) {
       document.getElementById('buy-monthly').hidden = false;
@@ -107,6 +161,18 @@
     } else {
       document.getElementById('payments-note').hidden = false;
     }
+    // The buy buttons carry the live price, so they are re-worded
+    // (not just re-shown) when the language changes.
+    document.addEventListener('pdfkaro:language', () => {
+      if (Number.isInteger(site.premiumMonthlyRupees)) {
+        document.getElementById('buy-monthly').textContent =
+          t('account.buyMonth', { priceMonthly: `₹${site.premiumMonthlyRupees}` });
+      }
+      if (Number.isInteger(site.premiumYearlyRupees)) {
+        document.getElementById('buy-yearly').textContent =
+          t('account.buyYear', { priceYearly: `₹${site.premiumYearlyRupees}` });
+      }
+    });
   }
 
   document.getElementById('sign-out')?.addEventListener('click', async () => {
@@ -128,9 +194,27 @@
     });
   }
 
+  function setBuyButtonsDisabled(disabled) {
+    for (const id of ['buy-monthly', 'buy-yearly']) {
+      const button = document.getElementById(id);
+      if (button) button.disabled = disabled;
+    }
+  }
+
+  // Shown when the payment is dismissed or fails: nothing was charged,
+  // and the user can simply try again.
+  function paymentNotCompleted() {
+    const message = document.getElementById('payment-message');
+    message.textContent = 'Payment not completed — no money was taken. You can try again.';
+    message.className = 'hint error';
+    message.hidden = false;
+    setBuyButtonsDisabled(false);
+  }
+
   async function buy(plan) {
     const message = document.getElementById('payment-message');
     message.hidden = true;
+    setBuyButtonsDisabled(true);
     const orderRes = await fetch('/api/payments/order', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -141,6 +225,7 @@
       message.textContent = order.error || 'Could not start the payment.';
       message.className = 'hint error';
       message.hidden = false;
+      setBuyButtonsDisabled(false);
       return;
     }
     try {
@@ -149,6 +234,7 @@
       message.textContent = 'Could not load the payment page. Check your connection and try again.';
       message.className = 'hint error';
       message.hidden = false;
+      setBuyButtonsDisabled(false);
       return;
     }
     const checkout = new window.Razorpay({
@@ -158,6 +244,7 @@
       name: 'PDFKaro',
       description: plan === 'yearly' ? 'Premium — 1 year' : 'Premium — 1 month',
       order_id: order.orderId,
+      prefill: { name: me.user.name, email: me.user.email },
       handler: async (response) => {
         const verifyRes = await fetch('/api/payments/verify', {
           method: 'POST',
@@ -174,16 +261,20 @@
           message.textContent = verified.error || 'Payment could not be verified.';
           message.className = 'hint error';
           message.hidden = false;
+          setBuyButtonsDisabled(false);
         }
       },
+      modal: { ondismiss: paymentNotCompleted },
       theme: { color: '#0f5257' },
     });
+    checkout.on('payment.failed', paymentNotCompleted);
     checkout.open();
   }
 
   document.getElementById('buy-monthly')?.addEventListener('click', () => buy('monthly'));
   document.getElementById('buy-yearly')?.addEventListener('click', () => buy('yearly'));
 </script>
+<script type="module" src="/js/site.js"></script>
 <script type="module" src="/js/chat.js"></script>
 </body>
 </html>

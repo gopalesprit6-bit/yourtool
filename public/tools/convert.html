@@ -5,20 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>File Converter — {{BRAND_NAME}}</title>
   <meta name="description" content="Convert a file to another format — free.">
+  <script>
+  // Apply the saved/OS theme before first paint, so the page never
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body>
 <header class="site-header">
   <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="/index.html">Home</a>
-    <a href="/tools/merge.html">Merge</a>
-    <a href="/tools/split.html">Split</a>
-    <a href="/tools/compress.html">Compress</a>
-    <a href="/tools/protect.html">Protect</a>
-    <a href="/convert.html">Converter</a>
-    <a href="/about.html">About</a>
-    <a href="/account.html">Account</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="/tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="/tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="/tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
   <main>
@@ -27,21 +36,21 @@
     <p class="hint" id="family-note" hidden></p>
 
     <p id="mode-row" hidden>
-      <span class="mode-label">What to do:</span>
+      <span class="mode-label" data-i18n="conv.whatToDo">What to do:</span>
       <span id="mode-buttons"></span>
     </p>
 
     <!-- Convert: one file in, another format out -->
     <section id="mode-convert" hidden>
       <section class="drop-zone" id="drop-zone">
-        <p><strong>Drop your file here</strong></p>
-        <p>or <span class="link-btn">choose a file</span></p>
-        <p class="hint" id="convert-hint">Up to 100 MB · converted on our server</p>
+        <p><strong data-i18n="common.dropAny">Drop your file here</strong></p>
+        <p data-i18n="common.or">or <span class="link-btn" data-i18n="common.chooseFile">choose a file</span></p>
+        <p class="hint" id="convert-hint" data-i18n="common.hintConvert">Up to 100 MB · converted on our server</p>
         <input type="file" id="file-input" hidden>
         <ul class="file-list"></ul>
       </section>
       <p>
-        <label for="target-select">Convert to</label>
+        <label for="target-select" data-i18n="conv.convertTo">Convert to</label>
         <select id="target-select"></select>
       </p>
     </section>
@@ -49,20 +58,20 @@
     <!-- Compress: same file back, smaller (images and video) -->
     <section id="mode-compress" hidden>
       <section class="drop-zone" id="drop-zone-compress">
-        <p><strong>Drop your file here</strong></p>
-        <p>or <span class="link-btn">choose a file</span></p>
-        <p class="hint">Up to 100 MB · converted on our server</p>
+        <p><strong data-i18n="common.dropAny">Drop your file here</strong></p>
+        <p data-i18n="common.or">or <span class="link-btn" data-i18n="common.chooseFile">choose a file</span></p>
+        <p class="hint" data-i18n="common.hintConvert">Up to 100 MB · converted on our server</p>
         <input type="file" id="file-input-compress" hidden>
         <ul class="file-list"></ul>
       </section>
       <p id="quality-row" hidden>
-        <label for="quality-input">Quality (1–100)</label>
+        <label for="quality-input" data-i18n="conv.quality">Quality (1–100)</label>
         <input type="number" id="quality-input" min="1" max="100" value="80">
       </p>
       <p id="size-row" hidden>
-        <label for="max-width-input">Max width (px, optional)</label>
+        <label for="max-width-input" data-i18n="conv.maxWidth">Max width (px, optional)</label>
         <input type="number" id="max-width-input" min="1" placeholder="original">
-        <label for="max-height-input">Max height (px, optional)</label>
+        <label for="max-height-input" data-i18n="conv.maxHeight">Max height (px, optional)</label>
         <input type="number" id="max-height-input" min="1" placeholder="original">
       </p>
     </section>
@@ -70,14 +79,14 @@
     <!-- Create archive: several files in, one archive out -->
     <section id="mode-create" hidden>
       <section class="drop-zone" id="drop-zone-create">
-        <p><strong>Drop your files here</strong></p>
-        <p>or <span class="link-btn">choose files</span></p>
-        <p class="hint">Up to 100 files, 100 MB total · packed on our server</p>
+        <p><strong data-i18n="common.dropFiles">Drop your files here</strong></p>
+        <p data-i18n="common.or">or <span class="link-btn" data-i18n="common.chooseFiles">choose files</span></p>
+        <p class="hint" data-i18n="common.hintCreate">Up to 100 files, 100 MB total · packed on our server</p>
         <input type="file" id="file-input-create" multiple hidden>
         <ul class="file-list"></ul>
       </section>
       <p>
-        <label for="archive-format">Archive format</label>
+        <label for="archive-format" data-i18n="conv.archiveFormat">Archive format</label>
         <select id="archive-format">
           <option value="zip">ZIP (.zip)</option>
           <option value="7z">7Z (.7z)</option>
@@ -90,9 +99,9 @@
     <!-- Extract archive: one archive in, its contents out as a zip -->
     <section id="mode-extract" hidden>
       <section class="drop-zone" id="drop-zone-extract">
-        <p><strong>Drop your archive here</strong></p>
-        <p>or <span class="link-btn">choose a file</span></p>
-        <p class="hint">ZIP, 7Z, TAR, TAR.GZ or RAR · up to 100 MB · opened on our server</p>
+        <p><strong data-i18n="common.dropArchive">Drop your archive here</strong></p>
+        <p data-i18n="common.or">or <span class="link-btn" data-i18n="common.chooseFile">choose a file</span></p>
+        <p class="hint" data-i18n="common.hintExtract">ZIP, 7Z, TAR, TAR.GZ or RAR · up to 100 MB · opened on our server</p>
         <input type="file" id="file-input-extract" hidden>
         <ul class="file-list"></ul>
       </section>
@@ -101,28 +110,28 @@
     <!-- Speech to text: audio or video in, transcript out -->
     <section id="mode-speech" hidden>
       <section class="drop-zone" id="drop-zone-speech">
-        <p><strong>Drop your audio or video here</strong></p>
-        <p>or <span class="link-btn">choose a file</span></p>
-        <p class="hint">Up to 10 minutes · transcribed on our server</p>
+        <p><strong data-i18n="common.dropAudio">Drop your audio or video here</strong></p>
+        <p data-i18n="common.or">or <span class="link-btn" data-i18n="common.chooseFile">choose a file</span></p>
+        <p class="hint" data-i18n="common.hintSpeech">Up to 10 minutes · transcribed on our server</p>
         <input type="file" id="file-input-speech" hidden>
         <ul class="file-list"></ul>
       </section>
       <p>
-        <label for="speech-format">Result as</label>
+        <label for="speech-format" data-i18n="conv.resultAs">Result as</label>
         <select id="speech-format">
-          <option value="json">Text on this page</option>
-          <option value="txt">Download .txt</option>
-          <option value="docx">Download Word (.docx)</option>
+          <option value="json" data-i18n="conv.textOnPage">Text on this page</option>
+          <option value="txt" data-i18n="conv.downloadTxt">Download .txt</option>
+          <option value="docx" data-i18n="conv.downloadDocx">Download Word (.docx)</option>
         </select>
       </p>
       <section id="speech-result" class="result" hidden>
-        <h2>Transcript</h2>
+        <h2 data-i18n="conv.transcript">Transcript</h2>
         <pre id="transcript-text"></pre>
-        <button type="button" id="transcript-download-btn" class="btn-primary">Download .txt</button>
+        <button type="button" id="transcript-download-btn" class="btn-primary" data-i18n="conv.downloadTxt">Download .txt</button>
       </section>
     </section>
 
-    <button type="button" id="run-btn" class="btn-primary" disabled>Convert</button>
+    <button type="button" id="run-btn" class="btn-primary" disabled data-i18n="conv.run">Convert</button>
     <p id="status" class="status" role="status"></p>
 
     <!-- Every conversion this category offers, grouped by input
@@ -130,39 +139,39 @@
          are findable by browsing. Filled in by /js/tools/convert.js
          from GET /api/convert/supported. -->
     <section id="pairs-list" hidden>
-      <h2>Everything you can convert here</h2>
+      <h2 data-i18n="conv.pairsTitle">Everything you can convert here</h2>
       <ul id="pairs-ul"></ul>
     </section>
 
-    <!-- Ad slot. Hidden until ads are switched on in the admin
-         dashboard. No ad network is wired in yet — this box is a
-         placeholder for a network snippet later. -->
-    <div class="ad-slot" data-ad-slot="leaderboard" hidden><span>Advertisement</span></div>
+    <!-- Ad slot. Hidden until ads are switched on in the admin dashboard. -->
+    <div class="ad-slot" data-ad-slot="leaderboard" hidden><span data-i18n="common.advertisement">Advertisement</span></div>
 
     <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
          site/ads document is enabled; stays hidden otherwise. -->
     <div class="custom-ad" hidden></div>
 
     <section class="how-it-works">
-      <h2>How it works</h2>
-      <ol>
+      <h2 data-i18n="common.howItWorks">How it works</h2>
+      <ol data-i18n-list="conv.step1,conv.step2,conv.step3">
         <li>Add your file.</li>
         <li>Choose the format you want.</li>
         <li>Click the button — the finished file downloads straight to you.</li>
       </ol>
-      <p id="how-note">Some formats cannot be converted with free tools; the note above the file box says what works here and what does not.</p>
+      <p id="how-note" data-i18n="conv.howNote">Some formats cannot be converted with free tools; the note above the file box says what works here and what does not.</p>
     </section>
-    <p class="privacy-note">This tool uploads your file to our server to convert it. The file is held only while it is converted and deleted afterwards — nothing is kept on the server.</p>
-    <p><a href="/convert.html">← All converters</a></p>
+    <p class="privacy-note" data-i18n="common.privacyServer">This tool uploads your file to our server to convert it. The file is held only while it is converted and deleted afterwards — nothing is kept on the server.</p>
+    <p><a href="/convert.html" data-i18n="common.allConverters">← All converters</a></p>
   </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
-  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
   <script type="module" src="/js/tools/convert.js"></script>
-  <script src="/vendor/firebase-app-compat.js"></script>
-  <script src="/vendor/firebase-firestore-compat.js"></script>
+  <script defer src="/vendor/firebase-app-compat.js"></script>
+  <script defer src="/vendor/firebase-firestore-compat.js"></script>
   <script type="module" src="/js/custom-ad.js"></script>
+<script type="module" src="/js/site.js"></script>
 <script type="module" src="/js/chat.js"></script>
 </body>
 </html>

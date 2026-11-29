@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { askGemini, isChatConfigured } from './ai.js';
+import { buildSystemPrompt } from './knowledge.js';
+import { readSettings } from './limits.js';
 import { aiRemaining, recordAiUse, resolveIdentity, AI_LIMITS } from './tiers.js';
 
 // The AI chatbot: one endpoint, POST /api/ai/chat. The Gemini key
@@ -74,7 +76,19 @@ export function aiRouter(db, { sessionSecret = '' } = {}) {
     }
 
     try {
-      const reply = await askGemini({ message: message.trim(), history: history || [] });
+      // The chatbot quotes the Premium prices from the settings
+      // table, read fresh on every chat — an admin price change
+      // reaches the bot without a restart.
+      const settings = readSettings(db);
+      const reply = await askGemini(
+        { message: message.trim(), history: history || [] },
+        {
+          systemPrompt: buildSystemPrompt({
+            monthlyRupees: settings.premiumMonthlyRupees,
+            yearlyRupees: settings.premiumYearlyRupees,
+          }),
+        },
+      );
       recordAiUse(db, identity);
       res.json({ reply, remaining: cap.remaining - 1 });
     } catch (err) {

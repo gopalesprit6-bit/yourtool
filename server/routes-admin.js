@@ -17,6 +17,7 @@ import { TOOLS } from './tools.js';
 import {
   findUserById,
   hashUserPassword,
+  isValidEmail,
   setPlan,
   userAdminRow,
 } from './users.js';
@@ -121,6 +122,14 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
       usersCount: db.prepare('SELECT COUNT(*) AS n FROM users').get().n,
       mailConfigured: isMailConfigured(),
       ads: settings,
+      // Business details and Premium prices, from the settings
+      // table — the live source of truth (see the seed comment in
+      // server/db.js). The admin form in public/js/admin.js edits
+      // these; a price change applies to new purchases only.
+      supportEmail: settings.supportEmail,
+      businessAddress: settings.businessAddress,
+      premiumMonthlyRupees: settings.premiumMonthlyRupees,
+      premiumYearlyRupees: settings.premiumYearlyRupees,
     });
   });
 
@@ -198,8 +207,8 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
     const user = findUserById(db, Number(req.params.id));
     if (!user) return res.status(404).json({ error: 'User not found.' });
     const { newPassword } = req.body ?? {};
-    if (typeof newPassword !== 'string' || newPassword.length < 10) {
-      return res.status(400).json({ error: 'New password must be at least 10 characters.' });
+    if (typeof newPassword !== 'string' || newPassword.length < 12) {
+      return res.status(400).json({ error: 'New password must be at least 12 characters.' });
     }
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
       await hashUserPassword(newPassword),
@@ -250,6 +259,14 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
   // Ads and premium settings. Every field is optional — only the ones
   // sent are changed. Limits must be whole numbers between 0 and 10000;
   // a limit of 0 switches the tools off for that tier.
+  //
+  // Business & pricing fields (same rule — only sent fields change):
+  // supportEmail must be a valid email (max 254 characters);
+  // businessAddress is a string of up to 500 characters and may be
+  // empty; premiumMonthlyRupees / premiumYearlyRupees must be whole
+  // rupees from 1 to 100000. A price change applies to new purchases
+  // only — an existing Premium plan stores no amount (see users.js:
+  // only plan + expiry), so it is never re-priced.
   router.post('/settings', adminOnly, (req, res) => {
     const body = req.body ?? {};
     const changes = {};
@@ -268,12 +285,44 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
       changes[key] = String(value);
       return null;
     };
+    const setEmail = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'string' || !isValidEmail(body[field])) {
+        return `${field} must be a valid email address (up to 254 characters)`;
+      }
+      changes[key] = body[field].trim();
+      return null;
+    };
+    const setAddress = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] !== 'string' || body[field].length > 500) {
+        return `${field} must be text of up to 500 characters`;
+      }
+      changes[key] = body[field];
+      return null;
+    };
+    const setPrice = (key, field) => {
+      if (body[field] === undefined) return null;
+      if (typeof body[field] === 'boolean') {
+        return `${field} must be a whole number of rupees from 1 to 100000`;
+      }
+      const value = Number(body[field]);
+      if (!Number.isInteger(value) || value < 1 || value > 100000) {
+        return `${field} must be a whole number of rupees from 1 to 100000`;
+      }
+      changes[key] = String(value);
+      return null;
+    };
     const error =
       setBool('ads_enabled', 'adsEnabled') ||
       setBool('premium_enabled', 'premiumEnabled') ||
       setLimit('anon_daily_limit', 'anonDailyLimit') ||
       setLimit('free_daily_limit', 'freeDailyLimit') ||
-      setLimit('premium_daily_limit', 'premiumDailyLimit');
+      setLimit('premium_daily_limit', 'premiumDailyLimit') ||
+      setEmail('support_email', 'supportEmail') ||
+      setAddress('business_address', 'businessAddress') ||
+      setPrice('premium_monthly_rupees', 'premiumMonthlyRupees') ||
+      setPrice('premium_yearly_rupees', 'premiumYearlyRupees');
     if (error) return res.status(400).json({ error });
     if (Object.keys(changes).length === 0) {
       return res.status(400).json({ error: 'Nothing to update' });
@@ -283,7 +332,14 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
         'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     );
     for (const [key, value] of Object.entries(changes)) upsert.run(key, value);
-    res.json({ ads: readSettings(db) });
+    const settings = readSettings(db);
+    res.json({
+      ads: settings,
+      supportEmail: settings.supportEmail,
+      businessAddress: settings.businessAddress,
+      premiumMonthlyRupees: settings.premiumMonthlyRupees,
+      premiumYearlyRupees: settings.premiumYearlyRupees,
+    });
   });
 
   router.post('/password', adminOnly, async (req, res) => {
@@ -295,8 +351,8 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
     if (!admin || !(await bcrypt.compare(currentPassword, admin.password_hash))) {
       return res.status(401).json({ error: 'Current password is incorrect' });
     }
-    if (newPassword.length < 10) {
-      return res.status(400).json({ error: 'New password must be at least 10 characters' });
+    if (newPassword.length < 12) {
+      return res.status(400).json({ error: 'New password must be at least 12 characters' });
     }
     db.prepare('UPDATE admin SET password_hash = ? WHERE id = ?').run(
       await hashPassword(newPassword),

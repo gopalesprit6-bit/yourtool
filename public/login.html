@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in — {{BRAND_NAME}}</title>
   <meta name="description" content="Sign in to your PDFKaro account.">
+  <script>
+  // Apply the saved/OS theme before first paint, so the page never
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://pdfkaro.app/login.html">
   <meta property="og:title" content="Sign in — {{BRAND_NAME}}">
   <meta property="og:description" content="Sign in to your PDFKaro account.">
@@ -16,39 +25,40 @@
 <header class="site-header">
   <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="/index.html">Home</a>
-    <a href="/tools/merge.html">Merge</a>
-    <a href="/tools/split.html">Split</a>
-    <a href="/tools/compress.html">Compress</a>
-    <a href="/tools/protect.html">Protect</a>
-    <a href="/convert.html">Converter</a>
-    <a href="/about.html">About</a>
-    <a href="/account.html">Account</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="/tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="/tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="/tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
 <main>
-  <h1>Sign in</h1>
-  <p class="lede">Welcome back — your plan and today's usage are waiting on your account page.</p>
+  <h1 data-i18n="auth.signinTitle">Sign in</h1>
+  <p class="lede" data-i18n="auth.signinLede">Welcome back — your plan and today's usage are waiting on your account page.</p>
   <div class="auth-card">
-    <a class="google-btn" id="google-btn" href="/api/auth/google" hidden>Continue with Google</a>
-    <p class="divider" id="google-divider" hidden>or sign in with email</p>
+    <a class="google-btn" id="google-btn" href="/api/auth/google" hidden data-i18n="auth.googleBtn" data-i18n="auth.googleBtn" data-i18n="auth.googleBtn" data-i18n="auth.googleBtn">Continue with Google</a>
+    <p class="divider" id="google-divider" hidden data-i18n="auth.orEmailSignin">or sign in with email</p>
     <form id="login-form">
-      <label>Email
+      <label data-i18n="auth.email">Email
         <input name="email" type="email" autocomplete="email" required>
       </label>
-      <label>Password
+      <label data-i18n="auth.password">Password
         <input name="password" type="password" autocomplete="current-password" required>
       </label>
       <p id="error" class="error" role="alert" hidden></p>
-      <button type="submit" class="btn-primary">Sign in</button>
+      <button type="submit" class="btn-primary" data-i18n="auth.signinBtn">Sign in</button>
     </form>
-    <p>New here? <a href="/signup.html">Create a free account</a></p>
-    <p class="hint">Forgot your password? There is no reset email yet — ask the site admin to set a new password for your account.</p>
+    <p data-i18n="auth.newHere">New here? <a href="/signup.html" data-i18n="auth.createAccountLink">Create a free account</a></p>
+    <p><a href="/forgot.html" data-i18n="auth.forgotLink">Forgot password?</a></p>
   </div>
 </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> — free PDF tools that run in your browser.</p>
-  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
 <script type="module">
   import { applyBrand } from '/js/common.js';
@@ -80,6 +90,7 @@
     window.location.href = '/account.html';
   });
 </script>
+<script type="module" src="/js/site.js"></script>
 <script type="module" src="/js/chat.js"></script>
 </body>
 </html>

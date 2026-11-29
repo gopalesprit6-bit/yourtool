@@ -1,6 +1,8 @@
 // Shared helpers for every tool page: file picking, downloads, toasts,
 // and anonymous usage reporting. No file content ever leaves the browser.
 
+import { t } from './i18n.js';
+
 export const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB per file
 
 const ACCEPTED = {
@@ -48,7 +50,7 @@ export function setupDropZone({ zone, input, kinds = ['pdf'], multiple = false, 
           const move = document.createElement('button');
           move.type = 'button';
           move.textContent = symbol;
-          move.setAttribute('aria-label', delta < 0 ? 'Move up' : 'Move down');
+          move.setAttribute('aria-label', delta < 0 ? t('common.moveUp') : t('common.moveDown'));
           move.disabled = (delta < 0 && index === 0) || (delta > 0 && index === files.length - 1);
           move.addEventListener('click', (event) => {
             event.stopPropagation();
@@ -62,7 +64,7 @@ export function setupDropZone({ zone, input, kinds = ['pdf'], multiple = false, 
       }
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.textContent = 'Remove';
+      remove.textContent = t('common.remove');
       remove.addEventListener('click', (event) => {
         event.stopPropagation();
         files.splice(index, 1);
@@ -78,11 +80,11 @@ export function setupDropZone({ zone, input, kinds = ['pdf'], multiple = false, 
     const fresh = [];
     for (const file of picked) {
       if (!fileMatches(file, kinds)) {
-        showToast(`"${file.name}" is not a supported file type here.`, 'error');
+        showToast(t('common.fileNotSupported', { name: file.name }), 'error');
         continue;
       }
       if (file.size > MAX_FILE_SIZE) {
-        showToast(`"${file.name}" is over the 50 MB limit.`, 'error');
+        showToast(t('common.fileTooBig', { name: file.name }), 'error');
         continue;
       }
       fresh.push(file);
@@ -181,6 +183,11 @@ export function reportEvent(tool, ok) {
 // tools work locally, and the server tools still enforce their own
 // limits when the file reaches them.
 export async function checkToolUse(tool) {
+  // Offline: the usage check needs the server, so say so plainly
+  // instead of letting the tool start and fail later.
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { allowed: false, upgrade: 'signup', message: t('common.offline') };
+  }
   try {
     const res = await fetch(`/api/use/${tool}`, { method: 'POST' });
     const data = await res.json().catch(() => ({}));
@@ -200,7 +207,7 @@ export async function checkToolUse(tool) {
 // (anonymous visitors, 5 uses a day) or go Premium (free accounts,
 // 15 uses a day). Placed under the status line when the page has one,
 // otherwise at the top of the page.
-export function showUpgradePrompt(allowance) {
+export async function showUpgradePrompt(allowance) {
   document.querySelector('.upgrade-banner')?.remove();
   const banner = document.createElement('div');
   banner.className = 'upgrade-banner';
@@ -208,20 +215,32 @@ export function showUpgradePrompt(allowance) {
   const action = document.createElement('a');
   action.className = 'btn-primary';
   if (allowance.upgrade === 'premium') {
-    text.textContent =
-      "You've used today's free uses of this tool. Go Premium for 100 uses a day — ₹99 a month or ₹799 a year.";
+    // The price comes from /api/site (the settings table) — never
+    // hardcoded here. If the site answer is unreachable, the banner
+    // just leaves the price out instead of quoting a stale one.
+    let priceLine = t('common.upgradePremium');
+    try {
+      const site = await (await fetch('/api/site')).json();
+      if (Number.isInteger(site.premiumMonthlyRupees) && Number.isInteger(site.premiumYearlyRupees)) {
+        priceLine =
+          `${t('common.upgradePremium').replace(/\.$/, '')} — ₹${site.premiumMonthlyRupees} a month or ` +
+          `₹${site.premiumYearlyRupees} a year.`;
+      }
+    } catch {
+      // Price unknown; the generic line above stands.
+    }
+    text.textContent = priceLine;
     action.href = '/account.html#pricing';
-    action.textContent = 'Go Premium';
+    action.textContent = t('common.goPremium');
   } else {
-    text.textContent =
-      "You've used today's 5 free uses of this tool. Sign up free — it takes a minute — for 15 uses a day.";
+    text.textContent = t('common.upgradeAnon');
     action.href = '/signup.html';
-    action.textContent = 'Sign up free';
+    action.textContent = t('common.signupFree');
   }
   const dismiss = document.createElement('button');
   dismiss.type = 'button';
   dismiss.className = 'dismiss';
-  dismiss.setAttribute('aria-label', 'Dismiss');
+  dismiss.setAttribute('aria-label', t('common.dismiss'));
   dismiss.textContent = '✕';
   dismiss.addEventListener('click', () => banner.remove());
   banner.append(text, action, dismiss);
@@ -248,6 +267,14 @@ export async function fetchMe() {
 // {{BRAND_NAME}} placeholders that the server replaces at serve time;
 // this covers anything rendered after load. It also shows the ad slots
 // when the admin has switched ads on (they stay hidden otherwise).
+//
+// The legal details come from the same /api/site answer: the legal
+// name, the support email, and the business address. Until the
+// support mailbox and the postal address exist, the server sends
+// empty strings for them, and anything that needs one of those values
+// hides itself instead of showing a blank line. (Elements that need a
+// value carry data-requires="support-email" or data-requires="address";
+// the matching {{...}} placeholder is filled in when the value exists.)
 export async function applyBrand() {
   try {
     const response = await fetch('/api/site');
@@ -263,7 +290,133 @@ export async function applyBrand() {
       el.hidden = !site.adsEnabled;
     });
     if (site.name) document.title = document.title.replace('{{BRAND_NAME}}', site.name);
+    fillBrandPlaceholders(site);
   } catch {
     // Brand is cosmetic; the page works without it.
+  } finally {
+    // The banner does not depend on the brand answer: show it even
+    // when /api/site is unreachable, so the first-visit notice is
+    // never lost to a failed fetch.
+    showCookieBanner();
+  }
+}
+
+// Replaces the legal placeholders in the page text, or hides the
+// blocks that need a value we do not have yet. Runs after the server
+// has already replaced {{BRAND_NAME}} / {{BRAND_TAGLINE}} at serve
+// time; this is the client-side half for values that may arrive later.
+function fillBrandPlaceholders(site) {
+  const values = {
+    '{{LEGAL_NAME}}': site.legalName || '',
+    '{{SUPPORT_EMAIL}}': site.supportEmail || '',
+    '{{BUSINESS_ADDRESS}}': site.address || site.businessAddress || '',
+    // Prices, from /api/site (the settings table). Only filled
+    // when the server has not already replaced them at serve time.
+    '{{PREMIUM_MONTHLY_RUPEES}}': Number.isInteger(site.premiumMonthlyRupees)
+      ? String(site.premiumMonthlyRupees)
+      : '',
+    '{{PREMIUM_YEARLY_RUPEES}}': Number.isInteger(site.premiumYearlyRupees)
+      ? String(site.premiumYearlyRupees)
+      : '',
+    '{{PREMIUM_MONTHLY_PRICE}}': Number.isInteger(site.premiumMonthlyRupees)
+      ? `₹${site.premiumMonthlyRupees}`
+      : '',
+    '{{PREMIUM_YEARLY_PRICE}}': Number.isInteger(site.premiumYearlyRupees)
+      ? `₹${site.premiumYearlyRupees}`
+      : '',
+  };
+  const requiredBy = {
+    '{{LEGAL_NAME}}': 'legal-name',
+    '{{SUPPORT_EMAIL}}': 'support-email',
+    '{{BUSINESS_ADDRESS}}': 'address',
+  };
+  for (const [placeholder, value] of Object.entries(values)) {
+    const need = requiredBy[placeholder];
+    document.querySelectorAll(`[data-requires="${need}"]`).forEach((el) => {
+      if (value) {
+        el.textContent = el.textContent.replaceAll(placeholder, value);
+        el.hidden = false;
+      } else {
+        hideWithEmptyParent(el);
+      }
+    });
+  }
+  // Placeholders that sit outside a data-requires block (the legal
+  // name in running text, for example) are filled in the same way;
+  // with no value, the placeholder text itself is dropped so the
+  // page never shows a raw {{...}} to a visitor.
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  while (walker.nextNode()) textNodes.push(walker.currentNode);
+  for (const node of textNodes) {
+    for (const [placeholder, value] of Object.entries(values)) {
+      if (node.nodeValue.includes(placeholder)) {
+        node.nodeValue = node.nodeValue.replaceAll(placeholder, value);
+      }
+    }
+  }
+}
+
+// Hides an element, and its parent paragraph too when the element was
+// the paragraph's only content — so a hidden support line leaves no
+// empty line behind in the footer or on the contact page.
+function hideWithEmptyParent(el) {
+  el.hidden = true;
+  const parent = el.parentElement;
+  if (
+    parent &&
+    parent.tagName === 'P' &&
+    [...parent.childNodes].every(
+      (node) => node === el || (node.nodeType === Node.TEXT_NODE && node.nodeValue.trim() === ''),
+    )
+  ) {
+    parent.hidden = true;
+  }
+}
+
+const COOKIE_CHOICE_KEY = 'pdfkaro_cookie_choice';
+
+// First-visit cookie notice. Plain text, no third-party consent
+// manager, no tracking: the site loads no non-essential third-party
+// script before consent, and nothing here changes that. The choice
+// (accepted or not) is kept in localStorage so the banner only ever
+// appears once. "Details" goes to the Privacy Policy, which lists
+// every cookie and what it is for.
+export function showCookieBanner() {
+  if (document.querySelector('.cookie-banner')) return;
+  try {
+    if (localStorage.getItem(COOKIE_CHOICE_KEY)) return;
+  } catch {
+    // localStorage unavailable (private mode, blocked storage): show
+    // the banner every visit rather than assuming consent.
+  }
+  const banner = document.createElement('div');
+  banner.className = 'cookie-banner';
+  banner.setAttribute('role', 'region');
+  banner.setAttribute('aria-label', 'Cookie notice');
+  const text = document.createElement('p');
+  text.textContent = t('common.cookieText');
+  const actions = document.createElement('p');
+  actions.className = 'cookie-actions';
+  const accept = document.createElement('button');
+  accept.type = 'button';
+  accept.className = 'btn-primary';
+  accept.textContent = t('common.cookieAccept');
+  accept.addEventListener('click', () => rememberCookieChoice('accepted'));
+  const details = document.createElement('a');
+  details.href = '/privacy.html';
+  details.textContent = t('common.cookieDetails');
+  actions.append(accept, details);
+  banner.append(text, actions);
+  document.body.appendChild(banner);
+
+  function rememberCookieChoice(choice) {
+    try {
+      localStorage.setItem(COOKIE_CHOICE_KEY, choice);
+    } catch {
+      // Choice cannot be stored; the banner simply goes away for
+      // this visit and shows again next time.
+    }
+    banner.remove();
   }
 }

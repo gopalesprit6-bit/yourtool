@@ -1,0 +1,262 @@
+// Business & pricing settings checks: the settings table is the
+// single source of truth for the support email, business address
+// and Premium prices, seeded from config/brand.json on first run.
+// No test ever talks to Razorpay: the orders API is mocked, and
+// order rows are checked in the test database. Exits non-zero if
+// any check fails.
+//
+//   node tests/test-settings.mjs
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import bcrypt from 'bcryptjs';
+import { createApp } from '../server/server.js';
+import { buildSystemPrompt } from '../server/knowledge.js';
+import { getPlans, createUser, activatePlan, findUserById } from '../server/users.js';
+
+delete process.env.RAZORPAY_KEY_ID;
+delete process.env.RAZORPAY_KEY_SECRET;
+delete process.env.RAZORPAY_WEBHOOK_SECRET;
+
+const failures = [];
+function check(name, actual, expected) {
+  const passed = actual === expected;
+  console.log(`${passed ? 'PASS' : 'FAIL'}  ${name} (got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)})`);
+  if (!passed) failures.push(name);
+}
+
+const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-settings-'));
+const dbPath = path.join(dir, 'test.db');
+const app = createApp({ dbPath, sessionSecret: 'test-secret' });
+const server = await new Promise((resolve) => {
+  const s = app.listen(0, '127.0.0.1', () => resolve(s));
+});
+const base = `http://127.0.0.1:${server.address().port}`;
+const db = app.locals.db;
+
+// Tiny cookie jar: one jar per "browser", so the admin keeps their
+// own session.
+function jar() {
+  let cookie = '';
+  return {
+    async fetch(url, options = {}) {
+      const res = await fetch(url, {
+        ...options,
+        headers: { ...(options.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      });
+      const setCookie = res.headers.get('set-cookie');
+      if (setCookie) cookie = setCookie.split(';')[0];
+      return res;
+    },
+  };
+}
+
+async function post(client, url, body) {
+  return client.fetch(`${base}${url}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+async function getJson(url, client = null) {
+  const res = client ? await client.fetch(`${base}${url}`) : await fetch(`${base}${url}`);
+  return { status: res.status, body: await res.json().catch(() => ({})) };
+}
+
+// --- Defaults: seeded from config/brand.json, Rs 99 / Rs 799 ---
+let site = (await getJson('/api/site')).body;
+check('site: monthly rupees default', site.premiumMonthlyRupees, 99);
+check('site: yearly rupees default', site.premiumYearlyRupees, 799);
+check('site: monthly paise default', site.premiumMonthlyPaise, 9900);
+check('site: yearly paise default', site.premiumYearlyPaise, 79900);
+check('site: support email seeded from brand.json', site.supportEmail, 'gopalesprit6@gmail.com');
+check('site: monthly plan paise', site.plans.find((p) => p.key === 'monthly')?.amountPaise, 9900);
+check('site: yearly plan paise', site.plans.find((p) => p.key === 'yearly')?.amountPaise, 79900);
+check('getPlans: monthly amount default', getPlans(db).monthly.amountPaise, 9900);
+check('getPlans: yearly amount default', getPlans(db).yearly.amountPaise, 79900);
+
+const home = await (await fetch(`${base}/`)).text();
+check('homepage: shows Rs 99 monthly', home.includes('₹99'), true);
+check('homepage: shows Rs 799 yearly', home.includes('₹799'), true);
+check('homepage: JSON-LD monthly price', home.includes('"price":"99"'), true);
+const about = await (await fetch(`${base}/about.html`)).text();
+check('about: shows Rs 99', about.includes('Rs 99'), true);
+const terms = await (await fetch(`${base}/terms.html`)).text();
+check('terms: shows Rs 799', terms.includes('Rs 799'), true);
+
+// The chatbot prompt templates the price: defaults when no prices
+// are passed, the given prices when they are.
+check('prompt: default knows Rs 99', buildSystemPrompt().includes('Rs 99'), true);
+check('prompt: default knows Rs 799', buildSystemPrompt().includes('Rs 799'), true);
+const customPrompt = buildSystemPrompt({ monthlyRupees: 149, yearlyRupees: 1499 });
+check('prompt: custom monthly price', customPrompt.includes('Rs 149'), true);
+check('prompt: custom yearly price', customPrompt.includes('Rs 1499'), true);
+check('prompt: custom price drops the old one', customPrompt.includes('Rs 99'), false);
+
+// --- Admin login, then the settings endpoint ---
+db.prepare('INSERT INTO admin (username, password_hash) VALUES (?, ?)').run(
+  'admin',
+  bcrypt.hashSync('admin-password-123', 10),
+);
+const admin = jar();
+let res = await post(admin, '/api/admin/login', { username: 'admin', password: 'admin-password-123' });
+check('settings: admin login ok', res.status, 200);
+
+let settings = (await getJson('/api/admin/settings', admin)).body;
+check('settings: support email default', settings.supportEmail, 'gopalesprit6@gmail.com');
+check('settings: business address default empty', settings.businessAddress, '');
+check('settings: monthly rupees default', settings.premiumMonthlyRupees, 99);
+check('settings: yearly rupees default', settings.premiumYearlyRupees, 799);
+
+// --- Save via the admin API: reflected in admin settings AND /api/site ---
+res = await post(admin, '/api/admin/settings', {
+  supportEmail: 'support@example.com',
+  businessAddress: '123 Main Street, Patiala, Punjab',
+  premiumMonthlyRupees: 149,
+  premiumYearlyRupees: 1499,
+});
+check('settings: save ok', res.status, 200);
+settings = (await getJson('/api/admin/settings', admin)).body;
+check('settings: email saved', settings.supportEmail, 'support@example.com');
+check('settings: address saved', settings.businessAddress, '123 Main Street, Patiala, Punjab');
+check('settings: monthly saved', settings.premiumMonthlyRupees, 149);
+check('settings: yearly saved', settings.premiumYearlyRupees, 1499);
+site = (await getJson('/api/site')).body;
+check('site: email follows the save', site.supportEmail, 'support@example.com');
+check('site: monthly follows the save', site.premiumMonthlyRupees, 149);
+check('site: yearly follows the save', site.premiumYearlyRupees, 1499);
+check('site: monthly paise follows the save', site.premiumMonthlyPaise, 14900);
+check('site: yearly paise follows the save', site.premiumYearlyPaise, 149900);
+
+// Served pages pick the new price up with no restart.
+const homeAfter = await (await fetch(`${base}/`)).text();
+check('homepage: shows the new monthly price', homeAfter.includes('₹149'), true);
+check('homepage: JSON-LD uses the new price', homeAfter.includes('"price":"149"'), true);
+check('homepage: old price is gone', homeAfter.includes('₹99'), false);
+const aboutAfter = await (await fetch(`${base}/about.html`)).text();
+check('about: shows the new monthly price', aboutAfter.includes('Rs 149'), true);
+
+// The admin edit never touches config/brand.json — the file still
+// ships the original support email, so a later file sync cannot
+// clobber the database value.
+const brandFile = JSON.parse(await readFile(new URL('../config/brand.json', import.meta.url), 'utf8'));
+check('brand.json: untouched by the admin edit', brandFile.supportEmail, 'gopalesprit6@gmail.com');
+
+// --- Rejections: nothing invalid lands in the table ---
+async function expectBad(name, body) {
+  const bad = await post(admin, '/api/admin/settings', body);
+  check(name, bad.status, 400);
+  const after = (await getJson('/api/admin/settings', admin)).body;
+  check(`${name} (monthly unchanged)`, after.premiumMonthlyRupees, 149);
+  check(`${name} (email unchanged)`, after.supportEmail, 'support@example.com');
+}
+
+await expectBad('settings: bad email rejected', { supportEmail: 'not-an-email' });
+await expectBad('settings: email without a domain rejected', { supportEmail: 'a@b' });
+await expectBad('settings: over-long email rejected', {
+  supportEmail: `${'x'.repeat(243)}@example.com`,
+});
+await expectBad('settings: zero monthly price rejected', { premiumMonthlyRupees: 0 });
+await expectBad('settings: negative monthly price rejected', { premiumMonthlyRupees: -5 });
+await expectBad('settings: fractional monthly price rejected', { premiumMonthlyRupees: 99.5 });
+await expectBad('settings: non-numeric monthly price rejected', { premiumMonthlyRupees: 'free' });
+await expectBad('settings: yearly price over the cap rejected', { premiumYearlyRupees: 100001 });
+await expectBad('settings: negative yearly price rejected', { premiumYearlyRupees: -1 });
+await expectBad('settings: fractional yearly price rejected', { premiumYearlyRupees: 799.99 });
+await expectBad('settings: over-long address rejected', {
+  businessAddress: 'x'.repeat(501),
+});
+
+const empty = await post(admin, '/api/admin/settings', {});
+check('settings: empty body still 400s', empty.status, 400);
+
+// Only sent fields change: a yearly-only save leaves the monthly
+// price and the email alone.
+res = await post(admin, '/api/admin/settings', { premiumYearlyRupees: 999 });
+check('settings: partial save ok', res.status, 200);
+settings = (await getJson('/api/admin/settings', admin)).body;
+check('settings: partial save changes yearly', settings.premiumYearlyRupees, 999);
+check('settings: partial save leaves monthly', settings.premiumMonthlyRupees, 149);
+check('settings: partial save leaves email', settings.supportEmail, 'support@example.com');
+
+// An empty address is allowed (clears the address line).
+res = await post(admin, '/api/admin/settings', { businessAddress: '' });
+check('settings: empty address ok', res.status, 200);
+settings = (await getJson('/api/admin/settings', admin)).body;
+check('settings: address cleared', settings.businessAddress, '');
+
+// --- Order creation uses the updated price ---
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, options = {}) => {
+  const target = String(url);
+  if (target === 'https://api.razorpay.com/v1/orders' && options.method === 'POST') {
+    const asked = JSON.parse(options.body);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ id: 'order_settings_1', amount: asked.amount, currency: 'INR', status: 'created' }),
+    };
+  }
+  return realFetch(url, options);
+};
+process.env.RAZORPAY_KEY_ID = 'test-key-id';
+process.env.RAZORPAY_KEY_SECRET = 'test-secret';
+res = await post(admin, '/api/admin/settings', { premiumEnabled: true });
+check('settings: premium switched on', res.status, 200);
+
+const buyer = jar();
+res = await post(buyer, '/api/auth/signup', {
+  name: 'Buyer',
+  email: 'buyer@example.com',
+  password: 'longenoughpassword',
+});
+check('settings order: signup ok', res.status, 201);
+res = await buyer.fetch(`${base}/api/payments/status`);
+const payStatus = await res.json();
+check('settings order: status lists new monthly price', payStatus.plans.find((p) => p.key === 'monthly')?.amountPaise, 14900);
+check('settings order: status lists new yearly price', payStatus.plans.find((p) => p.key === 'yearly')?.amountPaise, 99900);
+res = await post(buyer, '/api/payments/order', { plan: 'monthly' });
+check('settings order: order ok', res.status, 200);
+const order = await res.json();
+check('settings order: amount is the new price', order.amount, 14900);
+check(
+  'settings order: stored amount is the new price',
+  db.prepare('SELECT amount_paise FROM orders WHERE razorpay_order_id = ?').get(order.orderId).amount_paise,
+  14900,
+);
+globalThis.fetch = realFetch;
+
+// --- A price change never re-prices an existing Premium plan ---
+// Premium plans store only plan + expiry on the user row — there is
+// no amount column to change. Verified here, not just assumed.
+const userColumns = db.prepare('PRAGMA table_info(users)').all().map((row) => row.name);
+check('premium: users table stores no amount', userColumns.includes('amount_paise'), false);
+check('premium: users table stores no price', userColumns.some((name) => name.includes('price')), false);
+
+const premiumUser = createUser(db, {
+  name: 'Premium Holder',
+  email: 'holder@example.com',
+  passwordHash: 'x',
+});
+activatePlan(db, premiumUser.id, 'monthly');
+const expiryBefore = findUserById(db, premiumUser.id).plan_expires_at;
+check('premium: expiry set on activation', Boolean(expiryBefore), true);
+res = await post(admin, '/api/admin/settings', { premiumMonthlyRupees: 199, premiumYearlyRupees: 1999 });
+check('settings: second price change ok', res.status, 200);
+const expiryAfter = findUserById(db, premiumUser.id).plan_expires_at;
+check('premium: expiry untouched by a price change', expiryAfter, expiryBefore);
+check(
+  'premium: plan still premium after a price change',
+  findUserById(db, premiumUser.id).plan,
+  'premium',
+);
+
+delete process.env.RAZORPAY_KEY_ID;
+delete process.env.RAZORPAY_KEY_SECRET;
+await new Promise((resolve) => server.close(resolve));
+db.close();
+await rm(dir, { recursive: true, force: true });
+
+console.log(`\nSettings: ${failures.length === 0 ? 'all checks passed' : `FAILURES: ${failures.join(', ')}`}`);
+if (failures.length > 0) process.exit(1);

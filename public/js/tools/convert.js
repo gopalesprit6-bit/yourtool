@@ -15,6 +15,7 @@ import {
   showToast,
   showUpgradePrompt,
 } from '../common.js';
+import { t, englishReady } from '../i18n.js';
 
 const MAX_BYTES = 100 * 1024 * 1024; // 100 MB, same as the server limit
 
@@ -79,7 +80,7 @@ function wireZone(zoneId, inputId, { multiple = false, onPick } = {}) {
       item.appendChild(label);
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.textContent = 'Remove';
+      remove.textContent = t('common.remove');
       remove.addEventListener('click', (event) => {
         event.stopPropagation();
         files.splice(index, 1);
@@ -259,12 +260,27 @@ function syncRun() {
 }
 
 const RUN_LABELS = {
-  convert: 'Convert',
-  compress: 'Compress',
-  create: 'Create Archive',
-  extract: 'Extract',
-  speech: 'Transcribe',
+  convert: 'conv.run',
+  compress: 'conv.modeCompress',
+  create: 'conv.runCreate',
+  extract: 'conv.runExtract',
+  speech: 'conv.runSpeech',
 };
+
+const MODE_LABELS = {
+  convert: 'conv.modeConvert',
+  compress: 'conv.modeCompress',
+  create: 'conv.modeCreate',
+  extract: 'conv.modeExtract',
+  speech: 'conv.modeSpeech',
+};
+
+// Family slug -> i18n family key (convert-documents -> documents,
+// speech-to-text -> speech), so the family name and description
+// follow the page language.
+function famKey(slug) {
+  return slug === 'speech-to-text' ? 'speech' : slug.replace(/^convert-/, '');
+}
 
 function setMode(next) {
   mode = next;
@@ -274,10 +290,76 @@ function setMode(next) {
   document.querySelectorAll('#mode-buttons button').forEach((button) => {
     button.disabled = button.dataset.mode === mode;
   });
-  runBtn.textContent = RUN_LABELS[mode] || 'Convert';
+  runBtn.textContent = t(RUN_LABELS[mode] || 'conv.run');
   speechResult.hidden = true;
   setStatus(statusEl, '');
   syncRun();
+}
+
+// Re-labels the mode buttons and the run button when the language
+// changes (this module loads before /js/site.js finishes the
+// language load, so the first labels are English until then).
+function relabelModes() {
+  document.querySelectorAll('#mode-buttons button').forEach((button) => {
+    button.textContent = t(MODE_LABELS[button.dataset.mode] || 'conv.modeConvert');
+  });
+  runBtn.textContent = t(RUN_LABELS[mode] || 'conv.run');
+}
+
+// Visible list of everything this family can do, grouped by input
+// format — so the pairs are findable without uploading a file first.
+// Every target is a link to its own deep URL, so a pair found by
+// browsing opens with that pair already selected. The archive and
+// speech modes get plain-language lines instead. Re-rendered on
+// language change, like the mode labels above: the first render can
+// happen before the language strings have loaded.
+function renderPairsList(family) {
+  const pairsSection = document.getElementById('pairs-list');
+  const pairsUl = document.getElementById('pairs-ul');
+  const byFrom = new Map();
+  for (const pair of family.pairs) {
+    if (!byFrom.has(pair.from)) byFrom.set(pair.from, []);
+    byFrom.get(pair.from).push(pair);
+  }
+  const items = [];
+  for (const [from, pairs] of byFrom) {
+    const item = document.createElement('li');
+    item.append(`.${from} → `);
+    pairs.forEach((pair, index) => {
+      if (index > 0) item.append(', ');
+      const link = document.createElement('a');
+      link.href =
+        pair.url || `/tools/convert.html?cat=${family.slug}&from=${pair.from}&to=${pair.to}`;
+      link.textContent = `.${pair.to}`;
+      item.appendChild(link);
+    });
+    items.push(item);
+  }
+  if (family.modes.includes('create')) {
+    const item = document.createElement('li');
+    item.append(t('conv.anyFiles'));
+    const link = document.createElement('a');
+    link.href = '/files-to-zip';
+    link.textContent = '.zip, .7z, .tar, .tar.gz';
+    item.appendChild(link);
+    item.append(t('conv.packNote'));
+    items.push(item);
+  }
+  if (family.modes.includes('extract')) {
+    const item = document.createElement('li');
+    item.textContent = '.zip, .7z, .tar, .tar.gz, .rar → extracted files (as a .zip)';
+    items.push(item);
+  }
+  if (family.modes.includes('speech')) {
+    const item = document.createElement('li');
+    item.textContent = t('conv.pairSpeech');
+    items.push(item);
+  }
+  if (items.length) {
+    pairsUl.innerHTML = '';
+    for (const item of items) pairsUl.appendChild(item);
+    pairsSection.hidden = false;
+  }
 }
 
 // --- running a conversion ---
@@ -372,7 +454,7 @@ runBtn.addEventListener('click', async () => {
         const body = await res.json();
         lastTranscript = body.text || '';
         lastTranscriptName = file.name.replace(/\.[^.]+$/, '') + '.txt';
-        transcriptText.textContent = lastTranscript || '(No speech was found in this file.)';
+        transcriptText.textContent = lastTranscript || t('conv.noSpeech');
         speechResult.hidden = false;
         setStatus(statusEl, 'Done — transcript below.', 'ok');
       } else {
@@ -399,18 +481,27 @@ transcriptDownloadBtn.addEventListener('click', () => {
 // --- loading the family ---
 
 async function init() {
+  // Wait for the English strings before rendering any translated
+  // text: this module runs before site.js finishes loading them, and
+  // rendering first flashes raw keys (conv.anyFiles) in the pairs
+  // list. The 3 s cap keeps the page usable if the language files
+  // never arrive.
+  await Promise.race([
+    englishReady,
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
   let families = [];
   try {
     const res = await fetch('/api/convert/supported');
     families = (await res.json()).families || [];
   } catch {
-    setStatus(statusEl, 'Could not load the converter list. Try reloading the page.', 'error');
+    setStatus(statusEl, t('conv.loadError'), 'error');
     return;
   }
   family = families.find((item) => item.slug === slug);
   if (!family) {
-    setStatus(statusEl, 'Unknown converter. Pick one from the converter hub.', 'error');
-    document.getElementById('family-name').textContent = 'Unknown converter';
+    setStatus(statusEl, t('conv.unknownHub'), 'error');
+    document.getElementById('family-name').textContent = t('conv.unknown');
     return;
   }
   // A deep link names the task itself ("PDF to Word Converter")
@@ -423,9 +514,16 @@ async function init() {
       deepDesc || `Convert .${deepFrom} to .${deepTo} — upload your file and download the result.`;
     document.title = `${pairTitle} — Free Online | ${document.title.split('—').pop().trim()}`;
   } else {
-    document.getElementById('family-name').textContent = family.name;
-    document.getElementById('family-desc').textContent = family.description;
-    document.title = `${family.name} — ${document.title.split('—').pop().trim()}`;
+    // The family name/description follow the page language; a deep
+    // link's pair title stays as the task name (format names).
+    const key = famKey(family.slug);
+    const applyFamilyHeading = () => {
+      document.getElementById('family-name').textContent = t(`fam.${key}.title`);
+      document.getElementById('family-desc').textContent = t(`fam.${key}.desc`);
+      document.title = `${t(`fam.${key}.title`)} — ${document.title.split('—').pop().trim()}`;
+    };
+    applyFamilyHeading();
+    document.addEventListener('pdfkaro:language', applyFamilyHeading);
   }
   const noteEl = document.getElementById('family-note');
   if (family.note) {
@@ -454,67 +552,11 @@ async function init() {
     document.getElementById('size-row').hidden = false;
   }
 
-  // Visible list of everything this family can do, grouped by
-  // input format — so the pairs are findable without uploading a
-  // file first. Every target is a link to its own deep URL, so a
-  // pair found by browsing opens with that pair already selected.
-  // The archive and speech modes get plain-language lines instead.
-  const pairsSection = document.getElementById('pairs-list');
-  const pairsUl = document.getElementById('pairs-ul');
-  const byFrom = new Map();
-  for (const pair of family.pairs) {
-    if (!byFrom.has(pair.from)) byFrom.set(pair.from, []);
-    byFrom.get(pair.from).push(pair);
-  }
-  const items = [];
-  for (const [from, pairs] of byFrom) {
-    const item = document.createElement('li');
-    item.append(`.${from} → `);
-    pairs.forEach((pair, index) => {
-      if (index > 0) item.append(', ');
-      const link = document.createElement('a');
-      link.href =
-        pair.url || `/tools/convert.html?cat=${family.slug}&from=${pair.from}&to=${pair.to}`;
-      link.textContent = `.${pair.to}`;
-      item.appendChild(link);
-    });
-    items.push(item);
-  }
-  if (family.modes.includes('create')) {
-    const item = document.createElement('li');
-    item.append('Any files → ');
-    const link = document.createElement('a');
-    link.href = '/files-to-zip';
-    link.textContent = '.zip, .7z, .tar, .tar.gz';
-    item.appendChild(link);
-    item.append(' (pack files into an archive)');
-    items.push(item);
-  }
-  if (family.modes.includes('extract')) {
-    const item = document.createElement('li');
-    item.textContent = '.zip, .7z, .tar, .tar.gz, .rar → extracted files (as a .zip)';
-    items.push(item);
-  }
-  if (family.modes.includes('speech')) {
-    const item = document.createElement('li');
-    item.textContent = 'Audio or video → transcript (.txt, .docx, or text on this page)';
-    items.push(item);
-  }
-  if (items.length) {
-    pairsUl.innerHTML = '';
-    for (const item of items) pairsUl.appendChild(item);
-    pairsSection.hidden = false;
-  }
+  renderPairsList(family);
+  document.addEventListener('pdfkaro:language', () => renderPairsList(family));
 
   const modeRow = document.getElementById('mode-row');
   const modeButtons = document.getElementById('mode-buttons');
-  const MODE_LABELS = {
-    convert: 'Convert',
-    compress: 'Compress',
-    create: 'Create archive',
-    extract: 'Extract archive',
-    speech: 'Transcribe',
-  };
   if (family.modes.length > 1) {
     modeRow.hidden = false;
     for (const m of family.modes) {
@@ -522,11 +564,12 @@ async function init() {
       button.type = 'button';
       button.className = 'btn-secondary';
       button.dataset.mode = m;
-      button.textContent = MODE_LABELS[m] || m;
+      button.textContent = t(MODE_LABELS[m] || 'conv.modeConvert');
       button.addEventListener('click', () => setMode(m));
       modeButtons.appendChild(button);
     }
   }
+  document.addEventListener('pdfkaro:language', relabelModes);
   if (family.enabled === false) {
     setStatus(statusEl, 'This tool is currently disabled.', 'error');
   }

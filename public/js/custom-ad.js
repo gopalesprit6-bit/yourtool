@@ -20,8 +20,10 @@
 
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
-// True when the config has been filled in with a real project.
-// The placeholder values in firebase-config.js count as "not set".
+// True when the config holds a real project. The live config in
+// firebase-config.js points at the pdfkaro-4d9c3 project, so this is
+// true on the live site; it is false only if the config is ever
+// cleared back to empty values.
 export function isConfigured(config = FIREBASE_CONFIG) {
   return (
     config &&

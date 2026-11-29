@@ -73,6 +73,8 @@ let res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'not-an-em
 check('signup: bad email rejected', res.status, 400);
 res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'asha@example.com', password: 'short' });
 check('signup: short password rejected', res.status, 400);
+res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'asha@example.com', password: 'elevenchars' });
+check('signup: 11-char password rejected', res.status, 400);
 res = await post(anon, '/api/auth/signup', { name: '', email: 'asha@example.com', password: 'longenoughpassword' });
 check('signup: missing name rejected', res.status, 400);
 
@@ -91,9 +93,16 @@ const me = await res.json();
 check('me: signed in', me.signedIn, true);
 
 // --- Duplicate email ---
+// Deliberately the same answer as a fresh signup (201, no user) —
+// saying "already exists" would let anyone check whether an email
+// has an account here. The second browser is NOT signed in.
 const anon2 = jar();
 res = await post(anon2, '/api/auth/signup', { name: 'Asha 2', email: 'asha@example.com', password: 'longenoughpassword' });
-check('signup: duplicate email rejected', res.status, 409);
+check('signup: duplicate email answered like a signup', res.status, 201);
+const dup = await res.json();
+check('signup: duplicate gives no user', dup.user, undefined);
+res = await anon2.fetch(`${base}/api/auth/me`);
+check('signup: duplicate does not sign in', (await res.json()).signedIn, false);
 
 // --- Login ---
 res = await post(anon2, '/api/auth/login', { email: 'asha@example.com', password: 'wrongpassword' });
@@ -114,6 +123,12 @@ res = await anon.fetch(`${base}/api/auth/google`);
 check('google: 503 when not configured', res.status, 503);
 
 // --- Tier limits: shrink the limits so the test runs fast ---
+// Premium mode must be switched on for the premium limit to apply:
+// the admin panel labels the toggle "Premium mode (higher daily
+// limit)" and it is off by default (test-admin.mjs asserts that),
+// so with it off a Premium user falls back to the free allowance
+// (tiers.js) and the premium section below would see limit 2, not 3.
+db.prepare("UPDATE settings SET value = '1' WHERE key = 'premium_enabled'").run();
 db.prepare("UPDATE settings SET value = '2' WHERE key = 'anon_daily_limit'").run();
 db.prepare("UPDATE settings SET value = '2' WHERE key = 'free_daily_limit'").run();
 db.prepare("UPDATE settings SET value = '3' WHERE key = 'premium_daily_limit'").run();

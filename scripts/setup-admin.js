@@ -24,6 +24,33 @@ if (!password) {
   );
   process.exit(1);
 }
+// The admin password guards every user record and every payment, so
+// a short or guessable one is not accepted: at least 12 characters,
+// and not one of the passwords everybody tries first.
+const COMMON_PASSWORDS = new Set([
+  'password',
+  'password123',
+  'password1234',
+  'admin',
+  'admin123',
+  'admin1234',
+  'pdfkaro',
+  'pdfkaro123',
+  'letmein',
+  '123456',
+  '12345678',
+  '123456789',
+  '1234567890',
+  'qwerty',
+  'qwerty123',
+  'changeme',
+]);
+if (password.length < 12 || COMMON_PASSWORDS.has(password.toLowerCase())) {
+  console.error(
+    'ADMIN_PASSWORD must be at least 12 characters and not a common password. Pick a longer one and run this again.',
+  );
+  process.exit(1);
+}
 if (!process.env.SESSION_SECRET) {
   console.error(
     'Warning: SESSION_SECRET is not set in .env. Sessions still work, but set a long random secret before going live.',

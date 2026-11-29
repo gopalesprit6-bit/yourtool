@@ -1,17 +1,40 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { readSettings } from './limits.js';
 
 // User accounts: email + password, or Google sign-in. A user has a
 // plan — 'free' or 'premium' — and a Premium plan has an expiry date.
 // When the expiry passes, the account falls back to free automatically;
 // nothing needs a cron job, the check happens on every request.
 
-// Premium plans, as sold on the pricing page. Amounts are in paise,
-// because that is what Razorpay charges in.
-export const PLANS = {
-  monthly: { key: 'monthly', days: 30, amountPaise: 9900, price: '₹99', label: 'Premium — 1 month' },
-  yearly: { key: 'yearly', days: 365, amountPaise: 79900, price: '₹799', label: 'Premium — 1 year' },
-};
+// Premium plans, as sold on the pricing page. The prices are NOT
+// hardcoded here: they come from the `settings` table (keys
+// premium_monthly_rupees / premium_yearly_rupees), which the admin
+// portal edits — see the seed comment in server/db.js. Only the
+// durations (30 / 365 days) are fixed, because a price change must
+// never change how long a plan lasts. Amounts are in paise, because
+// that is what Razorpay charges in. Same shape as the old PLANS
+// constant ({key, days, amountPaise, price, label}) so callers do
+// not change.
+export function getPlans(db) {
+  const settings = readSettings(db);
+  return {
+    monthly: {
+      key: 'monthly',
+      days: 30,
+      amountPaise: settings.premiumMonthlyRupees * 100,
+      price: `₹${settings.premiumMonthlyRupees}`,
+      label: 'Premium — 1 month',
+    },
+    yearly: {
+      key: 'yearly',
+      days: 365,
+      amountPaise: settings.premiumYearlyRupees * 100,
+      price: `₹${settings.premiumYearlyRupees}`,
+      label: 'Premium — 1 year',
+    },
+  };
+}
 
 // A bcrypt hash of a random string, made once at startup. Used when
 // someone logs in with an unknown email, so that case costs the same
@@ -30,16 +53,18 @@ export function normalizeEmail(email) {
   return email.trim().toLowerCase();
 }
 
+// New passwords are hashed at cost 12. Hashes made earlier at cost 10
+// keep verifying as-is — bcrypt reads the cost out of the hash.
 export function hashUserPassword(password) {
-  return bcrypt.hash(password, 10);
+  return bcrypt.hash(password, 12);
 }
 
-export function createUser(db, { name, email, passwordHash = null, provider = 'email', googleId = null }) {
+export function createUser(db, { name, email, passwordHash = null, provider = 'email', googleId = null, termsAcceptedAt = null }) {
   const now = new Date().toISOString();
   const result = db
     .prepare(
-      'INSERT INTO users (name, email, password_hash, auth_provider, google_id, plan, plan_started_at, plan_expires_at, last_active_at, created_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO users (name, email, password_hash, auth_provider, google_id, plan, plan_started_at, plan_expires_at, last_active_at, created_at, terms_accepted_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .run(
       name,
@@ -52,6 +77,7 @@ export function createUser(db, { name, email, passwordHash = null, provider = 'e
       null,
       now,
       now,
+      termsAcceptedAt,
     );
   return findUserById(db, Number(result.lastInsertRowid));
 }
@@ -88,7 +114,9 @@ export function planName(user) {
 }
 
 // Only the fields the frontend (and the user themself) may see —
-// never the password hash.
+// never the password hash. The expiry is only shown while the user
+// is actually premium: an expired plan must not leave a stale
+// "Premium until <date>" line under a "Plan: Free" heading.
 export function userPublic(user) {
   if (!user) return null;
   return {
@@ -96,7 +124,7 @@ export function userPublic(user) {
     name: user.name,
     email: user.email,
     plan: planName(user),
-    planExpiresAt: user.plan_expires_at,
+    planExpiresAt: isPremium(user) ? user.plan_expires_at : null,
     createdAt: user.created_at,
   };
 }
@@ -127,13 +155,19 @@ export function updateLastActive(db, userId) {
 }
 
 // Switches a user to Premium for the given plan (monthly/yearly).
-// The clock starts now, so a renewal extends from today, not from
-// the old expiry date.
+// Renewing early never discards days already paid for: the new plan
+// runs from whichever is later, today or the old expiry date. A
+// first-time buyer just starts from today.
 export function activatePlan(db, userId, planKey) {
-  const plan = PLANS[planKey];
+  const plan = getPlans(db)[planKey];
   if (!plan) throw new Error('Unknown plan');
   const now = new Date();
-  const expires = new Date(now.getTime() + plan.days * 24 * 60 * 60 * 1000);
+  const user = findUserById(db, userId);
+  const startFrom =
+    user && isPremium(user) && user.plan_expires_at
+      ? new Date(Math.max(now.getTime(), Date.parse(user.plan_expires_at)))
+      : now;
+  const expires = new Date(startFrom.getTime() + plan.days * 24 * 60 * 60 * 1000);
   db.prepare(
     'UPDATE users SET plan = ?, plan_started_at = ?, plan_expires_at = ? WHERE id = ?',
   ).run('premium', now.toISOString(), expires.toISOString(), userId);
