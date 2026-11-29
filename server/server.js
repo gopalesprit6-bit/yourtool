@@ -7,7 +7,7 @@ import { defaultDbPath, openDatabase } from './db.js';
 import { publicRouter } from './routes-public.js';
 import { convertRouter, CONVERTER_FAMILIES } from './routes-convert.js';
 import { createJobQueue } from './queue.js';
-import { seoRouter, siteUrl, applyBrand, localiseHtml, applyServerI18n, addHreflang } from './seo.js';
+import { seoRouter, siteUrl, applyBrand, localiseHtml, applyServerI18n, addHreflang, categorySeo } from './seo.js';
 import { adminOrdersRouter } from './routes-admin-orders.js';
 import { adminRouter } from './routes-admin.js';
 import { authRouter } from './routes-auth.js';
@@ -103,6 +103,7 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', CSP);
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     // HTTPS-only once deployed: a year of HSTS, including subdomains.
     if (process.env.NODE_ENV === 'production') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -127,45 +128,93 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
     if (!page.endsWith('.html')) return next();
     const file = path.resolve(publicDir, `.${page}`);
     if (!file.startsWith(publicDir + path.sep)) return next();
+    // An unknown ?cat= is not a category page: send the visitor to
+    // the converter hub instead of serving the generic converter
+    // under a bogus address.
+    if (page === '/tools/convert.html') {
+      const cat = String(req.query.cat || '');
+      if (cat && !CONVERTER_FAMILIES.some((family) => family.slug === cat)) {
+        return res.redirect('/convert.html');
+      }
+    }
     fs.readFile(file, 'utf8', (err, html) => {
       if (err) return next();
-      // applyBrand fills {{BRAND_NAME}}, the tagline, and the
-      // legal/contact placeholders — escaped, and the contact lines
-      // hide themselves when the value is empty. The db handle is
-      // passed so the support email, address and Premium prices
-      // come from the settings table, the live source of truth.
-      let out = applyBrand(html, db);
-      // The visitor's language, from the pdfkaro_lang cookie or the
-      // Accept-Language header — sets <html lang> and dir so the
-      // first paint already matches; the browser loader then fills
-      // in the translated text from the matching i18n JSON file.
-      // applyServerI18n fills the data-i18n elements in the raw HTML
-      // (titles, H1s, ledes) so a crawler sees the visitor's language
-      // without JavaScript; addHreflang points at the ?lang= variants.
-      out = localiseHtml(out, req);
-      const lang = out.match(/<html lang="([a-z-]+)"/)?.[1] || 'en';
-      out = applyServerI18n(out, lang);
-      const canonicalMatch = out.match(/<link rel="canonical" href="([^"]+)">/);
-      const canonical = canonicalMatch
-        ? canonicalMatch[1]
-        : `${siteUrl()}${page === '/index.html' ? '/' : page}`;
-      out = addHreflang(out, canonical);
-      res.setHeader('Vary', 'Accept-Language, Cookie');
-      res.setHeader('Cache-Control', 'public, max-age=300');
-      // The converter category page is one file serving ten families;
-      // its canonical address carries the family in the query string.
-      // Replace the file's static canonical — appending a second one
-      // would leave the page with two canonicals.
-      if (page === '/tools/convert.html') {
-        const cat = String(req.query.cat || '');
-        if (CONVERTER_FAMILIES.some((family) => family.slug === cat)) {
-          const catCanonical = `<link rel="canonical" href="${siteUrl()}/tools/convert.html?cat=${cat}">`;
-          out = /<link rel="canonical" href="[^"]+">/.test(out)
-            ? out.replace(/<link rel="canonical" href="[^"]+">/, catCanonical)
-            : out.replace('</head>', `${catCanonical}\n</head>`);
+      // Everything in this callback is wrapped so a failure while
+      // rendering a page (a bad cookie, a broken string file) goes
+      // to the error handler as a 500 instead of killing the
+      // process — an uncaught throw in a callback has no Express
+      // handler to catch it.
+      try {
+        // applyBrand fills {{BRAND_NAME}}, the tagline, and the
+        // legal/contact placeholders — escaped, and the contact lines
+        // hide themselves when the value is empty. The db handle is
+        // passed so the support email, address and Premium prices
+        // come from the settings table, the live source of truth.
+        let out = applyBrand(html, db);
+        // The visitor's language, from the pdfkaro_lang cookie or the
+        // Accept-Language header — sets <html lang> and dir so the
+        // first paint already matches; the browser loader then fills
+        // in the translated text from the matching i18n JSON file.
+        // applyServerI18n fills the data-i18n elements in the raw HTML
+        // (titles, H1s, ledes) so a crawler sees the visitor's language
+        // without JavaScript; addHreflang points at the ?lang= variants.
+        out = localiseHtml(out, req);
+        const lang = out.match(/<html lang="([a-z-]+)"/)?.[1] || 'en';
+        out = applyServerI18n(out, lang);
+        const canonicalMatch = out.match(/<link rel="canonical" href="([^"]+)">/);
+        // The converter category page is one file serving ten families;
+        // its canonical address carries the family in the query string,
+        // and the hreflang links must point at that same address —
+        // so the canonical is settled here, before addHreflang runs.
+        const cat =
+          page === '/tools/convert.html'
+            ? CONVERTER_FAMILIES.find((family) => family.slug === String(req.query.cat || ''))
+            : null;
+        let canonical = canonicalMatch
+          ? canonicalMatch[1]
+          : `${siteUrl()}${page === '/index.html' ? '/' : page}`;
+        if (cat) canonical = `${siteUrl()}/tools/convert.html?cat=${cat.slug}`;
+        out = addHreflang(out, canonical);
+        if (cat) {
+          // One distinct title/meta/H1 per family (see seo.js
+          // categorySeo), so the ten family views are not ten copies
+          // of the same generic page. The browser script re-picks
+          // the family from ?cat= on load; this is what a crawler
+          // sees in the raw HTML.
+          const seo = categorySeo(cat.slug);
+          out = out.replace(/<title>[^<]*<\/title>/, `<title>${seo.title}</title>`);
+          out = out.replace(
+            /<meta name="description" content="[^"]*">/,
+            `<meta name="description" content="${seo.meta}">`,
+          );
+          out = out.replace(
+            '<h1 id="family-name">File Converter</h1>',
+            `<h1 id="family-name">${seo.h1}</h1>`,
+          );
+          out = out.replace(
+            /<p class="lede" id="family-desc">[^<]*<\/p>/,
+            `<p class="lede" id="family-desc">${seo.description}</p>`,
+          );
         }
+        // Every served page leaves with exactly one canonical. The
+        // category page's canonical (with ?cat=) and the bare
+        // converter page's both come from here — the static
+        // tools/convert.html file carries no canonical of its own,
+        // and appending a second one would leave two.
+        const canonicalTag = `<link rel="canonical" href="${canonical}">`;
+        out = /<link rel="canonical" href="[^"]+">/.test(out)
+          ? out.replace(/<link rel="canonical" href="[^"]+">/, canonicalTag)
+          : out.replace('</head>', `${canonicalTag}\n</head>`);
+        res.setHeader('Vary', 'Accept-Language, Cookie');
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.type('html').send(out);
+      } catch (renderErr) {
+        // If the response already started there is nothing to send
+        // instead — just stop, rather than crashing on headers that
+        // are already out.
+        if (res.headersSent) return;
+        return next(renderErr);
       }
-      res.type('html').send(out);
     });
   });
   // Static files: the browser libraries in public/vendor/ change only
@@ -190,12 +239,18 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
   app.use(seoRouter(db));
 
   app.use('/api', publicRouter(db, { jobQueue }));
-  app.use('/api', convertRouter(db, { sessionSecret: secret, jobQueue }));
-  app.use('/api', authRouter(db, { sessionSecret: secret }));
-  app.use('/api', aiRouter(db, { sessionSecret: secret }));
+  app.use('/api', sameOriginOnly, convertRouter(db, { sessionSecret: secret, jobQueue }));
+  app.use('/api', sameOriginOnly, authRouter(db, { sessionSecret: secret }));
+  app.use('/api', sameOriginOnly, aiRouter(db, { sessionSecret: secret }));
   app.use('/api', sameOriginOnly, paymentsRouter(db, { sessionSecret: secret }));
   app.use('/api/admin', sameOriginOnly, adminRouter(db, { sessionSecret: secret, dbPath, port }));
   app.use('/api/admin', sameOriginOnly, adminOrdersRouter(db, { sessionSecret: secret }));
+
+  // Unknown /api/* paths answer JSON, not Express's default HTML 404
+  // page — every client of this API expects JSON.
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
 
   // Never leak internals to the client — log the real error here and
   // send a generic message instead.

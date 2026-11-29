@@ -9,15 +9,64 @@
 // ("You are offline") instead of a silent failure; the page shows
 // the offline banner for it.
 //
-// Cache version: bump CACHE when the shell files change, so an
-// update replaces the old cache instead of serving stale files.
-// v2 (Phase 7): style.css gained the .seo-content rules, and the
-// static-asset cache is cache-first, so the old cache would keep
-// serving the pre-Phase-7 stylesheet.
-const CACHE = 'pdfkaro-v2';
+// Cache version: bump CACHE whenever any shell or static file
+// changes — a page, a stylesheet, a script, an icon, a language
+// file — so an update replaces the old cache instead of serving
+// stale files. The version is the only invalidation this worker
+// has: if the cache name does not change, the old files keep
+// serving, however small the edit was.
+// v4 (fix round, 29 Nov 2026): the pretty tool URLs joined the
+// precache too. v3 only listed the /tools/*.html file paths, but
+// visitors open the pretty URLs (/merge-pdf, not /tools/merge.html),
+// so an offline reload fell back to the home page instead of the
+// tool — the file paths alone never match a pretty-URL request.
+const CACHE = 'pdfkaro-v4';
 const SHELL = [
   '/',
   '/index.html',
+  '/convert.html',
+  '/about.html',
+  '/account.html',
+  '/contact.html',
+  '/login.html',
+  '/signup.html',
+  '/forgot.html',
+  '/reset.html',
+  '/privacy.html',
+  '/terms.html',
+  '/refund.html',
+  '/tools/merge.html',
+  '/tools/split.html',
+  '/tools/compress.html',
+  '/tools/rotate.html',
+  '/tools/jpg-to-pdf.html',
+  '/tools/pdf-to-jpg.html',
+  '/tools/watermark.html',
+  '/tools/page-numbers.html',
+  '/tools/protect.html',
+  '/tools/unlock.html',
+  '/tools/extract.html',
+  '/tools/reorder.html',
+  '/tools/pdf-to-word.html',
+  '/tools/ocr.html',
+  '/tools/convert.html',
+  // The pretty URLs visitors actually open (same pages as above —
+  // the cache keys on the request URL, so the file path alone never
+  // matches a pretty-URL navigation).
+  '/merge-pdf',
+  '/split-pdf',
+  '/compress-pdf',
+  '/rotate-pdf',
+  '/jpg-to-pdf',
+  '/pdf-to-jpg',
+  '/watermark-pdf',
+  '/page-numbers',
+  '/protect-pdf',
+  '/unlock-pdf',
+  '/extract-pages',
+  '/reorder-pages',
+  '/pdf-to-word',
+  '/ocr',
   '/css/style.css',
   '/js/site.js',
   '/js/i18n.js',
@@ -72,13 +121,14 @@ function isStaticAsset(url) {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
   // API calls are never cached: a conversion or a usage check must
   // always reach the server. Offline, answer 503 with a plain
-  // message instead of letting the fetch fail silently.
+  // message instead of letting the fetch fail silently — for GETs
+  // and POSTs alike, so a failed upload gets the same clean answer
+  // as a failed usage check.
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(request).catch(
@@ -92,15 +142,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (request.method !== 'GET') return;
+
   // Pages: try the network first (so a new deploy shows at once),
   // fall back to the cache, and for a navigation fall back to the
-  // cached home page when nothing else is stored.
+  // cached home page when nothing else is stored. Only a successful
+  // response goes into the cache — storing an error page would keep
+  // serving the error after the server recovers.
   if (request.mode === 'navigate' || request.headers.get('accept')?.includes('text/html')) {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
           return res;
         })
         .catch(() =>
@@ -111,15 +167,17 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Static assets: serve from cache when present, fetch and store
-  // in the background otherwise.
+  // in the background otherwise — again only when the fetch worked.
   if (isStaticAsset(url)) {
     event.respondWith(
       caches.match(request).then(
         (hit) =>
           hit ||
           fetch(request).then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+            }
             return res;
           }),
       ),

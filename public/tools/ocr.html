@@ -80,7 +80,7 @@
       </ol>
       <p data-i18n="page.ocr.note">Clear, well-lit text reads best. Handwriting and blurry photos may come back with mistakes — check the result before using it.</p>
     </section>
-    <p class="privacy-note" data-i18n="page.ocr.privacyNote">This tool uploads your file to our server to read the text. The file lives only in memory while it is read and is never saved to disk. Once the result is shown, nothing of your file remains on the server.</p>
+    <p class="privacy-note" data-i18n="page.ocr.privacyNote">This tool uploads your file to our server to read the text. The file is held in a temporary folder on the server only while it is read, then deleted — nothing is kept afterwards.</p>
   </main>
 <footer class="site-footer">
   <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
@@ -88,8 +88,6 @@
   <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
   <script type="module" src="/js/tools/ocr.js"></script>
-  <script defer src="/vendor/firebase-app-compat.js"></script>
-  <script defer src="/vendor/firebase-firestore-compat.js"></script>
   <script type="module" src="/js/custom-ad.js"></script>
 <script type="module" src="/js/site.js"></script>
 <script type="module" src="/js/chat.js"></script>

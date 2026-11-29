@@ -227,6 +227,14 @@ try {
     body: JSON.stringify({ currentPassword: 'OldPassword123', newPassword: 'ElevenChar1' }),
   });
   check('new password of 11 chars -> 400', elevenChars.status, 400);
+  // bcrypt silently truncates past 72 bytes, so a longer password
+  // would not be the password stored — rejected outright.
+  const longPassword = await authed(`${base}/api/admin/password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword: 'OldPassword123', newPassword: 'a'.repeat(73) }),
+  });
+  check('new password over 72 bytes -> 400', longPassword.status, 400);
   const changed = await authed(`${base}/api/admin/password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -259,6 +267,12 @@ try {
     .run(buyer.lastInsertRowid, 'order_test_paid', 'pay_test_paid', new Date().toISOString());
   const ordersAnon = await fetch(`${base}/api/admin/orders`);
   check('orders without a cookie -> 401', ordersAnon.status, 401);
+  const longReset = await fetch(`${base}/api/admin/users/${buyer.lastInsertRowid}/reset-password`, {
+    method: 'POST',
+    headers: { Cookie: newLogin.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ newPassword: 'a'.repeat(73) }),
+  });
+  check('admin user reset over 72 bytes -> 400', longReset.status, 400);
   const ordersRes = await fetch(`${base}/api/admin/orders`, {
     headers: { Cookie: newLogin.cookie },
   });

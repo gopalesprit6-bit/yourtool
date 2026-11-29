@@ -86,6 +86,18 @@ function tFor(lang, key) {
   return null;
 }
 
+// decodeURIComponent throws on a malformed %-sequence (a cookie
+// like pdfkaro_lang=%E0%A4%A). A bad cookie must never take a page
+// — or the process — down, so decode defensively: null means
+// "no usable value", and the caller falls back to the next source.
+export function safeDecode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 // The visitor's language, for the server-rendered page. ?lang=xx wins
 // (it is what the hreflang links point at, so a crawler asking for
 // the Hindi variant really gets Hindi), then the pdfkaro_lang cookie,
@@ -99,9 +111,8 @@ export function detectServerLanguage(req) {
   if (queryLang && codes.has(queryLang)) return queryLang;
   const cookie = String(req.headers?.cookie || '');
   const cookieMatch = /(?:^|;\s*)pdfkaro_lang=([^;]*)/.exec(cookie);
-  if (cookieMatch && codes.has(decodeURIComponent(cookieMatch[1]))) {
-    return decodeURIComponent(cookieMatch[1]);
-  }
+  const cookieLang = cookieMatch && safeDecode(cookieMatch[1]);
+  if (cookieLang && codes.has(cookieLang)) return cookieLang;
   const accept = String(req.headers?.['accept-language'] || '');
   for (const part of accept.split(',')) {
     const tag = part.split(';')[0].trim().toLowerCase();
@@ -289,8 +300,12 @@ export function applyServerI18n(html, lang) {
 // Hindi rendering.
 export function hreflangLinks(canonical) {
   const codes = supportedLanguages().map((entry) => entry.code);
+  // A canonical that already carries a query string (the category
+  // pages, /tools/convert.html?cat=...) takes &lang=, not a second ?.
+  const sep = canonical.includes('?') ? '&' : '?';
   const links = codes.map(
-    (code) => `  <link rel="alternate" hreflang="${code}" href="${esc(canonical)}?lang=${code}">`,
+    (code) =>
+      `  <link rel="alternate" hreflang="${code}" href="${esc(`${canonical}${sep}lang=${code}`)}">`,
   );
   links.unshift(`  <link rel="alternate" hreflang="x-default" href="${esc(canonical)}">`);
   return links.join('\n');
@@ -446,6 +461,23 @@ const FAMILY_BLURBS = {
   'speech-to-text': 'spoken audio or video turned into a written transcript',
 };
 
+// One distinct title/meta/H1 per converter family, for the
+// category page (/tools/convert.html?cat=<family>). The ten family
+// views used to share the file's single generic title — ten copies
+// of the same page, as far as a search engine is concerned. The
+// description is the family's own, from routes-convert.js.
+export function categorySeo(cat) {
+  const family = CONVERTER_FAMILIES.find((entry) => entry.slug === cat);
+  if (!family) return null;
+  const brand = readBrand().name;
+  return {
+    title: `${family.name} — Free Online | ${brand}`,
+    meta: `${family.description} Convert online for free with ${brand} — no sign-up needed.`,
+    h1: family.name,
+    description: family.description,
+  };
+}
+
 // One entry per deep link: the URL path and what to serve there.
 // Two pairs can share a slug (doc and docx are both "Word"); the
 // everyday format wins and the other pair stays reachable at
@@ -473,7 +505,16 @@ function buildPairPages() {
         to: pair.to,
         mode: isSpeech ? 'speech' : 'convert',
         format: isSpeech ? pair.to : '',
-        title,
+        // The /convert/pdf-to-word pair page used to share its
+        // <title> word for word with the /pdf-to-word tool page
+        // ("PDF to Word Converter — Free Online | PDFKaro") — two
+        // different pages, one title. The pair page gets its own
+        // title; the H1 stays "PDF to Word Converter" so the page
+        // still reads as the same task.
+        title:
+          pair.from === 'pdf' && pair.to === 'docx'
+            ? 'Convert PDF to Word (DOCX) Online'
+            : title,
         h1: title,
         description,
       };

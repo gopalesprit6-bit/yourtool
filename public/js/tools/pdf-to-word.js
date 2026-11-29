@@ -7,6 +7,7 @@ import {
   setupDropZone,
   showUpgradePrompt,
 } from '../common.js';
+import { t } from '../i18n.js';
 
 const MAX_BYTES = 25 * 1024 * 1024; // 25 MB, same as the server limit
 
@@ -58,7 +59,9 @@ runBtn.addEventListener('click', async () => {
     setStatus(statusEl, 'Done — your Word document has downloaded.', 'ok');
     reportEvent('pdf-to-word', true);
   } catch (err) {
-    setStatus(statusEl, err.message, 'error');
+    // A failed fetch throws TypeError ("Failed to fetch") — that is
+    // the network being down, not a conversion error, so say so.
+    setStatus(statusEl, err instanceof TypeError ? t('common.offline') : err.message, 'error');
     reportEvent('pdf-to-word', false);
   } finally {
     runBtn.disabled = picker.getFiles().length !== 1;

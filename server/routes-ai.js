@@ -31,8 +31,9 @@ function createRateLimiter(limit) {
 }
 
 const MOCK_REPLY =
-  'Hi! I can help with PDFKaro — merging, splitting, compressing, or any of the 14 tools. ' +
-  'Tell me what you want to do with your PDF and I will walk you through it.';
+  'This is a canned test reply, not a real AI answer — the chat is running in test mode ' +
+  '(AI_CHAT_MOCK=1), so nothing was sent to Gemini. On the live site I can help with PDFKaro — ' +
+  'merging, splitting, compressing, or any of the 14 tools.';
 
 export function aiRouter(db, { sessionSecret = '' } = {}) {
   const router = Router();

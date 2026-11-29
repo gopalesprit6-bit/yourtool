@@ -214,6 +214,110 @@ try {
     check('query form status', status, 200);
   }
 
+  // A malformed pdfkaro_lang cookie (%E0%A4%A is not valid UTF-8
+  // after %-decoding) used to throw inside decodeURIComponent and
+  // kill the process. It must now fall back to English, answer
+  // normally, and leave the server alive for the next request.
+  {
+    const bad = await get('/', { Cookie: 'pdfkaro_lang=%E0%A4%A' });
+    check('malformed lang cookie answered', bad.status, 200);
+    const after = await get('/');
+    check('server alive after malformed cookie', after.status, 200);
+  }
+
+  // Converter category pages: one distinct title/meta/H1 per
+  // family, a canonical that carries the family, and hreflang
+  // pointing at that same canonical (with &lang=, not a second ?).
+  for (const { cat, title, h1 } of [
+    { cat: 'convert-documents', title: 'Document Converter — Free Online | PDFKaro', h1: 'Document Converter' },
+    { cat: 'convert-images', title: 'Image Converter — Free Online | PDFKaro', h1: 'Image Converter' },
+  ]) {
+    const { status, body } = await get(`/tools/convert.html?cat=${cat}`);
+    check(`category ${cat} status`, status, 200);
+    check(`category ${cat} title`, body.includes(`<title>${title}</title>`), true);
+    check(`category ${cat} h1`, body.includes(`<h1 id="family-name">${h1}</h1>`), true);
+    check(
+      `category ${cat} canonical`,
+      body.includes(`<link rel="canonical" href="https://pdfkaro.app/tools/convert.html?cat=${cat}">`),
+      true,
+    );
+    check(
+      `category ${cat} hreflang hi`,
+      body.includes(`hreflang="hi" href="https://pdfkaro.app/tools/convert.html?cat=${cat}&amp;lang=hi"`),
+      true,
+    );
+    check(
+      `category ${cat} one canonical`,
+      (body.match(/<link rel="canonical" /g) || []).length,
+      1,
+    );
+  }
+  {
+    // The two family titles are actually different, not one shared title.
+    const docs = await get('/tools/convert.html?cat=convert-documents');
+    const imgs = await get('/tools/convert.html?cat=convert-images');
+    const docsTitle = docs.body.match(/<title>([^<]*)<\/title>/)?.[1];
+    const imgsTitle = imgs.body.match(/<title>([^<]*)<\/title>/)?.[1];
+    check('category titles differ per family', docsTitle !== imgsTitle, true);
+    check(
+      'category meta is the family description',
+      docs.body.includes('Word, PowerPoint, text, HTML, Markdown and email files'),
+      true,
+    );
+  }
+  {
+    // The bare converter page gets a canonical of its own (the
+    // static file carries none), and exactly one.
+    const { status, body } = await get('/tools/convert.html');
+    check('bare converter status', status, 200);
+    check(
+      'bare converter canonical',
+      body.includes('<link rel="canonical" href="https://pdfkaro.app/tools/convert.html">'),
+      true,
+    );
+    check(
+      'bare converter one canonical',
+      (body.match(/<link rel="canonical" /g) || []).length,
+      1,
+    );
+  }
+  {
+    // An unknown ?cat= is not a page: redirect to the converter hub.
+    const res = await fetch(`${base}/tools/convert.html?cat=not-a-family`, { redirect: 'manual' });
+    check('unknown cat redirects', res.status, 302);
+    check('unknown cat redirect target', res.headers.get('location'), '/convert.html');
+  }
+
+  // The /convert/pdf-to-word pair page has its own title now — it
+  // used to share the /pdf-to-word tool page's title word for word.
+  {
+    const pair = await get('/convert/pdf-to-word');
+    check(
+      '/convert/pdf-to-word distinct title',
+      pair.body.includes('<title>Convert PDF to Word (DOCX) Online — Free Online | PDFKaro</title>'),
+      true,
+    );
+    check(
+      '/convert/pdf-to-word h1 unchanged',
+      pair.body.includes('<h1 id="family-name">PDF to Word Converter</h1>'),
+      true,
+    );
+    const tool = await get('/pdf-to-word');
+    check(
+      '/pdf-to-word tool title unchanged',
+      tool.body.includes('<title>PDF to Word Converter — Free Online | PDFKaro</title>'),
+      true,
+    );
+  }
+
+  // Unknown /api/* paths answer JSON, not Express's HTML 404 page.
+  {
+    const res = await fetch(`${base}/api/no-such-endpoint`);
+    check('unknown api path is 404', res.status, 404);
+    check('unknown api path is json', (res.headers.get('content-type') || '').includes('json'), true);
+    check('unknown api path error', (await res.json()).error, 'Not found');
+  }
+
   // An unknown pretty URL is a 404, not a converter page.
   {
     const { status } = await get('/not-a-real-tool');

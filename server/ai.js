@@ -21,8 +21,10 @@ export function isChatConfigured() {
 }
 
 // Asks Gemini one question. history is an array of {role, text}
-// pairs ('user' or 'model') for the conversation so far — the newest
-// question is message, and history holds everything before it.
+// pairs for the conversation so far — the newest question is
+// message, and history holds everything before it. The role on a
+// history item is ignored (see below: everything is sent as 'user'),
+// so callers can pass the conversation through as they keep it.
 // Throws an Error with a short, user-safe message when Gemini cannot
 // be reached or the key is missing.
 export async function askGemini({ message, history = [] }, { fetchImpl = fetch, systemPrompt = null } = {}) {
@@ -32,12 +34,18 @@ export async function askGemini({ message, history = [] }, { fetchImpl = fetch, 
     err.code = 'NOT_CONFIGURED';
     throw err;
   }
+  // The browser sends the conversation so far, but it is not
+  // trusted to say who said what: a client could pass role 'model'
+  // items and put words in the assistant's mouth, steering the next
+  // answer. Every history item is therefore sent as 'user' — the
+  // past turns are the visitor's side of the conversation, and the
+  // model only ever speaks through its own replies.
   const contents = [
     ...history
       .filter((item) => item && typeof item.text === 'string' && item.text.trim())
       .slice(-10)
       .map((item) => ({
-        role: item.role === 'model' ? 'model' : 'user',
+        role: 'user',
         // One history item is capped, so a single pasted wall of text
         // cannot smuggle a huge prompt past the 100 KB body limit.
         parts: [{ text: item.text.slice(0, 2000) }],

@@ -77,6 +77,7 @@ let res = await post(anon, '/api/auth/signup', {
   name: 'Reset User',
   email: 'reset@example.com',
   password: 'oldpassword123',
+  termsAccepted: true,
 });
 check('setup: signup ok', res.status, 201);
 const userId = (await res.json()).user.id;
@@ -88,6 +89,7 @@ const otherBrowser = jar();
 res = await post(otherBrowser, '/api/auth/login', {
   email: 'reset@example.com',
   password: 'oldpassword123',
+  termsAccepted: true,
 });
 check('setup: second browser signed in', res.status, 200);
 
@@ -122,6 +124,8 @@ res = await post(anon, '/api/auth/reset', { token, newPassword: 'short' });
 check('reset: short password rejected', res.status, 400);
 res = await post(anon, '/api/auth/reset', { token, newPassword: 'elevenchars' });
 check('reset: 11-char password rejected', res.status, 400);
+res = await post(anon, '/api/auth/reset', { token, newPassword: 'a'.repeat(73) });
+check('reset: 73-byte password rejected', res.status, 400);
 res = await post(anon, '/api/auth/reset', { token, newPassword: 'newpassword123' });
 check('reset: valid token works', res.status, 200);
 res = await post(anon, '/api/auth/reset', { token, newPassword: 'anotherpassword123' });
@@ -138,11 +142,33 @@ check('reset: new password works', res.status, 200);
 res = await anon.fetch(`${base}/api/auth/me`);
 check('reset: signed in after reset login', (await res.json()).signedIn, true);
 
+// Two tokens for the same user: resetting with the first must kill
+// the second — a sibling link asked for earlier cannot reset the
+// password after this one already did.
+const tokenA = 'sibling-token-a-for-test-only-0123456789abcdef';
+const tokenB = 'sibling-token-b-for-test-only-0123456789abcdef';
+storeToken(userId, tokenA, 60 * 60 * 1000);
+storeToken(userId, tokenB, 60 * 60 * 1000);
+res = await post(anon, '/api/auth/reset', { token: tokenA, newPassword: 'sibling-new-password-123' });
+check('reset: first sibling token works', res.status, 200);
+res = await post(anon, '/api/auth/reset', { token: tokenB, newPassword: 'anotherpassword123' });
+check('reset: second sibling token refused', res.status, 400);
+
 // Forgot is rate limited: 5 an hour per IP. Two calls were already
 // made above, so three more pass and the sixth is refused.
+storeToken(userId, 'stale-prior-token-0123456789abcdef', 60 * 60 * 1000);
 for (let i = 1; i <= 3; i += 1) {
   res = await post(anon, '/api/auth/forgot', { email: 'reset@example.com' });
   check(`forgot: rate limit use ${i + 2} allowed`, res.status, 200);
+  if (i === 1) {
+    // The new request retires the stale token stored above, so only
+    // its own row remains for this user.
+    check(
+      'forgot: prior tokens deleted by new request',
+      db.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ?').get(userId).n,
+      1,
+    );
+  }
 }
 res = await post(anon, '/api/auth/forgot', { email: 'reset@example.com' });
 check('forgot: 6th in an hour refused', res.status, 429);

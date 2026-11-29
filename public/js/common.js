@@ -183,10 +183,13 @@ export function reportEvent(tool, ok) {
 // tools work locally, and the server tools still enforce their own
 // limits when the file reaches them.
 export async function checkToolUse(tool) {
-  // Offline: the usage check needs the server, so say so plainly
-  // instead of letting the tool start and fail later.
+  // Offline: the browser tools run locally and use nothing on the
+  // server, so there is no usage to count — let them run. (The
+  // server-side tools enforce their own limits when the file
+  // reaches them, and the service worker answers their calls with
+  // a clean offline message until the network is back.)
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return { allowed: false, upgrade: 'signup', message: t('common.offline') };
+    return { allowed: true };
   }
   try {
     const res = await fetch(`/api/use/${tool}`, { method: 'POST' });
@@ -203,6 +206,34 @@ export async function checkToolUse(tool) {
   }
 }
 
+// Tools the admin has switched off (GET /api/tools). Tool pages
+// check this in their onChange handler so a disabled Run button
+// stays disabled when the file selection changes.
+const toolsOff = new Set();
+export function isToolOff(slug) {
+  return toolsOff.has(slug);
+}
+
+// Defence in depth for the admin's per-tool switch: a tool page
+// disables its Run button when GET /api/tools says the tool is off.
+// The server still refuses the work, so this only saves the visitor
+// a wasted click. A failed check changes nothing — the page works
+// offline, and the server enforces the switch when it can.
+export async function enforceToolEnabled(slug, runBtn, statusEl) {
+  try {
+    const res = await fetch('/api/tools');
+    if (!res.ok) return;
+    const tools = await res.json();
+    const tool = (Array.isArray(tools) ? tools : []).find((item) => item.slug === slug);
+    if (!tool || tool.enabled !== false) return;
+    toolsOff.add(slug);
+    if (runBtn) runBtn.disabled = true;
+    setStatus(statusEl, t('common.toolDisabled'), 'error');
+  } catch {
+    // Offline or unreachable: leave the tool alone.
+  }
+}
+
 // Shows a dismissible banner with the right next step: sign up free
 // (anonymous visitors, 5 uses a day) or go Premium (free accounts,
 // 15 uses a day). Placed under the status line when the page has one,
@@ -214,6 +245,11 @@ export async function showUpgradePrompt(allowance) {
   const text = document.createElement('p');
   const action = document.createElement('a');
   action.className = 'btn-primary';
+  // When the server (or the caller) explained the refusal, show that
+  // explanation instead of the generic limit text — the generic line
+  // used to claim the visitor had "used today's 5 free uses" even
+  // when they had used none. The action button is set by the upgrade
+  // type either way, so a message never leaves it empty.
   if (allowance.upgrade === 'premium') {
     // The price comes from /api/site (the settings table) — never
     // hardcoded here. If the site answer is unreachable, the banner
@@ -229,11 +265,11 @@ export async function showUpgradePrompt(allowance) {
     } catch {
       // Price unknown; the generic line above stands.
     }
-    text.textContent = priceLine;
+    text.textContent = allowance.message || priceLine;
     action.href = '/account.html#pricing';
     action.textContent = t('common.goPremium');
   } else {
-    text.textContent = t('common.upgradeAnon');
+    text.textContent = allowance.message || t('common.upgradeAnon');
     action.href = '/signup.html';
     action.textContent = t('common.signupFree');
   }
@@ -376,6 +412,18 @@ function hideWithEmptyParent(el) {
 
 const COOKIE_CHOICE_KEY = 'pdfkaro_cookie_choice';
 
+// The visitor's stored cookie answer: 'accepted', 'declined', or
+// null when they have not answered yet. Firebase and the ad panel
+// read this before loading anything (see custom-ad.js) — no
+// non-essential script loads until the answer is 'accepted'.
+export function getCookieChoice() {
+  try {
+    return localStorage.getItem(COOKIE_CHOICE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 // First-visit cookie notice. Plain text, no third-party consent
 // manager, no tracking: the site loads no non-essential third-party
 // script before consent, and nothing here changes that. The choice
@@ -421,6 +469,10 @@ export async function showCookieBanner() {
   accept.type = 'button';
   accept.className = 'btn-primary';
   accept.addEventListener('click', () => rememberCookieChoice('accepted'));
+  const decline = document.createElement('button');
+  decline.type = 'button';
+  decline.className = 'btn-secondary';
+  decline.addEventListener('click', () => rememberCookieChoice('declined'));
   const details = document.createElement('a');
   details.href = '/privacy.html';
   // Fills the banner text from the current language. Runs once at
@@ -430,11 +482,12 @@ export async function showCookieBanner() {
   const fillText = () => {
     text.textContent = t('common.cookieText');
     accept.textContent = t('common.cookieAccept');
+    decline.textContent = t('common.cookieDecline');
     details.textContent = t('common.cookieDetails');
   };
   fillText();
   document.addEventListener('pdfkaro:language', fillText);
-  actions.append(accept, details);
+  actions.append(accept, decline, details);
   banner.append(text, actions);
   document.body.appendChild(banner);
 
@@ -447,5 +500,11 @@ export async function showCookieBanner() {
     }
     document.removeEventListener('pdfkaro:language', fillText);
     banner.remove();
+    // Accepting after the page loaded is the only moment the ad
+    // panel can start: custom-ad.js listens for this and loads
+    // Firebase then, instead of waiting for a reload.
+    if (choice === 'accepted') {
+      document.dispatchEvent(new Event('pdfkaro:cookies-accepted'));
+    }
   }
 }

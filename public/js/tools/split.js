@@ -4,6 +4,8 @@
 import {
   applyBrand,
   checkToolUse,
+  enforceToolEnabled,
+  isToolOff,
   showUpgradePrompt,
   readFileBytes,
   reportEvent,
@@ -21,9 +23,11 @@ const picker = setupDropZone({
   input: document.getElementById('file-input'),
   kinds: ['pdf'],
   onChange: (files) => {
-    runBtn.disabled = files.length === 0;
+    runBtn.disabled = files.length === 0 || isToolOff('split');
   },
 });
+
+enforceToolEnabled('split', runBtn, statusEl);
 
 runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();

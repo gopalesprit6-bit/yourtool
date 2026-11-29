@@ -7,6 +7,7 @@ import {
   setupDropZone,
   showUpgradePrompt,
 } from '../common.js';
+import { t } from '../i18n.js';
 
 const MAX_BYTES = 25 * 1024 * 1024; // 25 MB, same as the server limit
 
@@ -64,7 +65,9 @@ runBtn.addEventListener('click', async () => {
     setStatus(statusEl, `Done — read ${pages}.`, 'ok');
     reportEvent('ocr', true);
   } catch (err) {
-    setStatus(statusEl, err.message, 'error');
+    // A failed fetch throws TypeError ("Failed to fetch") — that is
+    // the network being down, not a read error, so say so.
+    setStatus(statusEl, err instanceof TypeError ? t('common.offline') : err.message, 'error');
     reportEvent('ocr', false);
   } finally {
     runBtn.disabled = picker.getFiles().length !== 1;

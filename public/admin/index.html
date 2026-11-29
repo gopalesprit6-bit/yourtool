@@ -12,7 +12,7 @@
   try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
 
-<title>Admin — {{BRAND_NAME}}</title>
+<title>Admin — PDFKaro</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #f4f4f5; color: #18181b; margin: 0; }
   header { background: #fff; border-bottom: 1px solid #e4e4e7; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; }
@@ -26,6 +26,9 @@
   .stat strong { display: block; font-size: 1.6rem; }
   .stat span { color: #52525b; font-size: .9rem; }
   table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  /* Tables scroll sideways on a narrow screen instead of pushing
+     the page wider than the viewport. */
+  .table-wrap { overflow-x: auto; }
   th, td { text-align: left; padding: .5rem .25rem; border-bottom: 1px solid #f4f4f5; }
   th { color: #52525b; font-weight: 600; }
   .switch { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; }
@@ -52,6 +55,13 @@
   [data-theme="dark"] header p, [data-theme="dark"] .stat span { color: #a9b9b9; }
   [data-theme="dark"] .stat { background: #222f2f; border-color: #33494a; }
   [data-theme="dark"] th, [data-theme="dark"] td { border-color: #2a3a3a; }
+  /* Muted text that kept its light-theme grey in dark mode (th, dt,
+     .note and .recent all use #52525b) — unreadable on the dark
+     card, so they take the same muted tone as the rest of dark mode. */
+  [data-theme="dark"] th, [data-theme="dark"] dt,
+  [data-theme="dark"] .note, [data-theme="dark"] .recent { color: #a9b9b9; }
+  /* The admin's card here is .stat (covered above); the plain
+     .card lives on the sign-in page, public/admin/login.html. */
   [data-theme="dark"] input, [data-theme="dark"] select { background: #1a2626; color: #e9f1f1; border-color: #33494a; }
   .header-controls { display: flex; gap: 0.5rem; align-items: center; }
   .header-controls select { padding: 0.35rem 0.5rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; font-size: 0.9rem; }
@@ -61,7 +71,7 @@
 <body>
 <header>
   <div>
-    <h1>{{BRAND_NAME}} admin</h1>
+    <h1>PDFKaro admin</h1>
     <p id="signed-in"></p>
   </div>
   <button id="logout" class="secondary" type="button">Sign out</button>
@@ -94,12 +104,14 @@
 
   <section>
     <h2>Tools</h2>
+    <div class="table-wrap">
     <table>
       <thead>
         <tr><th>Tool</th><th>Uses (30 days)</th><th>Uses (7 days)</th><th>Success rate</th><th>Enabled</th></tr>
       </thead>
       <tbody id="tool-rows"></tbody>
     </table>
+    </div>
     <p id="tools-error" class="error" role="alert" hidden></p>
   </section>
 
@@ -111,12 +123,14 @@
       <button id="users-search-btn" class="secondary" type="button">Search</button>
       <a id="users-export" class="secondary" href="/api/admin/users/export" style="text-decoration:none; display:inline-block; padding:.6rem 1rem; border:1px solid #d4d4d8; border-radius:6px; background:#fff; color:#18181b;">Download CSV</a>
     </p>
+    <div class="table-wrap">
     <table>
       <thead>
         <tr><th>Name</th><th>Email</th><th>Method</th><th>Plan</th><th>Expires</th><th>Last active</th><th>Signed up</th><th></th></tr>
       </thead>
       <tbody id="user-rows"></tbody>
     </table>
+    </div>
     <p id="users-error" class="error" role="alert" hidden></p>
     <p id="users-empty" class="note" hidden>No users yet — accounts appear here as soon as someone signs up.</p>
   </section>
@@ -124,12 +138,14 @@
   <section>
     <h2>Orders</h2>
     <p class="note">Every Razorpay order, newest first. A paid order can be refunded here — the money goes back to the buyer's original payment method and the plan returns to Free. Refunds are only possible for paid orders with a payment ID.</p>
+    <div class="table-wrap">
     <table>
       <thead>
         <tr><th>Buyer</th><th>Plan</th><th>Amount</th><th>Status</th><th>Payment ID</th><th>Created</th><th></th></tr>
       </thead>
       <tbody id="order-rows"></tbody>
     </table>
+    </div>
     <p id="orders-error" class="error" role="alert" hidden></p>
     <p id="orders-empty" class="note" hidden>No orders yet — they appear here as soon as someone buys Premium.</p>
   </section>

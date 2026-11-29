@@ -97,6 +97,55 @@ const diskStorage = multer.diskStorage({
   },
 });
 
+// diskStorage, but with a running total across every file in the
+// request: once the bytes written so far pass maxTotalBytes the
+// stream is cut off and the upload fails. Multer's own fileSize
+// limit is per file, so without this a 20 x 90 MB archive-create
+// request would sit on disk in full before the engine's 100 MB
+// total check ever saw it.
+function cappedDiskStorage(maxTotalBytes) {
+  return {
+    _handleFile(req, file, cb) {
+      const name = String(file.originalname || 'file').toLowerCase();
+      const dot = name.lastIndexOf('.');
+      const ext = dot >= 0 ? name.slice(dot) : '';
+      const filename = `upload-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`;
+      const finalPath = path.join(req.uploadDir, filename);
+      const out = fs.createWriteStream(finalPath);
+      let failed = false;
+      const fail = (err) => {
+        if (failed) return;
+        failed = true;
+        // Stop the stream and drop the partial file — the request is
+        // over, and multer reports the error to handleUpload.
+        file.stream.unpipe(out);
+        out.destroy();
+        fs.unlink(finalPath, () => {});
+        cb(err);
+      };
+      out.on('error', fail);
+      file.stream.on('data', (chunk) => {
+        req.uploadedBytes = (req.uploadedBytes || 0) + chunk.length;
+        if (req.uploadedBytes > maxTotalBytes) {
+          const err = new Error(
+            `Files total over the ${Math.round(maxTotalBytes / 1024 / 1024)} MB limit`,
+          );
+          err.code = 'LIMIT_TOTAL_SIZE';
+          fail(err);
+        }
+      });
+      file.stream.pipe(out);
+      out.on('finish', () => {
+        if (failed) return;
+        cb(null, { path: finalPath, size: out.bytesWritten, filename });
+      });
+    },
+    _removeFile(req, file, cb) {
+      fs.unlink(file.path, () => cb(null));
+    },
+  };
+}
+
 // Reads an uploaded file back, whether multer kept it on disk (live)
 // or in memory (a test posting a buffer directly).
 function uploadedBuffer(file) {
@@ -138,6 +187,11 @@ function sniffedFormat(buffer) {
   if (ascii(0, 4) === 'fLaC') return 'flac';
   if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) {
     return 'mkv';
+  }
+  // ASF container (WMV/WMA): the header GUID is 16 bytes, but the
+  // first four are enough to tell it apart from anything else here.
+  if (buffer[0] === 0x30 && buffer[1] === 0x26 && buffer[2] === 0xb2 && buffer[3] === 0x75) {
+    return 'wmv';
   }
   if (ascii(4, 4) === 'ftyp') {
     const brand = ascii(8, 4);
@@ -203,13 +257,18 @@ const CLAIMED_FORMAT = {
 };
 
 // Throws a 400 when the file's first bytes say it is something else
-// than its extension claims. Unknown extensions and unrecognised
-// bytes pass through — the engines validate those and fail safely.
+// than its extension claims. Unknown extensions pass through — the
+// engines validate those and fail safely. Bytes that match nothing
+// at all are rejected too: a renamed .exe (or random text) with a
+// .pdf name is not a PDF. Empty files still pass — the engines
+// reject them and fail safely. Text formats never reach here: they
+// have no magic bytes and are not in CLAIMED_FORMAT.
 function assertFileType(buffer, claimedExt) {
   const expected = CLAIMED_FORMAT[String(claimedExt || '').toLowerCase()];
   if (!expected) return;
   const sniffed = sniffedFormat(buffer);
-  if (!sniffed || sniffed === expected) return;
+  if (sniffed === expected) return;
+  if (!sniffed && (!buffer || buffer.length === 0)) return;
   throw fileTypeError(`This file does not look like a .${claimedExt} file`);
 }
 
@@ -260,6 +319,9 @@ function handleUpload(upload, maxBytes = MAX_FILE_BYTES) {
         return res
           .status(413)
           .json({ error: `File is over the ${Math.round(maxBytes / 1024 / 1024)} MB limit` });
+      }
+      if (err.code === 'LIMIT_TOTAL_SIZE') {
+        return res.status(413).json({ error: err.message });
       }
       if (err.code === 'LIMIT_UNEXPECTED_FILE') {
         return res.status(400).json({ error: 'Too many files (max 100)' });
@@ -801,7 +863,16 @@ export function convertRouter(db, { sessionSecret = '', jobQueue } = {}) {
     heavyRateLimit,
     requireQueueRoom,
     uploadDirMiddleware,
-    handleUpload(anyFileUpload().array('files', 100), MAX_CONVERT_BYTES),
+    handleUpload(
+      multer({
+        // Total cap is enforced while the files are still streaming
+        // in (see cappedDiskStorage) — the engine's own 100 MB check
+        // runs after upload, which is too late to save the disk.
+        storage: cappedDiskStorage(archivesEngine.MAX_INPUT_BYTES),
+        limits: { fileSize: MAX_CONVERT_BYTES },
+      }).array('files', 100),
+      MAX_CONVERT_BYTES,
+    ),
     async (req, res) => {
       const files = (req.files || []).map((file) => ({
         name: file.originalname,

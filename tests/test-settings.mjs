@@ -210,6 +210,7 @@ res = await post(buyer, '/api/auth/signup', {
   name: 'Buyer',
   email: 'buyer@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 check('settings order: signup ok', res.status, 201);
 res = await buyer.fetch(`${base}/api/payments/status`);

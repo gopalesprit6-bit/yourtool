@@ -467,7 +467,9 @@ runBtn.addEventListener('click', async () => {
     }
     reportEvent(family.slug, true);
   } catch (err) {
-    setStatus(statusEl, err.message, 'error');
+    // A failed fetch throws TypeError ("Failed to fetch") — that is
+    // the network being down, not a conversion error, so say so.
+    setStatus(statusEl, err instanceof TypeError ? t('common.offline') : err.message, 'error');
     reportEvent(family.slug, false);
   } finally {
     syncRun();

@@ -7,6 +7,7 @@ import {
   createRateLimiter,
   createSession,
   deleteSession,
+  passwordTooLong,
   readSessionCookie,
   sessionCookieOptions,
   verifySession,
@@ -42,7 +43,15 @@ function readCookie(req, name) {
   if (!header) return null;
   for (const part of header.split(';')) {
     const [key, ...rest] = part.trim().split('=');
-    if (key === name) return decodeURIComponent(rest.join('='));
+    if (key === name) {
+      // A malformed %-sequence throws in decodeURIComponent — treat
+      // the cookie as absent rather than taking the request down.
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return null;
+      }
+    }
   }
   return null;
 }
@@ -107,6 +116,17 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
     if (typeof password !== 'string' || password.length < 12) {
       return res.status(400).json({ error: 'Password must be at least 12 characters.' });
     }
+    if (passwordTooLong(password)) {
+      return res.status(400).json({ error: 'Password must be no more than 72 characters.' });
+    }
+    // The signup page shows a required Terms/Privacy checkbox; the
+    // server enforces it too, so an old or hand-rolled client cannot
+    // create an account without accepting the terms.
+    if (termsAccepted !== true) {
+      return res.status(400).json({
+        error: 'Please accept the Terms of Service and Privacy Policy.',
+      });
+    }
     // Only an attempt that passes validation consumes signup budget,
     // and it is counted here, before the email lookup. A malformed
     // request (bad email, short password, missing name) never reaches
@@ -135,9 +155,9 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
       email,
       passwordHash: await hashUserPassword(password),
       provider: 'email',
-      // The signup page shows a required Terms/Privacy checkbox;
-      // record when the user accepted. (Older clients that do not
-      // send the field simply record nothing.)
+      // The signup page shows a required Terms/Privacy checkbox,
+      // and the server rejects a signup without it (see above), so
+      // a row here always has an acceptance time.
       termsAcceptedAt: termsAccepted ? new Date().toISOString() : null,
     });
     signInUser(db, sessionSecret, res, user);
@@ -192,6 +212,10 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
       const token = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      // A new request retires any older ones: only the newest link
+      // can reset the password, so a forgotten mail in the inbox
+      // cannot be used after a fresher one was asked for.
+      db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(user.id);
       db.prepare(
         'INSERT INTO password_resets (user_id, token_hash, expires_at, used_at, created_at) VALUES (?, ?, ?, NULL, ?)',
       ).run(user.id, tokenHash, expiresAt, new Date().toISOString());
@@ -223,6 +247,9 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
     if (typeof newPassword !== 'string' || newPassword.length < 12) {
       return res.status(400).json({ error: 'New password must be at least 12 characters.' });
     }
+    if (passwordTooLong(newPassword)) {
+      return res.status(400).json({ error: 'New password must be no more than 72 characters.' });
+    }
     if (typeof token !== 'string' || !token) {
       return res.status(400).json({ error: 'Reset link is missing or invalid.' });
     }
@@ -237,8 +264,11 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
     if (!user) {
       return res.status(400).json({ error: 'Reset link is invalid or has expired.' });
     }
-    // Hash first (it is async), then apply the three writes atomically:
-    // new password, token marked used, every session for this user gone.
+    // Hash first (it is async), then apply the writes atomically:
+    // new password, token marked used, every session for this user
+    // gone — and every other reset token for this user deleted, so a
+    // sibling link asked for earlier cannot reset the password after
+    // this one already did.
     const passwordHash = await hashUserPassword(newPassword);
     withTransaction(db, () => {
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, user.id);
@@ -246,6 +276,7 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
         new Date().toISOString(),
         row.id,
       );
+      db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(user.id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     });
     res.json({ ok: true });
@@ -289,6 +320,18 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
       secure: process.env.NODE_ENV === 'production',
       maxAge: 10 * 60 * 1000,
     });
+    // PKCE: the verifier stays in an httpOnly cookie on this server
+    // and only its SHA-256 challenge goes to Google, so a stolen
+    // authorisation code is useless without the verifier.
+    const verifier = crypto.randomBytes(32).toString('base64url');
+    const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+    res.cookie('pdfkaro_oauth_verifier', verifier, {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 10 * 60 * 1000,
+    });
     const params = new URLSearchParams({
       client_id: process.env.GOOGLE_CLIENT_ID,
       redirect_uri: uri,
@@ -296,6 +339,8 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
       scope: 'openid email profile',
       state,
       prompt: 'select_account',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
     });
     res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
   });
@@ -303,10 +348,15 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
   router.get('/auth/google/callback', async (req, res) => {
     const { code, state } = req.query;
     const savedState = readCookie(req, 'pdfkaro_oauth_state');
-    if (!code || !state || state !== savedState) {
+    const verifier = readCookie(req, 'pdfkaro_oauth_verifier');
+    if (!code || !state || state !== savedState || !verifier) {
       return res.status(400).send('Google sign-in failed. Please try again.');
     }
     res.clearCookie('pdfkaro_oauth_state', {
+      path: '/',
+      secure: process.env.NODE_ENV === 'production',
+    });
+    res.clearCookie('pdfkaro_oauth_verifier', {
       path: '/',
       secure: process.env.NODE_ENV === 'production',
     });
@@ -327,6 +377,7 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
           client_secret: process.env.GOOGLE_CLIENT_SECRET,
           redirect_uri: uri,
           grant_type: 'authorization_code',
+          code_verifier: verifier,
         }),
       });
       if (!tokenRes.ok) throw new Error('Token exchange failed');
@@ -338,6 +389,12 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
       const profile = await meRes.json();
       if (!profile.sub || !isValidEmail(profile.email)) {
         throw new Error('Google did not return an email address');
+      }
+      // An unverified Google email is not proof of ownership — a
+      // Google account can hold an email its owner never confirmed.
+      // Only a verified address may sign in or create an account.
+      if (profile.email_verified !== true) {
+        throw new Error('Google did not return a verified email address');
       }
       // Same Google account as before, or the same email from an
       // email signup — either way it is one account, not two.
@@ -382,6 +439,15 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
     const tool = req.params.tool;
     if (!TOOL_SLUGS.has(tool)) {
       return res.status(400).json({ error: 'Unknown tool' });
+    }
+    // The admin can switch a tool off; the browser hides the Run
+    // button, and the server refuses the use itself — a disabled
+    // tool costs no daily allowance and cannot be driven by a
+    // direct call. Checked before the daily limit, so a disabled
+    // tool never answers 429.
+    const enabledRow = db.prepare('SELECT enabled FROM tools WHERE slug = ?').get(tool);
+    if (!enabledRow || !enabledRow.enabled) {
+      return res.status(403).json({ error: 'This tool is currently disabled' });
     }
     const identity = resolveIdentity(db, req, sessionSecret);
     const result = toolRemaining(db, identity, tool);

@@ -35,14 +35,42 @@ fs.mkdirSync(backupDir, { recursive: true });
 const stamp = new Date().toISOString().slice(0, 10);
 const backupPath = path.join(backupDir, `pdfkaro-${stamp}.db`);
 
+// VACUUM INTO refuses to overwrite, so a second run on the same day
+// used to fail on the existing file. Write to a temp name and rename
+// over the day's file instead — the rename is atomic on one
+// filesystem, so a reader never sees a half-written backup.
+const tmpPath = path.join(backupDir, `.pdfkaro-${stamp}.db.tmp-${process.pid}`);
+// A previous run killed mid-backup leaves its temp file behind;
+// clear those before starting so they never pile up.
+for (const name of fs.readdirSync(backupDir)) {
+  if (/^\.pdfkaro-\d{4}-\d{2}-\d{2}\.db\.tmp-\d+$/.test(name)) {
+    fs.unlinkSync(path.join(backupDir, name));
+  }
+}
+
 // VACUUM INTO writes a fresh, consistent copy. The path goes into
 // the SQL as a literal, so a quote in it is doubled first.
 const db = new DatabaseSync(dbPath, { readOnly: true });
 try {
-  db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`);
+  db.exec(`VACUUM INTO '${tmpPath.replace(/'/g, "''")}'`);
 } finally {
   db.close();
 }
+
+// A backup nobody checked is only a hope: run integrity_check on
+// the copy just written, and refuse to install it if it is not ok.
+const checkDb = new DatabaseSync(tmpPath, { readOnly: true });
+try {
+  const row = checkDb.prepare('PRAGMA integrity_check').get();
+  if (!row || row.integrity_check !== 'ok') {
+    fs.unlinkSync(tmpPath);
+    console.error(`Backup failed integrity_check: ${row?.integrity_check ?? 'no result'}`);
+    process.exit(1);
+  }
+} finally {
+  checkDb.close();
+}
+fs.renameSync(tmpPath, backupPath);
 console.log(`Backed up ${dbPath} -> ${backupPath}`);
 
 // Keep the last 7 daily backups; older ones are deleted.

@@ -9,8 +9,21 @@
 
 process.env.NODE_ENV = process.env.NODE_ENV || 'production';
 
+// Resolve server.js next to this script, so the command works from
+// any working directory — `node scripts/start-prod.js` from the
+// project root is the usual case, but the PC shortcut may not be.
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const serverPath = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'server',
+  'server.js',
+);
+
 const { spawn } = await import('node:child_process');
-const server = spawn(process.execPath, ['server/server.js'], {
+const server = spawn(process.execPath, [serverPath], {
   stdio: 'inherit',
   env: process.env,
 });

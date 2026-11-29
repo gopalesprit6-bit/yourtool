@@ -156,6 +156,7 @@ let res = await post(buyer, '/api/auth/signup', {
   name: 'Buyer',
   email: 'buyer@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 check('payments: signup ok', res.status, 201);
 const userId = (await res.json()).user.id;
@@ -283,6 +284,7 @@ res = await post(second, '/api/auth/signup', {
   name: 'Second Buyer',
   email: 'second@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 check('webhook: second user signup ok', res.status, 201);
 const secondId = (await res.json()).user.id;
@@ -323,12 +325,74 @@ check(
   'failed',
 );
 
+// A captured event must verify against Razorpay before it
+// activates — the signed event alone is not proof the money matches
+// this order. Wrong amount, wrong currency, or a payment Razorpay
+// has not captured must all leave the order (and the plan) alone.
+const checkUser = jar();
+res = await post(checkUser, '/api/auth/signup', {
+  name: 'Webhook Check',
+  email: 'webhook-check@example.com',
+  password: 'longenoughpassword',
+  termsAccepted: true,
+});
+check('webhook: check user signup ok', res.status, 201);
+const checkId = (await res.json()).user.id;
+for (const [order, pay, fixture] of [
+  [
+    'order_webhook_3',
+    'pay_webhook_3',
+    { id: 'pay_webhook_3', status: 'captured', amount: 100, currency: 'INR', order_id: 'order_webhook_3' },
+  ],
+  [
+    'order_webhook_4',
+    'pay_webhook_4',
+    { id: 'pay_webhook_4', status: 'captured', amount: 9900, currency: 'USD', order_id: 'order_webhook_4' },
+  ],
+  [
+    'order_webhook_5',
+    'pay_webhook_5',
+    { id: 'pay_webhook_5', status: 'authorized', amount: 9900, currency: 'INR', order_id: 'order_webhook_5' },
+  ],
+]) {
+  db.prepare(
+    'INSERT INTO orders (user_id, razorpay_order_id, plan, amount_paise, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(checkId, order, 'monthly', 9900, 'created', new Date().toISOString());
+  paymentFixtures.set(pay, fixture);
+  res = await postWebhook({
+    event: 'payment.captured',
+    payload: { payment: { entity: { id: pay, order_id: order, status: fixture.status } } },
+  });
+  check(`webhook: ${order} bad payment is 200`, res.status, 200);
+  check(
+    `webhook: ${order} bad payment stays created`,
+    db.prepare('SELECT status FROM orders WHERE razorpay_order_id = ?').get(order).status,
+    'created',
+  );
+}
+res = await checkUser.fetch(`${base}/api/auth/me`);
+check('webhook: bad payments leave user free', (await res.json()).user.plan, 'free');
+
+// A failure event for an order that already paid must not drag it
+// back to failed — only an order still waiting ('created') can fail.
+res = await postWebhook({
+  event: 'payment.failed',
+  payload: { payment: { entity: { id: 'pay_webhook_1', order_id: 'order_webhook_1', status: 'failed' } } },
+});
+check('webhook: failed on paid order is 200', res.status, 200);
+check(
+  'webhook: failed on paid order stays paid',
+  db.prepare('SELECT status FROM orders WHERE razorpay_order_id = ?').get('order_webhook_1').status,
+  'paid',
+);
+
 // --- Order reuse: a second order within 30 minutes pays the first. ---
 const third = jar();
 res = await post(third, '/api/auth/signup', {
   name: 'Third Buyer',
   email: 'third@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 check('payments: third user signup ok', res.status, 201);
 const thirdId = (await res.json()).user.id;
@@ -348,6 +412,7 @@ await post(seventh, '/api/auth/signup', {
   name: 'Seventh Buyer',
   email: 'seventh@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 res = await post(seventh, '/api/payments/order', { plan: 'monthly' });
 check('payments: mismatched Razorpay order rejected', res.status, 502);
@@ -359,6 +424,7 @@ await post(fourth, '/api/auth/signup', {
   name: 'Fourth Buyer',
   email: 'fourth@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 let lastOrderStatus = 0;
 for (let i = 1; i <= 11; i += 1) {
@@ -373,6 +439,7 @@ res = await post(fifth, '/api/auth/signup', {
   name: 'Fifth Buyer',
   email: 'fifth@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 const fifthId = (await res.json()).user.id;
 db.prepare(
@@ -396,6 +463,7 @@ res = await post(sixth, '/api/auth/signup', {
   name: 'Sixth Buyer',
   email: 'sixth@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 const sixthId = (await res.json()).user.id;
 db.prepare(

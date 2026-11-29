@@ -15,10 +15,38 @@
 // The Firebase SDK is vendored, not loaded from a CDN: the compat
 // builds live in public/vendor/ (copied there by scripts/vendor-copy.js
 // on npm install), so the panel works even where Google's CDN is
-// unreachable. The pages load firebase-app-compat.js and then
-// firebase-firestore-compat.js before this file.
+// unreachable. Nothing here loads until the visitor accepts the
+// cookie banner — the SDK scripts are fetched on demand (below),
+// and declining the banner means no Firebase request ever happens.
 
 import { FIREBASE_CONFIG } from './firebase-config.js';
+import { getCookieChoice } from './common.js';
+
+// The vendored SDK scripts, in load order. They used to be plain
+// <script defer> tags on every page, which loaded Firebase before
+// the visitor had answered the cookie banner; loading them here,
+// only after consent, keeps the banner's promise true.
+const SDK_SCRIPTS = [
+  '/vendor/firebase-app-compat.js',
+  '/vendor/firebase-firestore-compat.js',
+];
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error(`Could not load ${src}`));
+    document.head.appendChild(script);
+  });
+}
+
+async function ensureFirebase() {
+  if (window.firebase?.firestore) return true;
+  for (const src of SDK_SCRIPTS) await loadScript(src);
+  return Boolean(window.firebase?.firestore);
+}
 
 // True when the config holds a real project. The live config in
 // firebase-config.js points at the pdfkaro-4d9c3 project, so this is
@@ -91,8 +119,11 @@ export function buildAdElement(ad) {
 
 async function loadAd() {
   if (!isConfigured()) return null;
+  // No consent, no Firebase: the ad panel stays hidden rather than
+  // loading the SDK behind the visitor's back.
+  if (getCookieChoice() !== 'accepted') return null;
+  if (!(await ensureFirebase())) return null;
   const firebase = window.firebase;
-  if (!firebase || !firebase.firestore) return null;
   if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
   const snapshot = await firebase.firestore().collection('site').doc('ads').get();
   if (!snapshot.exists) return null;
@@ -100,8 +131,13 @@ async function loadAd() {
 }
 
 // Fills every .custom-ad slot on the page. Runs once on load; a slot
-// with no ad stays hidden, so a disabled ad leaves no trace.
+// with no ad stays hidden, so a disabled ad leaves no trace. A
+// first-time visitor has not answered the banner yet when this runs,
+// so showCustomAd also re-runs when they accept (common.js fires
+// 'pdfkaro:cookies-accepted'), instead of waiting for a reload.
+let adShown = false;
 async function showCustomAd() {
+  if (adShown) return;
   const slots = document.querySelectorAll('.custom-ad');
   if (slots.length === 0) return;
   let ad = null;
@@ -117,10 +153,12 @@ async function showCustomAd() {
     slot.replaceChildren(buildAdElement(ad));
     slot.hidden = false;
   }
+  adShown = true;
 }
 
 // Only auto-run in a browser. Importing this file from Node (tests)
 // just gives the helpers above.
 if (typeof document !== 'undefined') {
   showCustomAd();
+  document.addEventListener('pdfkaro:cookies-accepted', showCustomAd);
 }

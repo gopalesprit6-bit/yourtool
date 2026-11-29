@@ -20,6 +20,16 @@ export function hashPassword(password) {
   return bcrypt.hash(password, 12);
 }
 
+// bcrypt silently truncates passwords past 72 bytes — a 100-byte
+// password would really be its first 72 bytes, so the password the
+// user typed would not be the password stored. Reject those
+// outright instead; the signup, reset and admin password routes all
+// check this before hashing.
+export const BCRYPT_PASSWORD_MAX_BYTES = 72;
+export function passwordTooLong(password) {
+  return Buffer.byteLength(password, 'utf8') > BCRYPT_PASSWORD_MAX_BYTES;
+}
+
 // True when the username exists and the password matches. Deliberately
 // gives no hint about which half was wrong.
 export async function verifyAdminPassword(db, username, password) {
@@ -75,7 +85,15 @@ export function readSessionCookie(req) {
   if (!header) return null;
   for (const part of header.split(';')) {
     const [key, ...rest] = part.trim().split('=');
-    if (key === SESSION_COOKIE) return decodeURIComponent(rest.join('='));
+    if (key === SESSION_COOKIE) {
+      // A malformed %-sequence throws in decodeURIComponent — treat
+      // the cookie as absent rather than taking the request down.
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return null;
+      }
+    }
   }
   return null;
 }

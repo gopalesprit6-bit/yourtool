@@ -4,6 +4,7 @@
 //
 //   node tests/test-auth.mjs
 import { mkdtemp, rm } from 'node:fs/promises';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
@@ -69,13 +70,13 @@ async function post(client, url, body) {
 
 // --- Signup validation ---
 const anon = jar();
-let res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'not-an-email', password: 'longenoughpassword' });
+let res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'not-an-email', password: 'longenoughpassword', termsAccepted: true });
 check('signup: bad email rejected', res.status, 400);
 res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'asha@example.com', password: 'short' });
 check('signup: short password rejected', res.status, 400);
 res = await post(anon, '/api/auth/signup', { name: 'Asha', email: 'asha@example.com', password: 'elevenchars' });
 check('signup: 11-char password rejected', res.status, 400);
-res = await post(anon, '/api/auth/signup', { name: '', email: 'asha@example.com', password: 'longenoughpassword' });
+res = await post(anon, '/api/auth/signup', { name: '', email: 'asha@example.com', password: 'longenoughpassword', termsAccepted: true });
 check('signup: missing name rejected', res.status, 400);
 
 // --- Signup works, session created ---
@@ -83,11 +84,22 @@ res = await post(anon, '/api/auth/signup', {
   name: 'Asha Verma',
   email: 'asha@example.com',
   password: 'longenoughpassword',
+  termsAccepted: true,
 });
 check('signup: created', res.status, 201);
 const created = await res.json();
 check('signup: plan is free', created.user.plan, 'free');
 check('signup: email kept', created.user.email, 'asha@example.com');
+
+// The Terms/Privacy checkbox is required on the page, and the
+// server enforces it too — an old or hand-rolled client cannot
+// create an account without accepting the terms.
+res = await post(jar(), '/api/auth/signup', {
+  name: 'No Terms',
+  email: 'noterms@example.com',
+  password: 'longenoughpassword',
+});
+check('signup: without termsAccepted rejected', res.status, 400);
 res = await anon.fetch(`${base}/api/auth/me`);
 const me = await res.json();
 check('me: signed in', me.signedIn, true);
@@ -97,7 +109,7 @@ check('me: signed in', me.signedIn, true);
 // saying "already exists" would let anyone check whether an email
 // has an account here. The second browser is NOT signed in.
 const anon2 = jar();
-res = await post(anon2, '/api/auth/signup', { name: 'Asha 2', email: 'asha@example.com', password: 'longenoughpassword' });
+res = await post(anon2, '/api/auth/signup', { name: 'Asha 2', email: 'asha@example.com', password: 'longenoughpassword', termsAccepted: true });
 check('signup: duplicate email answered like a signup', res.status, 201);
 const dup = await res.json();
 check('signup: duplicate gives no user', dup.user, undefined);
@@ -107,7 +119,7 @@ check('signup: duplicate does not sign in', (await res.json()).signedIn, false);
 // --- Login ---
 res = await post(anon2, '/api/auth/login', { email: 'asha@example.com', password: 'wrongpassword' });
 check('login: wrong password rejected', res.status, 401);
-res = await post(anon2, '/api/auth/login', { email: 'asha@example.com', password: 'longenoughpassword' });
+res = await post(anon2, '/api/auth/login', { email: 'asha@example.com', password: 'longenoughpassword', termsAccepted: true });
 check('login: correct password works', res.status, 200);
 res = await anon2.fetch(`${base}/api/auth/me`);
 check('me: login session works', (await res.json()).signedIn, true);
@@ -145,7 +157,7 @@ check('anon limit: upgrade hint is signup', (await res.json()).upgrade, 'signup'
 
 // Signed-up free: 2 uses, then refused with a premium hint.
 const freeUser = jar();
-await post(freeUser, '/api/auth/signup', { name: 'Free User', email: 'free@example.com', password: 'longenoughpassword' });
+await post(freeUser, '/api/auth/signup', { name: 'Free User', email: 'free@example.com', password: 'longenoughpassword', termsAccepted: true });
 for (let i = 1; i <= 2; i += 1) {
   res = await post(freeUser, '/api/use/merge', {});
   check(`free limit: use ${i} allowed`, res.status, 200);
@@ -156,7 +168,7 @@ check('free limit: upgrade hint is premium', (await res.json()).upgrade, 'premiu
 
 // Premium: 3 uses (the premium limit set above), then refused.
 const premiumUser = jar();
-const signupRes = await post(premiumUser, '/api/auth/signup', { name: 'Prem User', email: 'prem@example.com', password: 'longenoughpassword' });
+const signupRes = await post(premiumUser, '/api/auth/signup', { name: 'Prem User', email: 'prem@example.com', password: 'longenoughpassword', termsAccepted: true });
 const premId = (await signupRes.json()).user.id;
 activatePlan(db, premId, 'monthly');
 for (let i = 1; i <= 3; i += 1) {
@@ -253,6 +265,144 @@ check('admin settings: free limit read back', settings.ads.freeDailyLimit, 16);
 check('admin settings: premium limit read back', settings.ads.premiumDailyLimit, 101);
 check('admin settings: mail not configured', settings.mailConfigured, false);
 check('admin settings: users counted', settings.usersCount, 3);
+
+// --- Passwords longer than bcrypt's 72 bytes are rejected ---
+// bcrypt silently truncates past 72 bytes, so a 73-byte password
+// would really be its first 72 bytes. 72 bytes exactly still works.
+const longPass = jar();
+res = await post(longPass, '/api/auth/signup', {
+  name: 'Long Pass',
+  email: 'long72@example.com',
+  password: 'a'.repeat(73),
+});
+check('signup: 73-byte password rejected', res.status, 400);
+res = await post(longPass, '/api/auth/signup', {
+  name: 'Long Pass',
+  email: 'long72@example.com',
+  password: 'a'.repeat(72),
+  termsAccepted: true,
+});
+check('signup: 72-byte password accepted', res.status, 201);
+
+// --- A malformed session cookie is absent, not fatal ---
+// %E0%A4%A is not valid UTF-8 after %-decoding; decodeURIComponent
+// used to throw and kill the request. The user is simply signed out.
+res = await fetch(`${base}/api/auth/me`, { headers: { Cookie: 'pdfkaro_session=%E0%A4%A' } });
+check('me: malformed session cookie is 200', res.status, 200);
+check('me: malformed session cookie not signed in', (await res.json()).signedIn, false);
+res = await fetch(`${base}/api/auth/me`);
+check('me: server alive after malformed cookie', res.status, 200);
+
+// --- Admin per-tool toggles disable the browser tools server-side ---
+// Disabling merge must refuse POST /api/use/merge with 403 before
+// any daily-limit accounting; re-enabling must let it through again.
+const toggleUser = jar();
+res = await post(toggleUser, '/api/auth/signup', {
+  name: 'Toggle User',
+  email: 'toggle@example.com',
+  password: 'longenoughpassword',
+  termsAccepted: true,
+});
+check('tool toggle: user signup ok', res.status, 201);
+res = await post(admin, '/api/admin/tools/merge', { enabled: false });
+check('tool toggle: admin disables merge', res.status, 200);
+res = await post(toggleUser, '/api/use/merge', {});
+check('tool toggle: disabled merge is 403', res.status, 403);
+res = await post(admin, '/api/admin/tools/merge', { enabled: true });
+check('tool toggle: admin re-enables merge', res.status, 200);
+res = await post(toggleUser, '/api/use/merge', {});
+check('tool toggle: re-enabled merge works', res.status, 200);
+
+// --- Google OAuth: PKCE + verified email ---
+// The authorisation URL must carry a S256 code challenge, the token
+// exchange must send the matching verifier, and an unverified Google
+// email must not sign in. Google is mocked here (no test talks to it).
+process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+const realFetch = globalThis.fetch;
+let tokenBody = null;
+let userinfoProfile = {
+  sub: 'google-123',
+  email: 'oauth@example.com',
+  email_verified: true,
+  name: 'OAuth User',
+};
+globalThis.fetch = async (url, options = {}) => {
+  const target = String(url);
+  if (target === 'https://oauth2.googleapis.com/token') {
+    tokenBody = new URLSearchParams(options.body);
+    return { ok: true, json: async () => ({ access_token: 'tok', token_type: 'Bearer' }) };
+  }
+  if (target === 'https://openidconnect.googleapis.com/v1/userinfo') {
+    return { ok: true, json: async () => userinfoProfile };
+  }
+  return realFetch(url, options);
+};
+function cookiesFromResponse(res) {
+  return (res.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+}
+function cookieValue(cookies, name) {
+  return cookies
+    .split('; ')
+    .find((c) => c.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+}
+async function startGoogle() {
+  const res = await fetch(`${base}/api/auth/google`, { redirect: 'manual' });
+  return { res, location: res.headers.get('location') || '', cookies: cookiesFromResponse(res) };
+}
+{
+  const { res, location, cookies } = await startGoogle();
+  check('oauth: start redirects', res.status, 302);
+  check('oauth: redirect is accounts.google.com', location.includes('https://accounts.google.com/o/oauth2/v2/auth'), true);
+  const params = new URL(location).searchParams;
+  const challenge = params.get('code_challenge');
+  check('oauth: PKCE challenge sent', Boolean(challenge), true);
+  check('oauth: PKCE method is S256', params.get('code_challenge_method'), 'S256');
+  const verifier = cookieValue(cookies, 'pdfkaro_oauth_verifier');
+  check(
+    'oauth: challenge is sha256 of verifier',
+    challenge,
+    crypto.createHash('sha256').update(verifier).digest('base64url'),
+  );
+  const state = cookieValue(cookies, 'pdfkaro_oauth_state');
+  const cb = await fetch(`${base}/api/auth/google/callback?code=test-code&state=${state}`, {
+    redirect: 'manual',
+    headers: { Cookie: cookies },
+  });
+  check('oauth: callback redirects to account', cb.status, 302);
+  check('oauth: callback location', cb.headers.get('location'), '/account.html?google=1');
+  check('oauth: token exchange sent verifier', tokenBody?.get('code_verifier'), verifier);
+  const sessionCookie = cookiesFromResponse(cb)
+    .split('; ')
+    .find((c) => c.startsWith('pdfkaro_session='));
+  const meRes = await fetch(`${base}/api/auth/me`, { headers: { Cookie: sessionCookie } });
+  const meBody = await meRes.json();
+  check('oauth: signed in after google', meBody.signedIn, true);
+  check('oauth: google email', meBody.user.email, 'oauth@example.com');
+}
+{
+  // An unverified Google email is not proof of ownership — sign-in
+  // must fail instead of creating an account for it.
+  userinfoProfile = {
+    sub: 'google-456',
+    email: 'unverified@example.com',
+    email_verified: false,
+    name: 'Unverified',
+  };
+  const { cookies } = await startGoogle();
+  const state = cookieValue(cookies, 'pdfkaro_oauth_state');
+  const cb = await fetch(`${base}/api/auth/google/callback?code=test-code-2&state=${state}`, {
+    redirect: 'manual',
+    headers: { Cookie: cookies },
+  });
+  check('oauth: unverified email rejected', cb.status, 502);
+  const meRes = await fetch(`${base}/api/auth/me`, { headers: { Cookie: cookies } });
+  check('oauth: unverified email not signed in', (await meRes.json()).signedIn, false);
+}
+globalThis.fetch = realFetch;
+delete process.env.GOOGLE_CLIENT_ID;
+delete process.env.GOOGLE_CLIENT_SECRET;
 
 await new Promise((resolve) => server.close(resolve));
 db.close();

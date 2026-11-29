@@ -484,6 +484,10 @@ for (const tool of [
         };
       });
       await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+      // The ad only loads after cookie consent (A-M7): accept the
+      // banner first, or the panel never appears.
+      await page.waitForSelector('.cookie-banner', { timeout: 5000 });
+      await page.getByRole('button', { name: 'Accept' }).click();
       await page.waitForSelector('.custom-ad:not([hidden])', { timeout: 15000 });
       const imgSrc = await page.getAttribute('.custom-ad img', 'src');
       const badge = await page.textContent('.custom-ad-badge');
@@ -538,6 +542,10 @@ for (const tool of [
         };
       });
       await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+      // Same consent gate as the enabled test: the mock only runs
+      // after the visitor accepts the cookie banner.
+      await page.waitForSelector('.cookie-banner', { timeout: 5000 });
+      await page.getByRole('button', { name: 'Accept' }).click();
       await page.waitForFunction(() => window.__firebaseMockCalled === true, null, { timeout: 15000 });
       await new Promise((resolve) => setTimeout(resolve, 500));
       const hidden = await page.isHidden('.custom-ad');

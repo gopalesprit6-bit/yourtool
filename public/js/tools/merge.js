@@ -2,6 +2,8 @@
 import {
   applyBrand,
   checkToolUse,
+  enforceToolEnabled,
+  isToolOff,
   showUpgradePrompt,
   downloadBytes,
   readFileBytes,
@@ -21,9 +23,11 @@ const picker = setupDropZone({
   multiple: true,
   reorderable: true,
   onChange: (files) => {
-    runBtn.disabled = files.length < 2;
+    runBtn.disabled = files.length < 2 || isToolOff('merge');
   },
 });
+
+enforceToolEnabled('merge', runBtn, statusEl);
 
 runBtn.addEventListener('click', async () => {
   const files = picker.getFiles();

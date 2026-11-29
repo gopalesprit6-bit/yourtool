@@ -2,10 +2,12 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import {
   SESSION_COOKIE,
+  clearSessionCookieOptions,
   createLoginGuard,
   createSession,
   deleteSession,
   hashPassword,
+  passwordTooLong,
   readSessionCookie,
   requireAdmin,
   sessionCookieOptions,
@@ -53,7 +55,10 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
 
   router.post('/logout', adminOnly, (req, res) => {
     deleteSession(db, readSessionCookie(req));
-    res.clearCookie(SESSION_COOKIE, { path: '/' });
+    // Clear with the same flags the cookie was set with, or the
+    // browser keeps the old cookie (a Secure/HttpOnly cookie is not
+    // cleared by a plain clearCookie).
+    res.clearCookie(SESSION_COOKIE, clearSessionCookieOptions());
     res.json({ ok: true });
   });
 
@@ -210,6 +215,9 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
     if (typeof newPassword !== 'string' || newPassword.length < 12) {
       return res.status(400).json({ error: 'New password must be at least 12 characters.' });
     }
+    if (passwordTooLong(newPassword)) {
+      return res.status(400).json({ error: 'New password must be 72 bytes or less.' });
+    }
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
       await hashUserPassword(newPassword),
       user.id,
@@ -353,6 +361,9 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
     }
     if (newPassword.length < 12) {
       return res.status(400).json({ error: 'New password must be at least 12 characters' });
+    }
+    if (passwordTooLong(newPassword)) {
+      return res.status(400).json({ error: 'New password must be 72 bytes or less' });
     }
     db.prepare('UPDATE admin SET password_hash = ? WHERE id = ?').run(
       await hashPassword(newPassword),

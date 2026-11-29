@@ -261,7 +261,7 @@ export function paymentsRouter(db, { sessionSecret = '' } = {}) {
   // express.raw() on this path before the JSON parser, so req.body is
   // the raw Buffer the signature was made over. No session is needed:
   // the signature is the authentication.
-  router.post('/payments/webhook', (req, res) => {
+  router.post('/payments/webhook', async (req, res) => {
     const rawBody = rawWebhookBody(req);
     if (
       !verifyWebhookSignature(
@@ -288,19 +288,36 @@ export function paymentsRouter(db, { sessionSecret = '' } = {}) {
       if (!order) {
         console.error('Razorpay webhook: unknown order', entity.order_id);
       } else if (order.status !== 'paid') {
-        try {
-          withTransaction(db, () => {
-            db.prepare(
-              'UPDATE orders SET status = ?, razorpay_payment_id = ?, updated_at = ? WHERE id = ?',
-            ).run('paid', entity.id, new Date().toISOString(), order.id);
-            // The browser verify usually activates first; the webhook
-            // only fills in when it did not, so a plan is never
-            // extended twice for one payment.
-            const user = findUserById(db, order.user_id);
-            if (user && !isPremium(user)) activatePlan(db, order.user_id, order.plan);
-          });
-        } catch (err) {
-          console.error('Razorpay webhook: could not activate order', order.id, err.message);
+        // The signature proves Razorpay sent the event, but not that
+        // the money matches this order — a captured event for a
+        // different amount (or a stale replay) must not switch a
+        // plan on. Ask Razorpay what it knows about the payment,
+        // with exactly the same checks as POST /api/payments/verify,
+        // before activating anything.
+        const payment = await fetchPaymentFromRazorpay(entity.id);
+        if (
+          !payment ||
+          payment.status !== 'captured' ||
+          payment.amount !== order.amount_paise ||
+          payment.currency !== 'INR' ||
+          payment.order_id !== order.razorpay_order_id
+        ) {
+          console.error('Razorpay webhook: payment did not verify', entity.order_id);
+        } else {
+          try {
+            withTransaction(db, () => {
+              db.prepare(
+                'UPDATE orders SET status = ?, razorpay_payment_id = ?, updated_at = ? WHERE id = ?',
+              ).run('paid', entity.id, new Date().toISOString(), order.id);
+              // The browser verify usually activates first; the webhook
+              // only fills in when it did not, so a plan is never
+              // extended twice for one payment.
+              const user = findUserById(db, order.user_id);
+              if (user && !isPremium(user)) activatePlan(db, order.user_id, order.plan);
+            });
+          } catch (err) {
+            console.error('Razorpay webhook: could not activate order', order.id, err.message);
+          }
         }
       }
     } else if (event.event === 'payment.failed' && entity?.order_id) {
@@ -308,11 +325,13 @@ export function paymentsRouter(db, { sessionSecret = '' } = {}) {
         .prepare('SELECT * FROM orders WHERE razorpay_order_id = ?')
         .get(entity.order_id);
       if (order) {
-        db.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?').run(
-          'failed',
-          new Date().toISOString(),
-          order.id,
-        );
+        // Only an order still waiting for payment can fail. A paid
+        // (or refunded) order that later gets a failure event — a
+        // replay, or a second attempt on the same order — must keep
+        // the status it earned.
+        db.prepare(
+          "UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = 'created'",
+        ).run('failed', new Date().toISOString(), order.id);
       }
     } else {
       console.log('Ignoring Razorpay webhook event:', event.event);

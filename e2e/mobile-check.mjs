@@ -163,6 +163,78 @@ try {
   console.log(`dark-mode check failed: ${err.message}`);
 }
 
+// Offline check (A-H3): a browser tool must keep working with the
+// network off — the offline banner promises it, and checkToolUse no
+// longer refuses the run offline. Visit the merge page once online
+// so the service worker caches it, then reload with the network off
+// and confirm the page still renders from cache with its Run button
+// usable, instead of a limit error.
+try {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 2,
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+  await page.goto(`${base}/merge-pdf`, { waitUntil: 'networkidle', timeout: 30000 });
+  // Wait until the service worker has actually cached the page. The
+  // precache of the shell entries takes a while on a slow machine,
+  // and going offline before it finishes falls back to the cached
+  // home page instead (by design). Poll from Node: Playwright's
+  // waitForFunction resolves immediately for an async predicate
+  // (it treats the returned Promise as truthy), so poll with
+  // evaluate() here instead.
+  const cacheDeadline = Date.now() + 30000;
+  for (;;) {
+    const cached = await page.evaluate(async () => {
+      try {
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name);
+          if (await cache.match('/merge-pdf')) return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    });
+    if (cached) break;
+    if (Date.now() > cacheDeadline) {
+      throw new Error('timed out waiting for /merge-pdf to be cached');
+    }
+    await page.waitForTimeout(500);
+  }
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForTimeout(800);
+  const offline = await page.evaluate(() => ({
+    onLine: navigator.onLine,
+    title: document.title,
+    // The Run button starts disabled until two files are picked, so
+    // presence (not enabled state) is what this check can assert.
+    hasRunBtn: !!document.getElementById('run-btn'),
+    hasDropZone: !!document.getElementById('drop-zone'),
+    bodyText: document.body ? document.body.innerText : '',
+  }));
+  const realErrors = errors.filter((e) => !isEnvNoise(e));
+  console.log(
+    `offline merge: onLine=${offline.onLine} title=${JSON.stringify(offline.title)} hasRunBtn=${offline.hasRunBtn} hasDropZone=${offline.hasDropZone} errors=${realErrors.length}`,
+  );
+  if (offline.onLine !== false) problems.push('offline merge: navigator.onLine is not false with the network off');
+  if (!offline.title) problems.push('offline merge: page did not render from cache while offline');
+  if (!offline.hasRunBtn || !offline.hasDropZone) problems.push('offline merge: tool UI missing while offline');
+  if (offline.bodyText.includes("used today's 5 free uses")) {
+    problems.push('offline merge: page shows the false daily-limit message while offline');
+  }
+  if (realErrors.length) problems.push(`offline merge: ${realErrors.length} page error(s): ${realErrors.slice(0, 3).join(' | ')}`);
+  await context.close();
+} catch (err) {
+  console.log(`offline check failed: ${err.message}`);
+  problems.push(`offline merge: check failed — ${err.message}`);
+}
+
 await browser.close();
 await new Promise((resolve) => server.close(resolve));
 await rm(dir, { recursive: true, force: true });
