@@ -1,6 +1,6 @@
 // PM2 process file for PDFKaro (production).
 //
-//   pm2 start ecosystem.config.js
+//   pm2 start ecosystem.config.cjs
 //   pm2 save            # remember the process list across reboots
 //   pm2 startup         # prints the command that hooks PM2 into boot
 //

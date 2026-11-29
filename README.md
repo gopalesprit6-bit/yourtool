@@ -344,7 +344,7 @@ process ever grows past 512 MB):
 npm install -g pm2
 pm2 start ecosystem.config.cjs
 pm2 save
-pm2 startup   # prints a command — run it once, it makes PM2 start on boot
+pm2 startup   # Linux only — prints a command that makes PM2 start on boot. On Windows it does not apply: after a reboot run `pm2 resurrect` from the project folder instead.
 pm2 install pm2-logrotate   # keeps the logs from growing forever
 pm2 set pm2-logrotate:max_size 10M
 pm2 status    # shows the process; pm2 logs pdfkaro shows the log
@@ -375,9 +375,14 @@ sudo systemctl restart pdfkaro   # after a code update
 On the PC the server runs under PM2 too (`pm2 start
 ecosystem.config.cjs` from the project folder, which runs
 `scripts/start-prod.js` with `NODE_ENV=production`), so a crash
-restarts itself after 3 seconds. If the PC itself restarts, start it
-again the same way — or add a Task Scheduler task that runs
-`pm2 start ecosystem.config.cjs` at logon. The old way (`npm start`
+restarts itself after 3 seconds (verified 29 Nov 2026: killing the
+node process brought it back under PM2, restarts: 1, status online).
+If the PC itself restarts, run `pm2 resurrect` once from the project
+folder — the process list is saved (`pm2 save`), so it comes back.
+A Task Scheduler logon task for this could NOT be created from the
+agent session (Windows answered "Access is denied" for an ONLOGON
+trigger); create it by hand from an elevated prompt if wanted, or
+just run `pm2 resurrect` after a reboot. The old way (`npm start`
 in a console window) is dev mode: no HSTS, no Secure cookies, and no
 auto-restart — do not use it any more.
 
