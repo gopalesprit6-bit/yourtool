@@ -3,19 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>File Converter — YourTool</title>
-  <meta name="description" content="File Converter on YourTool — coming soon. Free PDF and everyday tools that run in your browser in the meantime.>
+  <title>File Converter Online — Free | YourTool</title>
+  <meta name="description" content="Convert images to PNG, JPG or WebP, CSV to JSON, JSON to CSV and Markdown to HTML online for free, in your browser. No upload, no sign-up.">
   <script>
-  // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in ../js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
   <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/tools-hub.css">
   <link rel="manifest" href="../manifest.json">
   <meta name="theme-color" content="#0f5257">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+
+  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/convert.html">
+  <meta property="og:title" content="File Converter Online — Free | YourTool">
+  <meta property="og:description" content="Convert images to PNG, JPG or WebP, CSV to JSON, JSON to CSV and Markdown to HTML online for free, in your browser. No upload, no sign-up.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/convert.html">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "File Converter Online \u2014 Free | YourTool", "description": "Convert images to PNG, JPG or WebP, CSV to JSON, JSON to CSV and Markdown to HTML online for free, in your browser. No upload, no sign-up.", "url": "https://gopalesprit6-bit.github.io/yourtool/public/tools/convert.html", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Web", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "provider": {"@type": "Organization", "name": "Gopal Kumar"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://gopalesprit6-bit.github.io/yourtool/public/"}, {"@type": "ListItem", "position": 2, "name": "Tools Hub", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html"}, {"@type": "ListItem", "position": 3, "name": "File Converter", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools/convert.html"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Which files can I convert here?", "acceptedAnswer": {"@type": "Answer", "text": "Images to PNG, JPG or WebP; CSV to JSON; JSON to CSV; and Markdown to an HTML page. Everything runs in your browser."}}, {"@type": "Question", "name": "What about PDF, Word, Excel or video?", "acceptedAnswer": {"@type": "Answer", "text": "Use the dedicated tools: PDF to Word, JPG to PDF, the spreadsheet editor and the video trimmer are linked below. Converting those formats well needs their own tool, so this page does not pretend to do it."}}, {"@type": "Question", "name": "Is my file uploaded?", "acceptedAnswer": {"@type": "Answer", "text": "No. The conversion happens on your device and the result downloads straight from the page."}}]}]}</script>
 </head>
-<body>
+<body data-tool="file-converter">
 <header class="site-header">
   <a class="logo" href="../index.html">YourTool</a>
   <nav>
@@ -29,10 +35,42 @@
   </nav>
 </header>
   <main>
+    <p class="hint"><a href="../tools-hub.html">Tools Hub</a> / Files</p>
     <h1>File Converter</h1>
-    <p class="lede">Converting between document, audio and video formats is not available on YourTool yet. It needs heavier processing than a browser tab can do well today, so rather than offer a broken tool, I am leaving it out until it can run properly on your device.</p>
-    <p>In the meantime, the PDF tools and the <a href="../tools-hub.html">Tools Hub</a> all run in your browser and are free to use — your files never leave your device.</p>
-    <p><a class="btn-primary" href="../index.html">Browse the tools</a></p>
+    <p class="lede">Convert images, CSV, JSON and Markdown files right in your browser — pick a file, choose the format, download the result.</p>
+    <section class="tool-panel" id="tool-panel">
+      <div id="panel-body"></div>
+    </section>
+    <section class="how-it-works">
+      <h2 data-i18n="common.howItWorks">How it works</h2>
+      <ol>
+        <li>Pick an image, CSV, JSON or Markdown file.</li>
+        <li>Choose the output format.</li>
+        <li>Click Convert and the converted file downloads.</li>
+      </ol>
+    </section>
+    <section class="how-it-works">
+      <h2>When it helps</h2>
+      <p>Quick format changes without installing software or uploading private files to a server.</p>
+      <h2>Common questions</h2>
+      <h3>Which files can I convert here?</h3>
+      <p>Images to PNG, JPG or WebP; CSV to JSON; JSON to CSV; and Markdown to an HTML page. Everything runs in your browser.</p>
+      <h3>What about PDF, Word, Excel or video?</h3>
+      <p>Use the dedicated tools: PDF to Word, JPG to PDF, the spreadsheet editor and the video trimmer are linked below. Converting those formats well needs their own tool, so this page does not pretend to do it.</p>
+      <h3>Is my file uploaded?</h3>
+      <p>No. The conversion happens on your device and the result downloads straight from the page.</p>
+    </section>
+    <section class="how-it-works">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="pdf-to-word.html">PDF to Word</a></li>
+        <li><a href="jpg-to-pdf.html">JPG to PDF</a></li>
+        <li><a href="image-converter.html">Image Converter</a></li>
+        <li><a href="universal-file-opener.html">Universal File Opener</a></li>
+        <li><a href="../tools-hub.html">All tools</a></li>
+      </ul>
+    </section>
+    <p class="privacy-note" data-i18n="common.privacyBrowser">Your files never leave your device. Everything on this page runs in your browser — nothing is uploaded, and closing the tab deletes your files from memory.</p>
   </main>
 <footer class="site-footer">
   <div class="footer-inner">
@@ -64,6 +102,7 @@
     <span data-i18n="footer.noAccount">No account needed. Nothing is uploaded.</span>
   </div>
 </footer>
+  <script type="module" src="../js/tools-hub.js"></script>
 <script type="module" src="../js/site.js"></script>
 </body>
 </html>

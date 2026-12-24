@@ -272,7 +272,7 @@ const SLUGS = {
   'url-codec': 'url-encode-decode', 'unit': 'unit-converter',
   'percentage': 'percentage-calculator', 'emi': 'emi-calculator',
   'age': 'age-calculator', 'yt-title': 'youtube-title-counter',
-  'hashtag': 'hashtag-generator', 'invoice': 'invoice-generator',
+  'hashtag': 'hashtag-generator', 'invoice': 'invoice-generator', 'ocr': 'ocr',
 };
 
 // ---------- batch 2 tools ----------
@@ -450,7 +450,7 @@ const BATCH2 = [
       b.append(t, el('button', { class: 'primary', type: 'button', onclick: async () => {
         if (!t.value.trim()) { out.textContent = 'Type a link or text first.'; return; }
         try {
-          if (!window.QRCode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js');
+          if (!window.QRCode) { const m = await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm'); window.QRCode = m.default || m; }
           img.src = await window.QRCode.toDataURL(t.value.trim(), { width: 512, margin: 2 });
           out.textContent = 'Done — right-click or long-press the QR code to save it.';
         } catch (e) { out.textContent = e.message; }
@@ -4236,7 +4236,7 @@ const BATCH7 = [
         if (!s) { out.textContent = 'That UPI ID does not look right. It should look like name@bank.'; return; }
         out.textContent = 'Generating…';
         try {
-          if (!window.QRCode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js');
+          if (!window.QRCode) { const m = await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm'); window.QRCode = m.default || m; }
           img.src = await window.QRCode.toDataURL(s, { width: 512, margin: 2 });
           out.textContent = 'Done. Test it with a ₹1 payment from another phone before printing. Right-click or long-press the QR code to save it.\nPayment string: ' + s;
         } catch (e) { out.textContent = 'Could not load the QR library — check your connection and try again. Your UPI ID was not sent anywhere.'; }
@@ -4387,7 +4387,7 @@ async function b8Qr(b, payload, out, img, okMsg) {
   if (!payload) return;
   out.textContent = 'Generating…';
   try {
-    if (!window.QRCode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js');
+    if (!window.QRCode) { const m = await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm'); window.QRCode = m.default || m; }
     img.src = await window.QRCode.toDataURL(payload, { width: 512, margin: 2 });
     out.textContent = okMsg;
   } catch (e) {
@@ -5410,7 +5410,7 @@ const BATCH9 = [
         }
         out.textContent = 'New ' + diff.value + ' puzzle ready. Fill every row, column and 3×3 box with 1–9, then press “Check my answers”.';
       };
-      const cellValues = () => grid.children.map((cell) => parseInt(cell.value, 10) || 0);
+      const cellValues = () => [...grid.children].map((cell) => parseInt(cell.value, 10) || 0);
       const check = () => {
         const v = cellValues();
         const empty = v.filter((x) => !x).length;
@@ -5428,7 +5428,7 @@ const BATCH9 = [
       b.append(el('button', { class: 'primary', type: 'button', onclick: newPuzzle }, 'New puzzle'),
         el('button', { type: 'button', onclick: check }, 'Check my answers'),
         el('button', { type: 'button', onclick: () => {
-          grid.children.forEach((cell, i) => { cell.value = String(solution[Math.floor(i / 9)][i % 9]); });
+          [...grid.children].forEach((cell, i) => { cell.value = String(solution[Math.floor(i / 9)][i % 9]); });
           out.textContent = 'Solution shown. Press “New puzzle” to play again.';
         } }, 'Show solution'), grid, out);
       diff.addEventListener('change', newPuzzle);
@@ -5457,7 +5457,7 @@ const BATCH9 = [
         return best;
       };
       const render = (msg) => {
-        grid.children.forEach((cell, i) => { cell.textContent = board[i] || '·'; });
+        [...grid.children].forEach((cell, i) => { cell.textContent = board[i] || '·'; });
         out.textContent = (msg || 'Your turn — you are X.') +
           '\nScore — You: ' + score.you + ' · Computer: ' + score.computer + ' · Draws: ' + score.draws;
       };
@@ -8777,7 +8777,7 @@ const EDITORS = [
       let fileName = 'document';
       const stats = el('p'); stats.style.fontSize = '.92rem';
       const updateStats = () => {
-        const text = doc.innerText.replace(/\u00a0/g, ' ').trim();
+        const text = (doc.innerText || doc.textContent || '').replace(/\u00a0/g, ' ').trim();
         const words = text ? text.split(/\s+/).length : 0;
         const chars = text.replace(/\s/g, '').length;
         const sentences = (text.match(/[^.!?]+[.!?]+/g) || []).length;
@@ -8948,10 +8948,10 @@ const EDITORS = [
           out.textContent = 'Done — HTML downloaded, pictures included. It opens in any browser and can be pasted into Word or Google Docs.';
         }),
         edBtn('Download plain text', () => {
-          download(new Blob([doc.innerText], { type: 'text/plain;charset=utf-8' }), fileName + '.txt');
+          download(new Blob([doc.innerText || doc.textContent || ''], { type: 'text/plain;charset=utf-8' }), fileName + '.txt');
           out.textContent = 'Done — plain text downloaded (formatting removed).';
         }),
-        copyBtn(() => doc.innerText));
+        copyBtn(() => doc.innerText || doc.textContent || ''));
       updateStats();
       b.append(stats, out);
     } },
@@ -13258,7 +13258,7 @@ const BATCH14 = [
           ctx.setLineDash([]);
           ctx.fillStyle = row % 2 === 0 ? 'rgba(60,90,130,0.28)' : 'rgba(60,90,130,0.10)';
           let line = '';
-          while (ctx.measureText(line).width < 1020) line += words.join('  ') + '  ';
+          while (ctx.measureText(line).width < 1020 && line.length < 400) line += words.join('  ') + '  ';
           ctx.fillText(line.trim(), 80, y - 6);
         }
       };
@@ -16341,6 +16341,78 @@ const BATCH17 = [
 ];
 TOOLS.push(...BATCH17);
 for (const t of BATCH17) SLUGS[t.id] = t.page;
+// ---------- file converter (audit addition) ----------
+// Original code: image re-encode via canvas, CSV<->JSON, Markdown->HTML
+// via marked (MIT, loaded on demand). Document/video formats are routed
+// to the dedicated tools instead of pretending to convert them here.
+const FILE_CONVERTER = [
+  { id: 'file-converter', cat: 'Files', name: 'File Converter', desc: 'Convert images (PNG, JPG, WebP), CSV to JSON, JSON to CSV and Markdown to HTML in your browser.', page: 'convert', run: (b) => {
+      const file = el('input', { type: 'file', accept: 'image/*,.csv,.json,.md,.markdown,.txt' });
+      const format = el('select', {});
+      const out = el('output', {}, 'Pick an image, CSV, JSON or Markdown file, choose the output format, then convert. For PDF, Word, Excel and PowerPoint, use the dedicated tools linked below the converter.');
+      const setFormats = () => {
+        const f = file.files && file.files[0];
+        const ext = f ? (f.name.split('.').pop() || '').toLowerCase() : '';
+        const opts = !f ? [['', 'Pick a file first']]
+          : f.type.startsWith('image/') ? [['image/png', 'PNG image'], ['image/jpeg', 'JPG image'], ['image/webp', 'WebP image']]
+          : ext === 'csv' ? [['json', 'JSON']]
+          : ext === 'json' ? [['csv', 'CSV']]
+          : (ext === 'md' || ext === 'markdown') ? [['html', 'HTML page']]
+          : [['txt', 'Plain text (copy)']];
+        format.textContent = '';
+        for (const [v, t] of opts) format.append(el('option', { value: v }, t));
+        if (f) out.textContent = 'Ready: ' + f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB). Choose the output format and convert.';
+      };
+      file.addEventListener('change', setFormats); setFormats();
+      const run = el('button', { class: 'primary', type: 'button' }, 'Convert & download');
+      run.onclick = async () => {
+        const f = file.files && file.files[0];
+        if (!f) { out.textContent = 'Please pick a file first.'; return; }
+        const base = f.name.replace(/\.[^.]+$/, '');
+        try {
+          if (f.type.startsWith('image/')) {
+            const bmp = await createImageBitmap(f);
+            const canvas = el('canvas', { width: bmp.width, height: bmp.height });
+            const ctx = canvas.getContext('2d');
+            if (format.value === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, bmp.width, bmp.height); }
+            ctx.drawImage(bmp, 0, 0);
+            const ext = format.value.split('/')[1].replace('jpeg', 'jpg');
+            canvas.toBlob((blob) => {
+              if (!blob) { out.textContent = 'Could not convert that image in this browser.'; return; }
+              download(blob, base + '.' + ext);
+              out.textContent = 'Done: ' + bmp.width + 'x' + bmp.height + 'px ' + ext.toUpperCase() + ', ' + Math.max(1, Math.round(blob.size / 1024)) + ' KB downloaded.';
+            }, format.value, 0.92);
+          } else if (format.value === 'json') {
+            const rows = (await f.text()).trim().split(/\r?\n/).map((l) => l.split(','));
+            const head = rows[0];
+            const data = rows.slice(1).filter((r) => r.length > 1 || r[0]).map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] || '').trim()])));
+            download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), base + '.json');
+            out.textContent = 'Done: ' + data.length + ' row(s) converted to JSON.';
+          } else if (format.value === 'csv') {
+            const data = JSON.parse(await f.text());
+            const arr = Array.isArray(data) ? data : [data];
+            const keys = [...new Set(arr.flatMap((o) => Object.keys(o || {})))];
+            const esc = (v) => { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+            const csv = [keys.join(','), ...arr.map((o) => keys.map((k) => esc(o[k])).join(','))].join('\n');
+            download(new Blob([csv], { type: 'text/csv' }), base + '.csv');
+            out.textContent = 'Done: ' + arr.length + ' record(s) converted to CSV.';
+          } else if (format.value === 'html') {
+            if (!window.marked) await loadScript('https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js');
+            const html = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>' + base + '</title></head><body>\n' + window.marked.parse(await f.text()) + '\n</body></html>';
+            download(new Blob([html], { type: 'text/html' }), base + '.html');
+            out.textContent = 'Done: Markdown converted to an HTML page.';
+          } else {
+            download(new Blob([await f.text()], { type: 'text/plain' }), base + '.txt');
+            out.textContent = 'Done: saved as plain text.';
+          }
+        } catch (e) { out.textContent = 'Could not convert that file: ' + e.message; }
+      };
+      b.append(el('label', {}, 'File'), file, el('label', {}, 'Convert to'), format, run, out);
+    } },
+];
+TOOLS.push(...FILE_CONVERTER);
+for (const t of FILE_CONVERTER) SLUGS[t.id] = t.page;
+
 // ---------- gap-closing batch: PDF to Word ----------
 // Original code. PDF.js (Apache-2.0) reads the text layer; JSZip (MIT)
 // packs the .docx. No other library is involved.
