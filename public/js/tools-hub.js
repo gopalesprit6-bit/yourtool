@@ -5995,6 +5995,1117 @@ const BATCH9 = [
 TOOLS.push(...BATCH9);
 for (const t of BATCH9) SLUGS[t.id] = t.page;
 
+// ---------- editors & universal reader batch ----------
+// Third-party libraries are loaded lazily, only when a tool needs them, from
+// pinned CDN versions. Licences and attribution: docs/open-source-credits.md
+//   PDF.js 3.11.174 (Apache-2.0, Mozilla) · mammoth 1.8.0 (BSD-2-Clause)
+//   SheetJS xlsx 0.18.5 (Apache-2.0) · JSZip 3.10.1 (MIT option elected)
+//   marked 12.0.2 (MIT) · @cantoo/pdf-lib 2.11.1 (MIT)
+// EPUB, PPTX, code highlighting and video trimming use original code on top of
+// JSZip / native browser APIs — no other library is involved.
+const ED_CDN = {
+  pdfjs: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
+  pdfWorker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+  mammoth: 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js',
+  xlsx: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  jszip: 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
+  marked: 'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js',
+};
+async function edLib(globalName, url, label) {
+  if (!window[globalName]) {
+    try { await loadScript(url); } catch (e) {
+      throw new Error('Could not load the ' + label + ' library from the CDN. Check your internet connection and try again — your file was not sent anywhere.');
+    }
+  }
+  if (!window[globalName]) throw new Error('The ' + label + ' library loaded but did not start. Please reload the page and try again.');
+  return window[globalName];
+}
+const edPdfjs = async () => {
+  const lib = await edLib('pdfjsLib', ED_CDN.pdfjs, 'PDF.js');
+  lib.GlobalWorkerOptions.workerSrc = ED_CDN.pdfWorker;
+  return lib;
+};
+const edEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const edSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
+const edTime = (s) => { if (!isFinite(s) || s < 0) s = 0; const m = Math.floor(s / 60), sec = Math.floor(s % 60); return m + ':' + String(sec).padStart(2, '0'); };
+const edExt = (name) => (String(name).split('.').pop() || '').toLowerCase();
+const edBase = (name) => String(name).replace(/\.[^.]+$/, '') || 'file';
+function edBtn(label, onclick, primary) {
+  return el('button', { type: 'button', class: primary ? 'primary' : '', onclick }, label);
+}
+function edRow(b, ...nodes) {
+  const r = el('div'); r.style.display = 'flex'; r.style.flexWrap = 'wrap'; r.style.gap = '.5rem'; r.style.margin = '.6rem 0';
+  r.append(...nodes); b.append(r); return r;
+}
+function edDrop(b, accept, label, onFile) {
+  const input = el('input', { type: 'file', accept: accept || '' });
+  const zone = el('div', {}, label || 'Drag and drop a file here, or pick one below.');
+  zone.style.border = '2px dashed currentColor'; zone.style.borderRadius = '10px';
+  zone.style.padding = '1.2rem'; zone.style.textAlign = 'center'; zone.style.margin = '.6rem 0'; zone.style.opacity = '.85';
+  const pick = (f) => { if (f) onFile(f); };
+  input.addEventListener('change', () => pick(input.files[0]));
+  for (const ev of ['dragenter', 'dragover']) zone.addEventListener(ev, (e) => { e.preventDefault(); zone.style.opacity = '1'; });
+  for (const ev of ['dragleave', 'drop']) zone.addEventListener(ev, (e) => { e.preventDefault(); zone.style.opacity = '.85'; });
+  zone.addEventListener('drop', (e) => pick(e.dataTransfer && e.dataTransfer.files[0]));
+  b.append(zone, el('label', {}, 'Choose file'), input);
+  return input;
+}
+function edSanitizeHtml(html) {
+  const doc = new DOMParser().parseFromString(String(html), 'text/html');
+  doc.querySelectorAll('script,iframe,object,embed,form,link,meta,base,style').forEach((n) => n.remove());
+  doc.querySelectorAll('*').forEach((n) => {
+    for (const a of [...n.attributes]) {
+      const v = a.value.trim().toLowerCase();
+      if (a.name.toLowerCase().startsWith('on') || ((a.name === 'href' || a.name === 'src') && (v.startsWith('javascript:') || v.startsWith('data:text/html')))) n.removeAttribute(a.name);
+    }
+  });
+  return doc.body.innerHTML;
+}
+function edViewerBox(b) {
+  const box = el('div');
+  box.style.border = '1px solid currentColor'; box.style.borderRadius = '10px';
+  box.style.padding = '1rem'; box.style.marginTop = '.8rem'; box.style.overflowX = 'auto';
+  box.style.maxHeight = '75vh'; box.style.overflowY = 'auto';
+  b.append(box); return box;
+}
+// __PURE_START__
+function edCsvParse(text, delim) {
+  const rows = []; let row = [], cell = '', quoted = false;
+  const src = String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else cell += c;
+    } else if (c === '"' && cell === '') quoted = true;
+    else if (c === delim) { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.length > 1 || (r[0] != null && String(r[0]).trim() !== ''));
+}
+function edCsvStringify(rows, delim) {
+  const q = (v) => { const s = String(v == null ? '' : v); return /["\n]/.test(s) || s.includes(delim) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return rows.map((r) => r.map(q).join(delim)).join('\r\n') + '\r\n';
+}
+function edDetectDelim(text) {
+  const first = String(text).split(/\r?\n/)[0] || '';
+  let best = ',', bestN = -1;
+  for (const d of [',', ';', '\t', '|']) { const n = first.split(d).length - 1; if (n > bestN) { bestN = n; best = d; } }
+  return best;
+}
+function edSortKeys(value) {
+  if (Array.isArray(value)) return value.map(edSortKeys);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const k of Object.keys(value).sort()) out[k] = edSortKeys(value[k]);
+    return out;
+  }
+  return value;
+}
+function edWavBlob(channels, sampleRate, startSec, endSec, fadeIn, fadeOut) {
+  const start = Math.max(0, Math.floor(startSec * sampleRate));
+  const end = Math.min(channels[0].length, Math.floor(endSec * sampleRate));
+  const frames = Math.max(0, end - start);
+  const nCh = channels.length;
+  const buf = new ArrayBuffer(44 + frames * nCh * 2);
+  const v = new DataView(buf);
+  const wstr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  wstr(0, 'RIFF'); v.setUint32(4, 36 + frames * nCh * 2, true); wstr(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, nCh, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * nCh * 2, true);
+  v.setUint16(32, nCh * 2, true); v.setUint16(34, 16, true); wstr(36, 'data');
+  v.setUint32(40, frames * nCh * 2, true);
+  const fadeFrames = Math.floor(0.5 * sampleRate);
+  let off = 44;
+  for (let i = 0; i < frames; i++) {
+    let gain = 1;
+    if (fadeIn && i < fadeFrames) gain = Math.min(gain, i / fadeFrames);
+    if (fadeOut && frames - i < fadeFrames) gain = Math.min(gain, (frames - i) / fadeFrames);
+    for (let ch = 0; ch < nCh; ch++) {
+      const s = Math.max(-1, Math.min(1, channels[ch][start + i] * gain));
+      v.setInt16(off, s < 0 ? s * 32768 : s * 32767, true); off += 2;
+    }
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+function edXmlText(xml, localName) {
+  const out = []; const re = new RegExp('<(?:[A-Za-z0-9]+:)?' + localName + '(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[A-Za-z0-9]+:)?' + localName + '>', 'g');
+  let m;
+  while ((m = re.exec(String(xml)))) out.push(m[1].replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&'));
+  return out;
+}
+// __PURE_END__
+async function edRenderPdfPages(file, box, out, maxPages) {
+  const pdfjs = await edPdfjs();
+  const data = await file.arrayBuffer();
+  const pdf = await pdfjs.getDocument({ data }).promise;
+  const total = pdf.numPages;
+  const show = Math.min(total, maxPages || 30);
+  box.textContent = '';
+  for (let p = 1; p <= show; p++) {
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale: 1 });
+    const scale = Math.min(1.6, 820 / viewport.width);
+    const vp = page.getViewport({ scale });
+    const canvas = el('canvas', { width: Math.floor(vp.width), height: Math.floor(vp.height) });
+    canvas.style.maxWidth = '100%'; canvas.style.height = 'auto'; canvas.style.display = 'block';
+    canvas.style.margin = '0 auto .8rem'; canvas.style.background = '#fff';
+    box.append(el('p', {}, 'Page ' + p + ' of ' + total), canvas);
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  }
+  out.textContent = total > show
+    ? 'Showing the first ' + show + ' of ' + total + ' pages so the tab stays fast. The file itself is unchanged.'
+    : 'Done — ' + total + ' page(s) rendered in your browser. Nothing was uploaded.';
+  return pdf;
+}
+async function edDocxHtml(file) {
+  const mammoth = await edLib('mammoth', ED_CDN.mammoth, 'mammoth');
+  const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
+  return { html: edSanitizeHtml(result.value), warnings: (result.messages || []).length };
+}
+async function edWorkbook(file) {
+  const XLSX = await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  return { XLSX, wb };
+}
+const edSheetRows = (XLSX, wb, name) =>
+  XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false });
+function edTablePreview(box, rows, maxRows, maxCols) {
+  box.textContent = '';
+  const table = el('table'); table.style.borderCollapse = 'collapse'; table.style.fontSize = '.9rem';
+  const showR = Math.min(rows.length, maxRows || 100);
+  for (let r = 0; r < showR; r++) {
+    const tr = el('tr');
+    const cols = Math.min(rows[r].length, maxCols || 20);
+    for (let c = 0; c < cols; c++) {
+      const td = el(r === 0 ? 'th' : 'td', {}, String(rows[r][c] == null ? '' : rows[r][c]));
+      td.style.border = '1px solid currentColor'; td.style.padding = '.25rem .5rem'; td.style.textAlign = 'left';
+      tr.append(td);
+    }
+    table.append(tr);
+  }
+  box.append(table);
+  if (rows.length > showR) box.append(el('p', {}, 'Showing ' + showR + ' of ' + rows.length + ' rows.'));
+}
+async function edPptxSlides(file) {
+  const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+  const zip = await JSZip.loadAsync(file);
+  const names = Object.keys(zip.files)
+    .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+    .sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
+  if (!names.length) throw new Error('No slides were found inside this file. It may not be a PowerPoint (.pptx) file, or it may be the older .ppt format, which browsers cannot read.');
+  const slides = [];
+  for (const n of names) {
+    const xml = await zip.file(n).async('string');
+    const paras = xml.split(/<a:p[ >]/).slice(1).map((chunk) => edXmlText(chunk, 't').join('')).filter((s) => s.trim());
+    slides.push(paras.length ? paras : edXmlText(xml, 't'));
+  }
+  const media = Object.keys(zip.files).filter((n) => /^ppt\/media\//.test(n) && /\.(png|jpe?g|gif|webp)$/i.test(n));
+  return { zip, slides, media };
+}
+async function edEpubChapters(file) {
+  const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+  const zip = await JSZip.loadAsync(file);
+  const container = zip.file('META-INF/container.xml');
+  if (!container) throw new Error('This does not look like an EPUB file (no META-INF/container.xml inside).');
+  const cXml = await container.async('string');
+  const opfPath = (cXml.match(/full-path="([^"]+)"/) || [])[1];
+  if (!opfPath || !zip.file(opfPath)) throw new Error('The EPUB package file could not be found inside this book.');
+  const opf = await zip.file(opfPath).async('string');
+  const baseDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+  const manifest = {};
+  for (const m of opf.matchAll(/<item\s[^>]*>/g)) {
+    const id = (m[0].match(/\bid="([^"]+)"/) || [])[1];
+    const href = (m[0].match(/\bhref="([^"]+)"/) || [])[1];
+    if (id && href) manifest[id] = decodeURIComponent(href);
+  }
+  const spine = [...opf.matchAll(/<itemref\s[^>]*\bidref="([^"]+)"/g)].map((m) => manifest[m[1]]).filter(Boolean);
+  if (!spine.length) throw new Error('No readable chapters were listed in this EPUB.');
+  const chapters = [];
+  for (const href of spine) {
+    const entry = zip.file(baseDir + href) || zip.file(href);
+    if (!entry) continue;
+    const raw = await entry.async('string');
+    const body = (raw.match(/<body[^>]*>([\s\S]*?)<\/body>/i) || [])[1] || raw;
+    chapters.push({ href, html: edSanitizeHtml(body) });
+  }
+  if (!chapters.length) throw new Error('The chapters listed in this EPUB could not be read.');
+  return chapters;
+}
+
+const EDITORS = [
+  { id: 'universal-file-opener', cat: 'Editors & Viewers', name: 'Universal File Opener / Reader', desc: 'Open PDF, Word, Excel, PowerPoint, text, CSV, JSON, images, audio, video, ZIP and EPUB files in your browser.', page: 'universal-file-opener', run: (b) => {
+      const out = b8Out(b); out.textContent = 'Drop a file above. It is opened on this device only — nothing is uploaded.';
+      const box = edViewerBox(b); box.hidden = true;
+      const showText = (text) => { box.hidden = false; box.textContent = ''; const pre = el('pre', {}, text.slice(0, 200000)); pre.style.whiteSpace = 'pre-wrap'; pre.style.wordBreak = 'break-word'; box.append(pre); };
+      const open = async (file) => {
+        const ext = edExt(file.name);
+        box.hidden = false; box.textContent = '';
+        out.textContent = 'Opening ' + file.name + ' (' + edSize(file.size) + ')…';
+        try {
+          if (ext === 'pdf' || file.type === 'application/pdf') { await edRenderPdfPages(file, box, out, 30); }
+          else if (ext === 'docx') { const r = await edDocxHtml(file); box.innerHTML = r.html || '<p>(No readable text found.)</p>'; out.textContent = 'Word document rendered as web text. Layout, fonts and page breaks may differ from Word.' + (r.warnings ? ' ' + r.warnings + ' part(s) could not be converted exactly.' : ''); }
+          else if (['xlsx', 'xls', 'ods'].includes(ext)) {
+            const { XLSX, wb } = await edWorkbook(file);
+            const sel = el('select');
+            for (const n of wb.SheetNames) sel.append(el('option', { value: n }, n));
+            const holder = el('div');
+            const draw = () => edTablePreview(holder, edSheetRows(XLSX, wb, sel.value), 100, 20);
+            sel.addEventListener('change', draw);
+            box.append(el('label', {}, 'Sheet'), sel, holder); draw();
+            out.textContent = 'Spreadsheet opened: ' + wb.SheetNames.length + ' sheet(s). Values are shown; formulas are not recalculated.';
+          }
+          else if (ext === 'pptx') {
+            const { slides } = await edPptxSlides(file);
+            slides.forEach((paras, i) => { box.append(el('h3', {}, 'Slide ' + (i + 1))); for (const p of paras) box.append(el('p', {}, p)); if (!paras.length) box.append(el('p', {}, '(No text on this slide.)')); });
+            out.textContent = 'Presentation opened: ' + slides.length + ' slide(s), text only. Design, animations and speaker notes are not shown — use the Presentation Viewer for slide images too.';
+          }
+          else if (ext === 'epub') {
+            const chapters = await edEpubChapters(file);
+            let i = 0;
+            const holder = el('div'); const label = el('p');
+            const draw = () => { holder.innerHTML = chapters[i].html; label.textContent = 'Chapter ' + (i + 1) + ' of ' + chapters.length; };
+            box.append(label, holder);
+            edRow(box, edBtn('← Previous chapter', () => { i = Math.max(0, i - 1); draw(); }),
+              edBtn('Next chapter →', () => { i = Math.min(chapters.length - 1, i + 1); draw(); }));
+            draw();
+            out.textContent = 'EPUB opened: ' + chapters.length + ' chapter(s). Book images and styling may be simplified.';
+          }
+          else if (ext === 'zip') {
+            const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+            const zip = await JSZip.loadAsync(file);
+            const names = Object.keys(zip.files).filter((n) => !zip.files[n].dir);
+            box.append(el('p', {}, names.length + ' file(s) inside. Use the Archive Explorer to preview and extract them.'));
+            const ul = el('ul');
+            for (const n of names.slice(0, 500)) ul.append(el('li', {}, n));
+            box.append(ul);
+            out.textContent = 'ZIP archive listed. Nothing was extracted or uploaded.';
+          }
+          else if (['txt', 'log', 'xml', 'html', 'htm', 'js', 'css', 'py', 'java', 'c', 'cpp', 'ini', 'yml', 'yaml'].includes(ext) || file.type.startsWith('text/')) {
+            showText(await file.text());
+            out.textContent = 'Text file opened. HTML is shown as source code, not run.';
+          }
+          else if (ext === 'md' || ext === 'markdown') {
+            const marked = await edLib('marked', ED_CDN.marked, 'marked');
+            box.innerHTML = edSanitizeHtml(marked.parse(await file.text()));
+            out.textContent = 'Markdown rendered. Scripts inside the file are removed for safety.';
+          }
+          else if (ext === 'csv' || ext === 'tsv') {
+            const text = await file.text();
+            edTablePreview(box, edCsvParse(text, ext === 'tsv' ? '\t' : edDetectDelim(text)), 100, 20);
+            out.textContent = 'CSV opened as a table.';
+          }
+          else if (ext === 'json') {
+            const parsed = JSON.parse(await file.text());
+            showText(JSON.stringify(parsed, null, 2));
+            out.textContent = 'Valid JSON, shown formatted.';
+          }
+          else if (file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif'].includes(ext)) {
+            const img = el('img', { alt: file.name, src: URL.createObjectURL(file) });
+            img.style.maxWidth = '100%'; box.append(img);
+            out.textContent = 'Image opened.';
+          }
+          else if (file.type.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'flac'].includes(ext)) {
+            const audio = el('audio', { controls: '', src: URL.createObjectURL(file) }); audio.style.width = '100%'; box.append(audio);
+            out.textContent = 'Audio ready to play. If it does not play, this browser cannot decode that codec.';
+          }
+          else if (file.type.startsWith('video/') || ['mp4', 'webm', 'mov', 'mkv'].includes(ext)) {
+            const video = el('video', { controls: '', src: URL.createObjectURL(file) }); video.style.maxWidth = '100%'; box.append(video);
+            out.textContent = 'Video ready to play. Some codecs (for example HEVC in .mov/.mkv) may not play in every browser.';
+          }
+          else {
+            box.hidden = true;
+            out.textContent = 'Sorry — “.' + (ext || '?') + '” files cannot be opened in the browser yet. Supported: PDF, DOCX, XLSX/XLS/ODS, PPTX, EPUB, ZIP, TXT/MD/CSV/JSON/XML and common image, audio and video formats. Old .doc/.ppt files and password-protected files are not supported.';
+          }
+        } catch (e) {
+          out.textContent = 'Could not open this file: ' + (e && e.message ? e.message : 'it may be damaged, password-protected, or not really a .' + ext + ' file.');
+        }
+      };
+      edDrop(b, '', 'Drag and drop any supported file here — PDF, Word, Excel, PowerPoint, EPUB, ZIP, text, image, audio or video.', open);
+      b.append(out, box);
+    } },
+  { id: 'pdf-editor', cat: 'Editors & Viewers', name: 'PDF Editor', desc: 'Annotate a PDF: draw, highlight, add text, shapes and a signature, then save.', page: 'pdf-editor', run: (b) => {
+      const out = b8Out(b); out.textContent = 'Open a PDF, pick a tool, then draw or click on the page. Your edits are saved into a new PDF.';
+      const toolSel = b5Select(b, 'Tool', [['pen', 'Pen (draw / annotate)'], ['highlight', 'Highlighter'], ['rect', 'Rectangle'], ['text', 'Add text (click to place)'], ['signature', 'Signature (draw)']]);
+      const color = b5Field(b, 'Colour', { type: 'color', value: '#d32f2f' });
+      const textIn = b5Field(b, 'Text to place', { type: 'text', placeholder: 'e.g. Approved — Gopal' });
+      const wrap = el('div'); wrap.style.position = 'relative'; wrap.style.display = 'inline-block'; wrap.style.maxWidth = '100%';
+      const pageCanvas = el('canvas'); pageCanvas.style.maxWidth = '100%'; pageCanvas.style.height = 'auto'; pageCanvas.style.background = '#fff'; pageCanvas.style.display = 'block';
+      const overlay = el('canvas'); overlay.style.position = 'absolute'; overlay.style.left = '0'; overlay.style.top = '0';
+      overlay.style.width = '100%'; overlay.style.height = '100%'; overlay.style.touchAction = 'none'; overlay.style.cursor = 'crosshair';
+      wrap.append(pageCanvas, overlay);
+      let pdf = null, file = null, pageNo = 1, marks = {}, drawing = null;
+      const pageLabel = el('p', {}, 'No PDF open yet.');
+      const redraw = () => {
+        const ctx = overlay.getContext('2d');
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+        for (const m of (marks[pageNo] || [])) {
+          ctx.strokeStyle = m.color; ctx.fillStyle = m.color; ctx.lineWidth = Math.max(1.5, overlay.width * (m.width || 0.003));
+          ctx.globalAlpha = m.type === 'highlight' ? 0.35 : 1;
+          if (m.type === 'pen' || m.type === 'signature') {
+            ctx.beginPath();
+            m.points.forEach((p, i) => i ? ctx.lineTo(p[0] * overlay.width, p[1] * overlay.height) : ctx.moveTo(p[0] * overlay.width, p[1] * overlay.height));
+            ctx.stroke();
+          } else if (m.type === 'rect' || m.type === 'highlight') {
+            if (m.type === 'highlight') ctx.fillRect(m.x * overlay.width, m.y * overlay.height, m.w * overlay.width, m.h * overlay.height);
+            else ctx.strokeRect(m.x * overlay.width, m.y * overlay.height, m.w * overlay.width, m.h * overlay.height);
+          } else if (m.type === 'text') {
+            ctx.font = 'bold ' + Math.max(12, overlay.width * 0.022) + 'px sans-serif';
+            ctx.fillText(m.text, m.x * overlay.width, m.y * overlay.height);
+          }
+          ctx.globalAlpha = 1;
+        }
+      };
+      const renderPage = async () => {
+        const page = await pdf.getPage(pageNo);
+        const vp0 = page.getViewport({ scale: 1 });
+        const scale = Math.min(1.8, 860 / vp0.width);
+        const vp = page.getViewport({ scale });
+        pageCanvas.width = overlay.width = Math.floor(vp.width);
+        pageCanvas.height = overlay.height = Math.floor(vp.height);
+        await page.render({ canvasContext: pageCanvas.getContext('2d'), viewport: vp }).promise;
+        pageLabel.textContent = 'Page ' + pageNo + ' of ' + pdf.numPages + ' — ' + (marks[pageNo] || []).length + ' edit(s) on this page.';
+        redraw();
+      };
+      const pos = (e) => { const r = overlay.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+      overlay.addEventListener('pointerdown', (e) => {
+        if (!pdf) return;
+        overlay.setPointerCapture(e.pointerId);
+        const [x, y] = pos(e); const t = toolSel.value;
+        if (t === 'text') {
+          if (!textIn.value.trim()) { out.textContent = 'Type the text first, then click where it should go.'; return; }
+          (marks[pageNo] = marks[pageNo] || []).push({ type: 'text', x, y, text: textIn.value.trim(), color: color.value });
+          redraw(); renderPageLabelOnly(); return;
+        }
+        drawing = (t === 'pen' || t === 'signature')
+          ? { type: t, color: t === 'signature' ? '#123a8f' : color.value, width: t === 'signature' ? 0.004 : 0.003, points: [[x, y]] }
+          : { type: t, color: color.value, x, y, w: 0, h: 0 };
+        (marks[pageNo] = marks[pageNo] || []).push(drawing);
+      });
+      overlay.addEventListener('pointermove', (e) => {
+        if (!drawing) return;
+        const [x, y] = pos(e);
+        if (drawing.points) drawing.points.push([x, y]);
+        else { drawing.w = x - drawing.x; drawing.h = y - drawing.y; }
+        redraw();
+      });
+      const endDraw = () => { if (drawing) { drawing = null; renderPageLabelOnly(); } };
+      overlay.addEventListener('pointerup', endDraw); overlay.addEventListener('pointercancel', endDraw);
+      const renderPageLabelOnly = () => { if (pdf) pageLabel.textContent = 'Page ' + pageNo + ' of ' + pdf.numPages + ' — ' + (marks[pageNo] || []).length + ' edit(s) on this page.'; };
+      edDrop(b, 'application/pdf,.pdf', 'Drag and drop a PDF here to edit it.', async (f) => {
+        try {
+          file = f; marks = {}; pageNo = 1;
+          const pdfjs = await edPdfjs();
+          pdf = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
+          await renderPage();
+          out.textContent = 'PDF open. Draw, highlight, add text or sign, then press “Save edited PDF”. Existing text in the PDF cannot be retyped — this adds new marks on top, like writing on paper.';
+        } catch (e) { out.textContent = 'Could not open this PDF: ' + e.message + ' Password-protected PDFs cannot be edited here.'; }
+      });
+      edRow(b,
+        edBtn('← Previous page', async () => { if (pdf && pageNo > 1) { pageNo--; await renderPage(); } }),
+        edBtn('Next page →', async () => { if (pdf && pageNo < pdf.numPages) { pageNo++; await renderPage(); } }),
+        edBtn('Undo last edit', () => { if (marks[pageNo]) marks[pageNo].pop(); redraw(); renderPageLabelOnly(); }),
+        edBtn('Clear this page', () => { marks[pageNo] = []; redraw(); renderPageLabelOnly(); }),
+        edBtn('Save edited PDF', async () => {
+          if (!file) { out.textContent = 'Open a PDF first.'; return; }
+          try {
+            out.textContent = 'Saving…';
+            const { PDFDocument, StandardFonts, rgb } = await import('https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.esm.js');
+            const doc = await PDFDocument.load(await file.arrayBuffer());
+            const font = await doc.embedFont(StandardFonts.HelveticaBold);
+            const hex = (h) => { const n = parseInt(h.slice(1), 16); return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+            for (const [pStr, list] of Object.entries(marks)) {
+              const page = doc.getPage(parseInt(pStr, 10) - 1);
+              const { width: W, height: H } = page.getSize();
+              for (const m of list) {
+                const col = hex(m.color);
+                if (m.points) {
+                  for (let i = 1; i < m.points.length; i++) {
+                    page.drawLine({ start: { x: m.points[i - 1][0] * W, y: (1 - m.points[i - 1][1]) * H }, end: { x: m.points[i][0] * W, y: (1 - m.points[i][1]) * H }, thickness: Math.max(1, W * (m.width || 0.003)), color: col });
+                  }
+                } else if (m.type === 'rect' || m.type === 'highlight') {
+                  const x = Math.min(m.x, m.x + m.w) * W, w = Math.abs(m.w) * W;
+                  const yTop = Math.min(m.y, m.y + m.h), h = Math.abs(m.h) * H;
+                  if (m.type === 'highlight') page.drawRectangle({ x, y: H - yTop * H - h, width: w, height: h, color: col, opacity: 0.35 });
+                  else page.drawRectangle({ x, y: H - yTop * H - h, width: w, height: h, borderColor: col, borderWidth: 2 });
+                } else if (m.type === 'text') {
+                  page.drawText(m.text.replace(/[^\x20-\x7E]/g, '?'), { x: m.x * W, y: (1 - m.y) * H, size: Math.max(10, W * 0.022), font, color: col });
+                }
+              }
+            }
+            download(new Blob([await doc.save()], { type: 'application/pdf' }), edBase(file.name) + '-edited.pdf');
+            out.textContent = 'Done — your edited PDF has downloaded. Note: added text uses a standard font, so non-English characters may show as “?”.';
+          } catch (e) { out.textContent = 'Could not save: ' + e.message; }
+        }, true));
+      b.append(pageLabel, wrap, out);
+    } },
+  { id: 'image-editor', cat: 'Editors & Viewers', name: 'Image Editor', desc: 'Crop, rotate, filter, draw and add text or stickers to a photo, then export PNG or JPG.', page: 'image-editor', run: (b) => {
+      const out = b8Out(b); out.textContent = 'Open an image to start editing. Everything happens on this device.';
+      const canvas = el('canvas', { width: 640, height: 400 });
+      canvas.style.maxWidth = '100%'; canvas.style.height = 'auto'; canvas.style.border = '1px solid currentColor';
+      canvas.style.borderRadius = '8px'; canvas.style.touchAction = 'none';
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#888'; ctx.font = '20px sans-serif'; ctx.fillText('Your image will appear here', 180, 200);
+      let fileName = 'image', undoStack = [], preFilter = null, drag = null;
+      const toolSel = b5Select(b, 'Tool', [['draw', 'Draw'], ['crop', 'Crop (drag a box)'], ['text', 'Add text (click)'], ['sticker', 'Sticker (click)']]);
+      const color = b5Field(b, 'Draw / text colour', { type: 'color', value: '#d32f2f' });
+      const brush = b5Field(b, 'Brush size', { type: 'range', min: '1', max: '40', value: '5' });
+      const textIn = b5Field(b, 'Text to add', { type: 'text', placeholder: 'Type, choose “Add text”, then click the image' });
+      const stickerSel = b5Select(b, 'Sticker', [['★', 'Star ★'], ['♥', 'Heart ♥'], ['☺', 'Smile ☺'], ['✔', 'Tick ✔'], ['➤', 'Arrow ➤'], ['✿', 'Flower ✿']]);
+      const snap = () => { undoStack.push(canvas.toDataURL()); if (undoStack.length > 20) undoStack.shift(); };
+      const restore = (url) => new Promise((res) => { const i = new Image(); i.onload = () => { canvas.width = i.width; canvas.height = i.height; ctx.drawImage(i, 0, 0); res(); }; i.src = url; });
+      const bakeFilters = () => { preFilter = null; };
+      const filters = {};
+      for (const [key, label, min, max, val] of [['brightness', 'Brightness %', 20, 200, 100], ['contrast', 'Contrast %', 20, 200, 100], ['saturate', 'Saturation %', 0, 300, 100], ['grayscale', 'Grayscale %', 0, 100, 0], ['sepia', 'Sepia %', 0, 100, 0], ['hue-rotate', 'Hue shift (degrees)', 0, 360, 0]]) {
+        filters[key] = b5Field(b, label, { type: 'range', min: String(min), max: String(max), value: String(val) });
+        filters[key].addEventListener('input', async () => {
+          if (!preFilter) preFilter = canvas.toDataURL();
+          const keep = preFilter;
+          await restore(keep);
+          const tmp = el('canvas', { width: canvas.width, height: canvas.height });
+          tmp.getContext('2d').drawImage(canvas, 0, 0);
+          ctx.filter = Object.entries(filters).map(([k, input]) => k + '(' + input.value + (k === 'hue-rotate' ? 'deg' : '%') + ')').join(' ');
+          ctx.drawImage(tmp, 0, 0); ctx.filter = 'none';
+          preFilter = keep;
+        });
+      }
+      edDrop(b, 'image/*', 'Drag and drop an image here to edit it.', async (f) => {
+        try {
+          const bmp = await createImageBitmap(f);
+          const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+          canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+          ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+          fileName = edBase(f.name); undoStack = []; preFilter = null;
+          out.textContent = 'Image open (' + canvas.width + '×' + canvas.height + 'px' + (scale < 1 ? ', scaled down for smooth editing' : '') + '). Pick a tool above.';
+        } catch (e) { out.textContent = 'Could not open that image. Try a JPG, PNG or WebP file.'; }
+      });
+      const pos = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * canvas.width, (e.clientY - r.top) / r.height * canvas.height]; };
+      canvas.addEventListener('pointerdown', (e) => {
+        bakeFilters(); snap();
+        const [x, y] = pos(e); const t = toolSel.value;
+        if (t === 'text') {
+          if (!textIn.value.trim()) { out.textContent = 'Type the text first, then click where it should go.'; return; }
+          ctx.fillStyle = color.value; ctx.font = 'bold ' + Math.max(18, canvas.width * 0.045) + 'px sans-serif';
+          ctx.fillText(textIn.value.trim(), x, y);
+        } else if (t === 'sticker') {
+          ctx.font = Math.max(28, canvas.width * 0.09) + 'px sans-serif'; ctx.fillStyle = color.value;
+          ctx.fillText(stickerSel.value, x, y);
+        } else { drag = { t, x, y, last: [x, y] }; canvas.setPointerCapture(e.pointerId); }
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const [x, y] = pos(e);
+        if (drag.t === 'draw') {
+          ctx.strokeStyle = color.value; ctx.lineWidth = Number(brush.value); ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(drag.last[0], drag.last[1]); ctx.lineTo(x, y); ctx.stroke();
+          drag.last = [x, y];
+        } else { drag.x2 = x; drag.y2 = y; }
+      });
+      canvas.addEventListener('pointerup', async () => {
+        if (!drag) return;
+        if (drag.t === 'crop' && drag.x2 != null) {
+          const x = Math.min(drag.x, drag.x2), y = Math.min(drag.y, drag.y2);
+          const w = Math.abs(drag.x2 - drag.x), h = Math.abs(drag.y2 - drag.y);
+          if (w > 8 && h > 8) {
+            const tmp = el('canvas', { width: Math.round(w), height: Math.round(h) });
+            tmp.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+            canvas.width = tmp.width; canvas.height = tmp.height; ctx.drawImage(tmp, 0, 0);
+            out.textContent = 'Cropped to ' + canvas.width + '×' + canvas.height + 'px. Undo brings the full image back.';
+          } else out.textContent = 'Drag a bigger box to crop.';
+        }
+        drag = null;
+      });
+      const transform = (fn) => { bakeFilters(); snap(); fn(); };
+      edRow(b,
+        edBtn('Rotate 90°', () => transform(() => { const tmp = el('canvas', { width: canvas.height, height: canvas.width }); const c = tmp.getContext('2d'); c.translate(tmp.width / 2, tmp.height / 2); c.rotate(Math.PI / 2); c.drawImage(canvas, -canvas.width / 2, -canvas.height / 2); canvas.width = tmp.width; canvas.height = tmp.height; ctx.drawImage(tmp, 0, 0); })),
+        edBtn('Flip sideways', () => transform(() => { const tmp = el('canvas', { width: canvas.width, height: canvas.height }); const c = tmp.getContext('2d'); c.translate(tmp.width, 0); c.scale(-1, 1); c.drawImage(canvas, 0, 0); ctx.drawImage(tmp, 0, 0); })),
+        edBtn('Apply filters', () => { bakeFilters(); out.textContent = 'Filters applied. Move a slider again to adjust further, or Undo to go back.'; }),
+        edBtn('Undo', async () => { const prev = undoStack.pop(); if (prev) { await restore(prev); preFilter = null; out.textContent = 'Undone.'; } else out.textContent = 'Nothing to undo.'; }),
+        edBtn('Download PNG', () => canvas.toBlob((blob) => { if (blob) download(blob, fileName + '-edited.png'); }, 'image/png'), true),
+        edBtn('Download JPG', () => canvas.toBlob((blob) => { if (blob) download(blob, fileName + '-edited.jpg'); }, 'image/jpeg', 0.92)));
+      b.append(canvas, out);
+    } },
+  { id: 'code-editor', cat: 'Editors & Viewers', name: 'Text / Code Editor', desc: 'Write code with line numbers, syntax colours, find & replace, then download the file.', page: 'code-editor', run: (b) => {
+      const lang = b5Select(b, 'Language (for colours and file type)', [['js', 'JavaScript (.js)'], ['html', 'HTML (.html)'], ['css', 'CSS (.css)'], ['py', 'Python (.py)'], ['json', 'JSON (.json)'], ['txt', 'Plain text (.txt)'], ['md', 'Markdown (.md)'], ['c', 'C / C++ (.c)'], ['java', 'Java (.java)']]);
+      const nameIn = b5Field(b, 'File name (without extension)', { type: 'text', value: 'my-code' });
+      const findIn = b5Field(b, 'Find', { type: 'text', placeholder: 'Text to find' });
+      const replIn = b5Field(b, 'Replace with', { type: 'text', placeholder: 'Replacement text' });
+      const out = b8Out(b);
+      const wrap = el('div'); wrap.style.display = 'flex'; wrap.style.gap = '.5rem'; wrap.style.alignItems = 'stretch';
+      const gutter = el('pre', {}, '1');
+      gutter.style.textAlign = 'right'; gutter.style.opacity = '.6'; gutter.style.margin = '0';
+      gutter.style.fontFamily = 'monospace'; gutter.style.overflow = 'hidden'; gutter.style.paddingTop = '.5rem';
+      const area = el('textarea', { rows: '16', spellcheck: 'false', placeholder: '// Start typing, or open a file below…' });
+      area.style.flex = '1'; area.style.fontFamily = 'monospace'; area.style.whiteSpace = 'pre'; area.style.overflowX = 'auto';
+      const preview = el('pre'); preview.style.overflowX = 'auto'; preview.style.border = '1px solid currentColor';
+      preview.style.borderRadius = '8px'; preview.style.padding = '.7rem'; preview.style.maxHeight = '40vh'; preview.style.overflowY = 'auto';
+      const highlight = (src) => {
+        const keywords = /\b(const|let|var|function|return|if|else|for|while|class|import|from|export|new|def|print|public|static|void|int|float|char|include|True|False|None|true|false|null|async|await|try|catch|throw|switch|case|break|continue|in|of|typeof)\b/g;
+        return edEsc(src)
+          .replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;|&#39;(?:[^&]|&(?!#39;))*?&#39;|`[^`]*`)/g, '<span style="color:#b5651d">$1</span>')
+          .replace(/(\/\/[^\n]*|#[^\n]*)/g, '<span style="opacity:.55;font-style:italic">$1</span>')
+          .replace(keywords, '<strong style="color:#0f6f8f">$1</strong>')
+          .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span style="color:#7a3fa0">$1</span>');
+      };
+      const render = () => {
+        const lines = area.value.split('\n').length;
+        gutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join('\n');
+        preview.innerHTML = highlight(area.value) || '<span style="opacity:.6">Coloured preview appears here as you type.</span>';
+        const words = area.value.trim() ? area.value.trim().split(/\s+/).length : 0;
+        out.textContent = lines + ' line(s), ' + area.value.length + ' characters, ' + words + ' word(s). Colours are a reading aid only — your file is saved exactly as typed.';
+      };
+      area.addEventListener('input', render);
+      area.addEventListener('scroll', () => { gutter.scrollTop = area.scrollTop; });
+      area.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') { e.preventDefault(); const s = area.selectionStart; area.setRangeText('  ', s, area.selectionEnd, 'end'); render(); }
+      });
+      edDrop(b, '.txt,.js,.html,.css,.py,.json,.md,.c,.cpp,.java,.xml,.csv', 'Drag and drop a text or code file here to edit it.', async (f) => {
+        area.value = await f.text();
+        nameIn.value = edBase(f.name);
+        const ext = edExt(f.name);
+        if ([...lang.options].some((o) => o.value === ext)) lang.value = ext;
+        render(); out.textContent = 'Opened ' + f.name + '. Edit freely — the original file on your device is not changed until you download.';
+      });
+      wrap.append(gutter, area);
+      edRow(b,
+        edBtn('Find next', () => {
+          if (!findIn.value) { out.textContent = 'Type what to find first.'; return; }
+          const from = area.selectionEnd || 0;
+          let idx = area.value.indexOf(findIn.value, from);
+          if (idx < 0) idx = area.value.indexOf(findIn.value);
+          if (idx < 0) { out.textContent = '“' + findIn.value + '” was not found.'; return; }
+          area.focus(); area.setSelectionRange(idx, idx + findIn.value.length);
+          const count = area.value.split(findIn.value).length - 1;
+          out.textContent = 'Found ' + count + ' match(es). Press again for the next one.';
+        }),
+        edBtn('Replace all', () => {
+          if (!findIn.value) { out.textContent = 'Type what to find first.'; return; }
+          const count = area.value.split(findIn.value).length - 1;
+          area.value = area.value.split(findIn.value).join(replIn.value);
+          render(); out.textContent = 'Replaced ' + count + ' match(es).';
+        }),
+        edBtn('Download file', () => {
+          download(new Blob([area.value], { type: 'text/plain;charset=utf-8' }), (nameIn.value.trim() || 'my-code') + '.' + lang.value);
+          out.textContent = 'Done — your file has downloaded.';
+        }, true),
+        copyBtn(() => area.value));
+      b.append(wrap, el('h3', {}, 'Syntax-coloured preview'), preview, out);
+      area.value = '// Welcome to the YourTool code editor\nfunction greet(name) {\n  return "Hello, " + name + "!";\n}\nconsole.log(greet("world"));\n';
+      render();
+    } },
+  { id: 'markdown-editor', cat: 'Editors & Viewers', name: 'Markdown Editor', desc: 'Write Markdown with a live preview, then export .md or a standalone HTML page.', page: 'markdown-editor', run: (b) => {
+      const out = b8Out(b); out.textContent = 'Type Markdown on the left; the preview updates as you write.';
+      const area = b8Text(b, 'Markdown', '# Heading\n\nWrite **bold**, *italic*, lists and links…', 14);
+      area.style.fontFamily = 'monospace';
+      const preview = edViewerBox(b);
+      let markedLib = null;
+      const render = async () => {
+        try {
+          if (!markedLib) markedLib = await edLib('marked', ED_CDN.marked, 'marked');
+          preview.innerHTML = edSanitizeHtml(markedLib.parse(area.value)) || '<p style="opacity:.6">Preview appears here.</p>';
+          const words = area.value.trim() ? area.value.trim().split(/\s+/).length : 0;
+          out.textContent = words + ' word(s), ' + area.value.length + ' characters. Scripts in the Markdown are removed from the preview for safety.';
+        } catch (e) { out.textContent = e.message; }
+      };
+      const wrapSel = (before, after, fallback) => {
+        const s = area.selectionStart, e = area.selectionEnd;
+        const sel = area.value.slice(s, e) || fallback;
+        area.setRangeText(before + sel + after, s, e, 'end'); area.focus(); render();
+      };
+      edRow(b,
+        edBtn('Bold', () => wrapSel('**', '**', 'bold text')),
+        edBtn('Italic', () => wrapSel('*', '*', 'italic text')),
+        edBtn('Heading', () => wrapSel('\n## ', '\n', 'Heading')),
+        edBtn('Link', () => wrapSel('[', '](https://example.com)', 'link text')),
+        edBtn('Code', () => wrapSel('`', '`', 'code')),
+        edBtn('List item', () => wrapSel('\n- ', '', 'item')),
+        edBtn('Quote', () => wrapSel('\n> ', '\n', 'quote')));
+      area.addEventListener('input', render);
+      edDrop(b, '.md,.markdown,.txt', 'Drag and drop a .md file here to edit it.', async (f) => { area.value = await f.text(); render(); });
+      edRow(b,
+        edBtn('Download .md', () => download(new Blob([area.value], { type: 'text/markdown;charset=utf-8' }), 'document.md'), true),
+        edBtn('Download HTML page', async () => {
+          if (!markedLib) markedLib = await edLib('marked', ED_CDN.marked, 'marked');
+          const html = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Document</title><style>body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6}code{background:#eee;padding:.1em .3em;border-radius:4px}pre{background:#f4f4f4;padding:1rem;overflow:auto}</style></head><body>\n'
+            + edSanitizeHtml(markedLib.parse(area.value)) + '\n</body></html>';
+          download(new Blob([html], { type: 'text/html;charset=utf-8' }), 'document.html');
+          out.textContent = 'Done — a standalone HTML page has downloaded. It opens in any browser, no internet needed.';
+        }),
+        copyBtn(() => area.value));
+      b.append(out);
+      area.value = '# My notes\n\nWrite **Markdown** here and watch the preview.\n\n- First point\n- Second point\n\n> A quote for good measure.\n';
+      render();
+    } },
+  { id: 'csv-editor', cat: 'Editors & Viewers', name: 'CSV Editor', desc: 'Edit CSV data in a table — add or delete rows and columns, then export.', page: 'csv-editor', run: (b) => {
+      const out = b8Out(b);
+      const paste = b8Text(b, 'Paste CSV here (or open a file below)', 'Name,Marks,City\nAsha,92,Patna\nRavi,85,Gaya', 5);
+      let rows = [['Name', 'Marks', 'City'], ['Asha', '92', 'Patna'], ['Ravi', '85', 'Gaya']];
+      let fileName = 'data';
+      const holder = el('div'); holder.style.overflowX = 'auto'; holder.style.marginTop = '.6rem';
+      const render = () => {
+        holder.textContent = '';
+        const table = el('table'); table.style.borderCollapse = 'collapse';
+        rows.forEach((row, r) => {
+          const tr = el('tr');
+          row.forEach((cell, c) => {
+            const td = el('td'); td.style.border = '1px solid currentColor'; td.style.padding = '2px';
+            const input = el('input', { type: 'text', value: String(cell == null ? '' : cell) });
+            input.style.minWidth = '90px'; if (r === 0) input.style.fontWeight = 'bold';
+            input.addEventListener('input', () => { rows[r][c] = input.value; });
+            td.append(input); tr.append(td);
+          });
+          const del = el('td');
+          del.append(edBtn('✕ row', () => { rows.splice(r, 1); render(); }));
+          tr.append(del); table.append(tr);
+        });
+        holder.append(table);
+        out.textContent = rows.length + ' row(s) × ' + (rows[0] ? rows[0].length : 0) + ' column(s). The first row is treated as headings.';
+      };
+      const loadText = (text, name) => {
+        const parsed = edCsvParse(text, edDetectDelim(text));
+        if (!parsed.length) { out.textContent = 'No rows found. Check the CSV and try again.'; return; }
+        const width = Math.max(...parsed.map((r) => r.length));
+        rows = parsed.map((r) => { while (r.length < width) r.push(''); return r; });
+        if (name) fileName = edBase(name);
+        render();
+      };
+      edRow(b,
+        edBtn('Load pasted CSV', () => loadText(paste.value)),
+        edBtn('Add row', () => { rows.push(new Array(rows[0] ? rows[0].length : 1).fill('')); render(); }),
+        edBtn('Add column', () => { rows.forEach((r, i) => r.push(i === 0 ? 'New column' : '')); render(); }),
+        edBtn('Delete last column', () => { if (rows[0] && rows[0].length > 1) rows.forEach((r) => r.pop()); render(); }),
+        edBtn('Download CSV', () => { download(new Blob([edCsvStringify(rows, ',')], { type: 'text/csv;charset=utf-8' }), fileName + '.csv'); out.textContent = 'Done — your CSV has downloaded and opens in Excel or Google Sheets.'; }, true));
+      edDrop(b, '.csv,.tsv,.txt', 'Drag and drop a CSV file here to edit it.', async (f) => loadText(await f.text(), f.name));
+      b.append(holder, out);
+      render();
+    } },
+  { id: 'json-editor', cat: 'Editors & Viewers', name: 'JSON Editor', desc: 'Validate, format, explore as a tree and edit JSON values, then download.', page: 'json-editor', run: (b) => {
+      const out = b8Out(b);
+      const area = b8Text(b, 'JSON', '{\n  "name": "Asha",\n  "marks": [92, 85, 78]\n}', 12);
+      area.style.fontFamily = 'monospace'; area.setAttribute('spellcheck', 'false');
+      const tree = edViewerBox(b);
+      const parse = () => JSON.parse(area.value);
+      const renderTree = () => {
+        tree.textContent = '';
+        let data;
+        try { data = parse(); } catch (e) { tree.append(el('p', {}, 'Fix the JSON above to see the tree view.')); return; }
+        const build = (value, path) => {
+          if (value && typeof value === 'object') {
+            const details = el('details'); details.open = path.length < 2;
+            const keys = Array.isArray(value) ? value.map((_, i) => i) : Object.keys(value);
+            details.append(el('summary', {}, (Array.isArray(value) ? 'Array' : 'Object') + ' · ' + keys.length + ' item(s)'));
+            const ul = el('ul');
+            for (const k of keys) {
+              const li = el('li');
+              li.append(el('strong', {}, String(k) + ': '), build(value[k], [...path, k]));
+              ul.append(li);
+            }
+            details.append(ul);
+            return details;
+          }
+          const span = el('span', {}, JSON.stringify(value) + ' ');
+          const edit = edBtn('Edit', () => {
+            const next = prompt('New value for ' + path.join('.') + ' (use quotes for text, e.g. "hello"):', JSON.stringify(value));
+            if (next == null) return;
+            try {
+              const root = parse(); let node = root;
+              for (let i = 0; i < path.length - 1; i++) node = node[path[i]];
+              node[path[path.length - 1]] = JSON.parse(next);
+              area.value = JSON.stringify(root, null, 2); validate();
+            } catch (e) { out.textContent = 'That value is not valid JSON. Text needs double quotes, numbers do not.'; }
+          });
+          edit.style.padding = '.1rem .4rem';
+          span.append(edit);
+          return span;
+        };
+        tree.append(build(data, []));
+      };
+      const validate = () => {
+        try {
+          const data = parse();
+          const kind = Array.isArray(data) ? 'an array with ' + data.length + ' item(s)' : data && typeof data === 'object' ? 'an object with ' + Object.keys(data).length + ' key(s)' : 'a single ' + typeof data + ' value';
+          out.textContent = 'Valid JSON — ' + kind + '.';
+          renderTree();
+          return data;
+        } catch (e) {
+          out.textContent = 'Invalid JSON: ' + e.message + ' Common causes: single quotes, trailing commas, or unquoted keys.';
+          renderTree();
+          return null;
+        }
+      };
+      area.addEventListener('input', validate);
+      edDrop(b, '.json,.txt', 'Drag and drop a JSON file here.', async (f) => { area.value = await f.text(); validate(); });
+      edRow(b,
+        edBtn('Validate', validate),
+        edBtn('Format (pretty)', () => { const d = validate(); if (d !== null) { area.value = JSON.stringify(d, null, 2); validate(); } }),
+        edBtn('Minify', () => { const d = validate(); if (d !== null) { area.value = JSON.stringify(d); validate(); } }),
+        edBtn('Sort keys A–Z', () => { const d = validate(); if (d !== null) { area.value = JSON.stringify(edSortKeys(d), null, 2); validate(); } }),
+        edBtn('Download JSON', () => { if (validate() !== null) download(new Blob([area.value], { type: 'application/json;charset=utf-8' }), 'data.json'); }, true),
+        copyBtn(() => area.value));
+      b.append(out);
+      area.value = '{\n  "name": "Asha",\n  "city": "Patna",\n  "marks": [92, 85, 78],\n  "passed": true\n}';
+      validate();
+    } },
+  { id: 'audio-trimmer', cat: 'Editors & Viewers', name: 'Audio Trimmer', desc: 'Trim MP3/WAV/OGG audio with a waveform and export a clean WAV file.', page: 'audio-trimmer', run: (b) => {
+      const out = b8Out(b); out.textContent = 'Open an audio file to see its waveform and choose the part to keep.';
+      const canvas = el('canvas', { width: 860, height: 140 });
+      canvas.style.maxWidth = '100%'; canvas.style.height = 'auto'; canvas.style.border = '1px solid currentColor'; canvas.style.borderRadius = '8px';
+      const startIn = b5Field(b, 'Start (seconds)', { type: 'number', value: '0', min: '0', step: '0.1' });
+      const endIn = b5Field(b, 'End (seconds)', { type: 'number', value: '0', min: '0', step: '0.1' });
+      const fadeIn = el('input', { type: 'checkbox' }); const fadeOut = el('input', { type: 'checkbox' });
+      let buffer = null, fileName = 'audio', playing = null;
+      const drawWave = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (!buffer) return;
+        const data = buffer.getChannelData(0);
+        const per = Math.floor(data.length / canvas.width);
+        const s = num(startIn.value), e = num(endIn.value, buffer.duration);
+        for (let x = 0; x < canvas.width; x++) {
+          let peak = 0;
+          for (let i = 0; i < per; i += Math.max(1, Math.floor(per / 50))) peak = Math.max(peak, Math.abs(data[x * per + i] || 0));
+          const t = x / canvas.width * buffer.duration;
+          ctx.fillStyle = (t >= s && t <= e) ? '#0f6f8f' : '#9aa5a8';
+          const h = Math.max(2, peak * canvas.height);
+          ctx.fillRect(x, (canvas.height - h) / 2, 1, h);
+        }
+      };
+      const clampTimes = () => {
+        if (!buffer) return;
+        let s = Math.max(0, Math.min(num(startIn.value), buffer.duration));
+        let e = Math.max(0, Math.min(num(endIn.value, buffer.duration), buffer.duration));
+        if (e <= s) e = Math.min(buffer.duration, s + 0.1);
+        startIn.value = s.toFixed(1); endIn.value = e.toFixed(1);
+        drawWave();
+        out.textContent = 'Keeping ' + edTime(s) + ' to ' + edTime(e) + ' (' + (e - s).toFixed(1) + ' seconds of ' + edTime(buffer.duration) + '). Click the waveform to set the start, Shift-click to set the end.';
+      };
+      canvas.addEventListener('click', (ev) => {
+        if (!buffer) return;
+        const r = canvas.getBoundingClientRect();
+        const t = (ev.clientX - r.left) / r.width * buffer.duration;
+        if (ev.shiftKey) endIn.value = t.toFixed(1); else startIn.value = t.toFixed(1);
+        clampTimes();
+      });
+      b6Listen([startIn, endIn], clampTimes);
+      edDrop(b, 'audio/*,.mp3,.wav,.ogg,.m4a,.flac', 'Drag and drop an audio file here to trim it.', async (f) => {
+        try {
+          out.textContent = 'Decoding audio…';
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          buffer = await ctx.decodeAudioData(await f.arrayBuffer());
+          fileName = edBase(f.name);
+          startIn.value = '0'; endIn.value = buffer.duration.toFixed(1);
+          clampTimes();
+        } catch (e) { out.textContent = 'This browser could not decode that audio file. MP3, WAV and OGG work in most browsers; some M4A/FLAC files may not.'; }
+      });
+      const fadeRow = el('p');
+      fadeRow.append(fadeIn, el('span', {}, ' Fade in (0.5s)   '), fadeOut, el('span', {}, ' Fade out (0.5s)'));
+      edRow(b,
+        edBtn('▶ Play selection', () => {
+          if (!buffer) { out.textContent = 'Open an audio file first.'; return; }
+          if (playing) { try { playing.stop(); } catch (e) {} playing = null; }
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(ctx.destination);
+          src.start(0, num(startIn.value), Math.max(0.1, num(endIn.value) - num(startIn.value)));
+          playing = src;
+        }),
+        edBtn('Stop', () => { if (playing) { try { playing.stop(); } catch (e) {} playing = null; } }),
+        edBtn('Download trimmed WAV', () => {
+          if (!buffer) { out.textContent = 'Open an audio file first.'; return; }
+          const channels = [];
+          for (let ch = 0; ch < buffer.numberOfChannels; ch++) channels.push(buffer.getChannelData(ch));
+          download(edWavBlob(channels, buffer.sampleRate, num(startIn.value), num(endIn.value), fadeIn.checked, fadeOut.checked), fileName + '-trimmed.wav');
+          out.textContent = 'Done — your trimmed WAV has downloaded. WAV is uncompressed, so the file may be larger than the original MP3; that keeps the quality exact.';
+        }, true));
+      b.append(canvas, fadeRow, out);
+    } },
+  { id: 'video-trimmer', cat: 'Editors & Viewers', name: 'Video Trimmer', desc: 'Cut the start and end off a video in your browser and download the clip.', page: 'video-trimmer', run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'Open a video, choose start and end times, then export. Export plays the clip once while recording it, so a 30-second clip takes about 30 seconds — keep this tab in front.';
+      const video = el('video', { controls: '' }); video.style.maxWidth = '100%'; video.style.borderRadius = '8px';
+      const startIn = b5Field(b, 'Start (seconds)', { type: 'number', value: '0', min: '0', step: '0.1' });
+      const endIn = b5Field(b, 'End (seconds)', { type: 'number', value: '0', min: '0', step: '0.1' });
+      let fileName = 'video', stopAt = null;
+      video.addEventListener('loadedmetadata', () => {
+        endIn.value = video.duration.toFixed(1);
+        out.textContent = 'Video open: ' + edTime(video.duration) + ' long (' + video.videoWidth + '×' + video.videoHeight + '). Set the start and end, preview, then export.';
+      });
+      video.addEventListener('timeupdate', () => {
+        if (stopAt != null && video.currentTime >= stopAt) { video.pause(); stopAt = null; }
+      });
+      edDrop(b, 'video/*,.mp4,.webm,.mov', 'Drag and drop a video here to trim it.', (f) => {
+        if (f.size > 300 * 1048576) out.textContent = 'That video is ' + edSize(f.size) + ' — very large files may run out of memory in the browser. A shorter or smaller clip works best.';
+        fileName = edBase(f.name);
+        video.src = URL.createObjectURL(f);
+      });
+      edRow(b,
+        edBtn('Use current time as start', () => { startIn.value = video.currentTime.toFixed(1); }),
+        edBtn('Use current time as end', () => { endIn.value = video.currentTime.toFixed(1); }),
+        edBtn('▶ Preview selection', () => {
+          video.currentTime = num(startIn.value); stopAt = num(endIn.value); video.play();
+        }),
+        edBtn('Save frame as PNG', () => {
+          if (!video.videoWidth) { out.textContent = 'Open a video first.'; return; }
+          const c = el('canvas', { width: video.videoWidth, height: video.videoHeight });
+          c.getContext('2d').drawImage(video, 0, 0);
+          c.toBlob((blob) => { if (blob) download(blob, fileName + '-frame.png'); }, 'image/png');
+          out.textContent = 'Done — the current frame has downloaded as a PNG.';
+        }),
+        edBtn('Export trimmed clip (WebM)', async () => {
+          if (!video.videoWidth) { out.textContent = 'Open a video first.'; return; }
+          const capture = video.captureStream || video.mozCaptureStream;
+          if (!capture || typeof MediaRecorder === 'undefined') {
+            out.textContent = 'This browser cannot record video clips (try Chrome or Edge on desktop/Android). You can still preview the selection and save frames here.';
+            return;
+          }
+          const s = Math.max(0, num(startIn.value)), e = Math.min(video.duration || 0, num(endIn.value));
+          if (e <= s) { out.textContent = 'The end time must be after the start time.'; return; }
+          try {
+            const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+            const stream = capture.call(video);
+            const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : undefined);
+            const chunks = [];
+            rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+            const done = new Promise((res) => { rec.onstop = res; });
+            video.pause(); video.currentTime = s;
+            await new Promise((res) => { video.onseeked = res; setTimeout(res, 1500); });
+            out.textContent = 'Recording your clip… keep this tab visible until it finishes (' + (e - s).toFixed(0) + ' seconds).';
+            rec.start(250);
+            stopAt = null;
+            await video.play();
+            await new Promise((res) => {
+              const check = setInterval(() => {
+                out.textContent = 'Recording… ' + Math.max(0, e - video.currentTime).toFixed(0) + ' second(s) left. Keep this tab in front.';
+                if (video.currentTime >= e || video.ended) { clearInterval(check); res(); }
+              }, 250);
+            });
+            video.pause(); rec.stop(); await done;
+            download(new Blob(chunks, { type: 'video/webm' }), fileName + '-trimmed.webm');
+            out.textContent = 'Done — your trimmed clip has downloaded as WebM (plays in browsers, VLC and most editors; WhatsApp/Instagram may prefer MP4, which needs a converter). Quality is close to the original but re-recorded, not a bit-exact cut.';
+          } catch (err) { out.textContent = 'Export failed: ' + err.message; }
+        }, true));
+      b.append(video, out);
+    } },
+  { id: 'docx-viewer-editor', cat: 'Editors & Viewers', name: 'DOCX Viewer & Editor', desc: 'Open a Word .docx, edit the text with basic formatting, export HTML or text.', page: 'docx-viewer-editor', run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'Open a .docx file. This is a light editor for reading and fixing text — not a full replacement for Microsoft Word.';
+      const doc = edViewerBox(b); doc.contentEditable = 'true'; doc.style.minHeight = '220px';
+      doc.innerHTML = '<p style="opacity:.6">Your document will appear here. You can click and type to edit it.</p>';
+      let fileName = 'document';
+      const cmd = (c, v) => () => { document.execCommand(c, false, v || null); doc.focus(); };
+      edRow(b,
+        edBtn('Bold', cmd('bold')), edBtn('Italic', cmd('italic')), edBtn('Underline', cmd('underline')),
+        edBtn('Heading', cmd('formatBlock', 'H2')), edBtn('Normal text', cmd('formatBlock', 'P')),
+        edBtn('Bullet list', cmd('insertUnorderedList')), edBtn('Numbered list', cmd('insertOrderedList')));
+      edDrop(b, '.docx', 'Drag and drop a Word .docx file here.', async (f) => {
+        try {
+          out.textContent = 'Opening document…';
+          const r = await edDocxHtml(f);
+          doc.innerHTML = r.html || '<p>(No readable text found in this document.)</p>';
+          fileName = edBase(f.name);
+          const words = doc.textContent.trim() ? doc.textContent.trim().split(/\s+/).length : 0;
+          out.textContent = 'Document open: about ' + words + ' word(s). Headings, bold, lists and tables are kept; exact fonts, page layout, headers/footers and images may differ from Word.' + (r.warnings ? ' ' + r.warnings + ' part(s) could not be converted exactly.' : '');
+        } catch (e) { out.textContent = 'Could not open this file: ' + e.message + ' Old .doc files and password-protected documents are not supported.'; }
+      });
+      edRow(b,
+        edBtn('Download as HTML', () => {
+          const html = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>' + edEsc(fileName) + '</title><style>body{font-family:Georgia,serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6}table{border-collapse:collapse}td,th{border:1px solid #999;padding:.3rem .6rem}</style></head><body>\n' + doc.innerHTML + '\n</body></html>';
+          download(new Blob([html], { type: 'text/html;charset=utf-8' }), fileName + '.html');
+          out.textContent = 'Done — HTML downloaded. It opens in any browser and can be pasted into Word or Google Docs.';
+        }, true),
+        edBtn('Download as plain text', () => {
+          download(new Blob([doc.innerText], { type: 'text/plain;charset=utf-8' }), fileName + '.txt');
+          out.textContent = 'Done — plain text downloaded (formatting removed).';
+        }),
+        copyBtn(() => doc.innerText));
+      b.append(out);
+    } },
+  { id: 'spreadsheet-editor', cat: 'Editors & Viewers', name: 'Spreadsheet Viewer & Editor', desc: 'Open Excel/CSV sheets, edit cells, add rows, export XLSX or CSV.', page: 'spreadsheet-editor', run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'Open an .xlsx, .xls, .ods or .csv file, edit the cells, then export. Values are edited directly — formulas are shown as their last calculated values and are not recalculated.';
+      const sheetSel = b5Select(b, 'Sheet', [['', '(open a file first)']]);
+      const holder = el('div'); holder.style.overflowX = 'auto'; holder.style.marginTop = '.6rem'; holder.style.maxHeight = '60vh'; holder.style.overflowY = 'auto';
+      let XLSX = null, wb = null, rows = [], fileName = 'spreadsheet';
+      const MAXR = 200, MAXC = 30;
+      const render = () => {
+        holder.textContent = '';
+        if (!rows.length) return;
+        const table = el('table'); table.style.borderCollapse = 'collapse';
+        const showR = Math.min(rows.length, MAXR);
+        for (let r = 0; r < showR; r++) {
+          const tr = el('tr');
+          const showC = Math.min(rows[r].length, MAXC);
+          for (let c = 0; c < showC; c++) {
+            const td = el('td'); td.style.border = '1px solid currentColor'; td.style.padding = '2px';
+            const input = el('input', { type: 'text', value: String(rows[r][c] == null ? '' : rows[r][c]) });
+            input.style.minWidth = '90px'; if (r === 0) input.style.fontWeight = 'bold';
+            input.addEventListener('input', () => { rows[r][c] = input.value; });
+            td.append(input); tr.append(td);
+          }
+          table.append(tr);
+        }
+        holder.append(table);
+        out.textContent = rows.length + ' row(s) × ' + (rows[0] ? rows[0].length : 0) + ' column(s)'
+          + (rows.length > MAXR || (rows[0] && rows[0].length > MAXC) ? ' — showing the first ' + MAXR + ' rows and ' + MAXC + ' columns for editing; the rest is kept unchanged on export.' : '.')
+          + ' Numbers you type are saved as numbers when they look numeric.';
+      };
+      const loadSheet = () => {
+        if (!wb) return;
+        rows = edSheetRows(XLSX, wb, sheetSel.value);
+        const width = Math.max(1, ...rows.map((r) => r.length));
+        rows = rows.map((r) => { while (r.length < width) r.push(''); return r; });
+        if (!rows.length) rows = [['']];
+        render();
+      };
+      sheetSel.addEventListener('change', loadSheet);
+      edDrop(b, '.xlsx,.xls,.ods,.csv', 'Drag and drop a spreadsheet here.', async (f) => {
+        try {
+          out.textContent = 'Opening spreadsheet…';
+          fileName = edBase(f.name);
+          if (edExt(f.name) === 'csv') {
+            XLSX = await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
+            wb = XLSX.utils.book_new();
+            const parsed = edCsvParse(await f.text(), edDetectDelim(await f.text()));
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(parsed), 'Sheet1');
+          } else {
+            const got = await edWorkbook(f); XLSX = got.XLSX; wb = got.wb;
+          }
+          sheetSel.textContent = '';
+          for (const n of wb.SheetNames) sheetSel.append(el('option', { value: n }, n));
+          loadSheet();
+        } catch (e) { out.textContent = 'Could not open this spreadsheet: ' + e.message; }
+      });
+      const typedRows = () => rows.map((r) => r.map((v) => {
+        const s = String(v == null ? '' : v).trim();
+        return s !== '' && !isNaN(Number(s)) ? Number(s) : v;
+      }));
+      edRow(b,
+        edBtn('Add row', () => { if (rows.length) { rows.push(new Array(rows[0].length).fill('')); render(); } }),
+        edBtn('Add column', () => { rows.forEach((r, i) => r.push(i === 0 ? 'New column' : '')); render(); }),
+        edBtn('Download XLSX', () => {
+          if (!wb) { out.textContent = 'Open a spreadsheet first.'; return; }
+          wb.Sheets[sheetSel.value] = XLSX.utils.aoa_to_sheet(typedRows());
+          const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+          download(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName + '-edited.xlsx');
+          out.textContent = 'Done — your edited workbook has downloaded. Other sheets are kept; the edited sheet now holds values instead of formulas.';
+        }, true),
+        edBtn('Download CSV (this sheet)', () => {
+          if (!rows.length) { out.textContent = 'Open a spreadsheet first.'; return; }
+          download(new Blob([edCsvStringify(rows, ',')], { type: 'text/csv;charset=utf-8' }), fileName + '-' + sheetSel.value + '.csv');
+          out.textContent = 'Done — CSV downloaded.';
+        }));
+      b.append(holder, out);
+    } },
+  { id: 'presentation-viewer', cat: 'Editors & Viewers', name: 'Presentation Viewer', desc: 'Read PowerPoint .pptx slides as text with slide images, no PowerPoint needed.', page: 'presentation-viewer', run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'Open a .pptx file to read its slides. This shows slide text and pictures — exact layout, animations and transitions need PowerPoint.';
+      const list = el('div'); const view = edViewerBox(b); view.hidden = true;
+      let slides = [], fileName = 'presentation';
+      edDrop(b, '.pptx', 'Drag and drop a PowerPoint .pptx file here.', async (f) => {
+        try {
+          out.textContent = 'Opening presentation…';
+          const got = await edPptxSlides(f);
+          slides = got.slides; fileName = edBase(f.name);
+          list.textContent = ''; view.hidden = false;
+          const show = (i) => {
+            view.textContent = '';
+            view.append(el('h3', {}, 'Slide ' + (i + 1) + ' of ' + slides.length));
+            if (slides[i].length) for (const p of slides[i]) view.append(el('p', {}, p));
+            else view.append(el('p', {}, '(No text on this slide — it may be a picture-only slide.)'));
+          };
+          slides.forEach((paras, i) => {
+            const btn = edBtn('Slide ' + (i + 1) + (paras[0] ? ': ' + paras[0].slice(0, 40) : ''), () => show(i));
+            btn.style.display = 'block'; btn.style.margin = '.3rem 0'; btn.style.textAlign = 'left';
+            list.append(btn);
+          });
+          show(0);
+          if (got.media.length) {
+            view.append(el('h3', {}, 'Pictures inside the presentation (' + got.media.length + ')'));
+            for (const name of got.media.slice(0, 30)) {
+              const blob = await got.zip.file(name).async('blob');
+              const img = el('img', { alt: name, src: URL.createObjectURL(blob) });
+              img.style.maxWidth = '220px'; img.style.margin = '.3rem'; img.style.borderRadius = '6px';
+              view.append(img);
+            }
+          }
+          out.textContent = 'Presentation open: ' + slides.length + ' slide(s), ' + got.media.length + ' picture(s). Click a slide on the list to read it.';
+        } catch (e) { out.textContent = 'Could not open this file: ' + e.message; }
+      });
+      edRow(b, edBtn('Download all slide text (.txt)', () => {
+        if (!slides.length) { out.textContent = 'Open a presentation first.'; return; }
+        const text = slides.map((paras, i) => '--- Slide ' + (i + 1) + ' ---\n' + paras.join('\n')).join('\n\n');
+        download(new Blob([text], { type: 'text/plain;charset=utf-8' }), fileName + '-slides.txt');
+        out.textContent = 'Done — slide text downloaded, handy for notes and revision.';
+      }, true));
+      b.append(list, view, out);
+    } },
+  { id: 'archive-explorer', cat: 'Editors & Viewers', name: 'Archive Explorer (ZIP)', desc: 'List, preview and extract files inside a ZIP archive without unzipping software.', page: 'archive-explorer', run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'Open a ZIP file to see what is inside. Files are read on this device — nothing is uploaded.';
+      const search = b5Field(b, 'Search inside archive', { type: 'text', placeholder: 'Type part of a file name…' });
+      const list = el('div'); const preview = edViewerBox(b); preview.hidden = true;
+      let zip = null, names = [];
+      const renderList = () => {
+        list.textContent = '';
+        const q = search.value.trim().toLowerCase();
+        const shown = names.filter((n) => !q || n.toLowerCase().includes(q));
+        for (const name of shown.slice(0, 500)) {
+          const row = el('div');
+          row.style.display = 'flex'; row.style.gap = '.5rem'; row.style.flexWrap = 'wrap';
+          row.style.alignItems = 'center'; row.style.margin = '.35rem 0';
+          const entry = zip.files[name];
+          const size = entry._data && entry._data.uncompressedSize ? ' (' + edSize(entry._data.uncompressedSize) + ')' : '';
+          row.append(el('span', {}, name + size),
+            edBtn('Preview', async () => {
+              preview.hidden = false; preview.textContent = 'Loading preview…';
+              try {
+                const ext = edExt(name);
+                if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) {
+                  const blob = await entry.async('blob');
+                  preview.textContent = '';
+                  const img = el('img', { alt: name, src: URL.createObjectURL(blob) });
+                  img.style.maxWidth = '100%'; preview.append(img);
+                } else if (['txt', 'md', 'csv', 'json', 'xml', 'html', 'js', 'css', 'log'].includes(ext)) {
+                  const text = await entry.async('string');
+                  preview.textContent = '';
+                  const pre = el('pre', {}, text.slice(0, 100000));
+                  pre.style.whiteSpace = 'pre-wrap'; pre.style.wordBreak = 'break-word';
+                  preview.append(pre);
+                } else {
+                  preview.textContent = 'No preview for .' + ext + ' files — download it and open it with the Universal File Opener instead.';
+                }
+                out.textContent = 'Previewing ' + name + '.';
+              } catch (e) { preview.textContent = 'Could not preview this file: ' + e.message; }
+            }),
+            edBtn('Download', async () => {
+              const blob = await entry.async('blob');
+              download(blob, name.split('/').pop());
+              out.textContent = 'Done — ' + name.split('/').pop() + ' has downloaded.';
+            }));
+          list.append(row);
+        }
+        if (shown.length > 500) list.append(el('p', {}, 'Showing 500 of ' + shown.length + ' files — search to narrow the list.'));
+        if (zip) out.textContent = names.length + ' file(s) in this archive' + (q ? ', ' + shown.length + ' matching your search.' : '.') + ' Preview text and images, or download files one by one (browsers block bulk downloads from a page).';
+      };
+      search.addEventListener('input', renderList);
+      edDrop(b, '.zip,application/zip', 'Drag and drop a ZIP file here.', async (f) => {
+        try {
+          out.textContent = 'Reading archive…';
+          const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+          zip = await JSZip.loadAsync(f);
+          names = Object.keys(zip.files).filter((n) => !zip.files[n].dir).sort();
+          preview.hidden = true;
+          renderList();
+          if (!names.length) out.textContent = 'This ZIP appears to be empty.';
+        } catch (e) { out.textContent = 'Could not open this archive: ' + e.message + ' Password-protected ZIPs and .rar/.7z files are not supported.'; }
+      });
+      b.append(list, preview, out);
+    } },
+];
+TOOLS.push(...EDITORS);
+for (const t of EDITORS) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
