@@ -3,14 +3,25 @@
 Use this text (adapted per store) for Play, Microsoft, Samsung, Huawei,
 PhonePe/Indus and other listings. Professional English, honest claims only.
 
+## ASO titles (search terms people actually type, policy-safe)
+- Play title (30 chars max): YourTool: PDF & Photo Tools
+- Microsoft Store name: YourTool — PDF, Photo & Document Tools
+- Samsung / Huawei / PhonePe (Indus) title: YourTool: PDF & Photo Tools
+- Keyword/tag fields where a store offers them: pdf tools, merge pdf,
+  compress pdf, image to pdf, word to pdf, pdf to word, photo resize,
+  ocr, qr generator, emi calculator, cgpa calculator.
+  No competitor names, no repetition stuffing (metadata policy).
+
 ## Short description (80 chars)
-549 free tools on your device: PDF, photo, documents, calculators. No upload.
+Merge, compress & convert PDF, photos and documents. Works offline.
 
 ## Full description
-YourTool puts 549 everyday tools in one app: merge, split, compress,
-protect, sign and edit PDFs; resize and compress photos for forms;
-open and convert Word, Excel, PowerPoint, ZIP and EPUB files; and use
-calculators for EMI, CGPA, percentage, age and more.
+Merge PDF files, compress a PDF to 100KB for a form, convert image to
+PDF, turn Word to PDF or PDF to Word, resize a photo for an online
+application, scan text with OCR, generate a QR code, or calculate EMI,
+CGPA, percentage and age — YourTool puts 549 everyday tools in one app:
+merge, split, protect, sign and edit PDFs; open and convert Word,
+Excel, PowerPoint, ZIP and EPUB files; and much more.
 
 Everything runs on your device. Files are never uploaded, there is no
 account to create, and the tools you use keep working offline. The
