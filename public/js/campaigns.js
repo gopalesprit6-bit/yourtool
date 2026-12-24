@@ -72,6 +72,7 @@ export function normalizeCampaign(raw, today) {
     placement: PLACEMENTS.includes(raw.placement) ? raw.placement : 'both',
     frequency: FREQUENCIES.includes(raw.frequency) ? raw.frequency : 'always',
     dismiss: raw.dismiss === 'session' ? 'session' : '',
+    position: raw.position === 'bottom' ? 'bottom' : 'top',
     maxPerPage: Number.isFinite(raw.maxPerPage) && raw.maxPerPage > 0
       ? Math.floor(raw.maxPerPage)
       : 1,
@@ -267,12 +268,45 @@ function localToday() {
 // Called from site.js with SITE_CONFIG.ads. Renders the active
 // campaigns for this page just above the footer. No-op when there
 // are none, which is the default.
-export function initCampaigns(ads) {
+// No-code ad: if the owner uploaded public/ads/video.mp4 (or .webm)
+// or public/ads/poster.jpg/.png/.webp through the GitHub website,
+// that file becomes the ad automatically - no campaign object needed.
+// The click link comes from ads.simple.link in site-config.js.
+// Returns a campaign object, or null when no such file exists.
+export async function detectSimpleAd(simple) {
+  const base = new URL('../ads/', import.meta.url).href;
+  const candidates = [
+    ['video', 'video.mp4'], ['video', 'video.webm'],
+    ['image', 'poster.jpg'], ['image', 'poster.png'], ['image', 'poster.webp'],
+  ];
+  for (const [type, name] of candidates) {
+    try {
+      const res = await fetch(base + name, { method: 'HEAD' });
+      const kind = res.headers.get('content-type') || '';
+      if (res.ok && (kind.startsWith('image/') || kind.startsWith('video/'))) {
+        return {
+          type, src: base + name, poster: '',
+          headline: typeof simple?.headline === 'string' ? simple.headline.trim().slice(0,160) : '',
+          body: '', cta: '', style: '',
+          link: safeUrl(simple?.link),
+          start: '', end: '', placement: 'both',
+          frequency: 'always', dismiss: 'session', maxPerPage: 1,
+          position: simple?.position === 'bottom' ? 'bottom' : 'top',
+        };
+      }
+    } catch { /* offline or missing: try next */ }
+  }
+  return null;
+}
+
+export async function initCampaigns(ads) {
   if (typeof document === 'undefined') return;
   if (window.location.pathname.includes('/admin')) return;
   const placement = placementForPath(window.location.pathname);
   const today = localToday();
-  const campaigns = pickCampaigns(ads?.campaigns, placement, today, ads?.maxPerPage)
+  const simpleAd = await detectSimpleAd(ads?.simple);
+  const campaigns = (simpleAd ? [simpleAd]
+    : pickCampaigns(ads?.campaigns, placement, today, ads?.maxPerPage))
     .filter((campaign) => frequencyAllows(campaign, today) && notDismissed(campaign));
   if (!campaigns.length) return;
 
@@ -283,7 +317,12 @@ export function initCampaigns(ads) {
     wrap.appendChild(buildCampaignElement(campaign));
     rememberShown(campaign, today);
   }
+  // Default position is the top of the page: below the header,
+  // above the tool, never covering it. position: 'bottom' in the
+  // config moves the ad above the footer instead.
+  const header = document.querySelector('.site-header, header');
   const footer = document.querySelector('.site-footer');
-  if (footer) footer.before(wrap);
+  if (campaigns[0]?.position !== 'bottom' && header) header.after(wrap);
+  else if (footer) footer.before(wrap);
   else document.body.appendChild(wrap);
 }

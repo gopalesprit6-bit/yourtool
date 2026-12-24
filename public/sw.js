@@ -19,7 +19,7 @@
 // worker skip waiting and the page reload. Old caches are deleted on
 // activation.
 
-const VERSION = 'v11';
+const VERSION = 'v12';
 const SHELL_CACHE = `yourtool-shell-${VERSION}`;
 const RUNTIME_CACHE = `yourtool-runtime-${VERSION}`;
 const OFFLINE_URL = './offline.html';

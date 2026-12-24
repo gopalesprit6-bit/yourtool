@@ -61,6 +61,23 @@ export const SITE_CONFIG = {
     // combined are capped separately per type) on one page.
     maxPerPage: 1,
 
+    // ===== EASIEST WAY TO RUN AN AD (no code) =====
+    // 1. On GitHub open the public/ads folder > Add file > Upload files.
+    // 2. Upload the company poster renamed to poster.jpg (or poster.png),
+    //    OR their video renamed to video.mp4. Commit the upload.
+    // 3. Put the advertiser's website address between the quotes on the
+    //    link line below, then commit this file. Done - the poster/video
+    //    shows on every page and in the installed app automatically.
+    // To remove the ad, delete poster/video from public/ads on GitHub.
+    // While no poster/video file exists, the campaigns below run instead.
+    simple: {
+      link: '',
+      headline: '',
+      // Ad position: 'top' (below the header, above the tool) or
+      // 'bottom' (above the footer). Change the word to switch.
+      position: 'top',
+    },
+
     // Direct campaigns: ads sold by the site owner, shown without any
     // ad network. Add one object per campaign and set enabled: true;
     // that single change is all it takes — the campaign then appears
@@ -118,6 +135,7 @@ export const SITE_CONFIG = {
         placement: 'both',
         frequency: 'always',
         dismiss: 'session',
+        position: 'top',
         maxPerPage: 1,
         enabled: true,
       },

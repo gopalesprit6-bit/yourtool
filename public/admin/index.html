@@ -113,6 +113,30 @@
   </section>
 
   <section class="how-it-works">
+    <h2>Run an ad without writing code</h2>
+    <ol>
+      <li>Open the <code>public/ads</code> folder on GitHub and choose
+      <strong>Add file &gt; Upload files</strong>.</li>
+      <li>Upload the advertiser's poster renamed to <code>poster.jpg</code>
+      (or <code>poster.png</code>), or their video renamed to
+      <code>video.mp4</code>. Click <strong>Commit changes</strong>.</li>
+      <li>Open <code>public/js/site-config.js</code>, find the
+      <code>simple</code> block near the top of the ads settings, and put
+      the advertiser's website address between the quotes on the
+      <code>link</code> line. Commit again.</li>
+    </ol>
+    <p>That is all. The poster or video appears on every page and in the
+    installed app within a minute or two. To stop the ad, delete the
+    poster/video file from <code>public/ads</code> on GitHub. While no
+    poster/video file exists, the campaign below runs instead.</p>
+    <h3>Preview before you upload</h3>
+    <p>Choose the poster or video file here to see how it will look and
+    get the exact file name to upload. Nothing is uploaded from this page.</p>
+    <input type="file" id="ad-preview-file" accept="image/*,video/mp4,video/webm">
+    <div id="ad-preview-out" style="margin-top:12px"></div>
+  </section>
+
+  <section class="how-it-works">
     <h2>Direct advertising campaigns</h2>
     <p id="campaigns-current">Reading the settings file…</p>
     <p>Campaigns you sell yourself live in the <code>ads.campaigns</code>
@@ -128,7 +152,7 @@
     tool (never over it), and has a close button that hides it on that
     visitor's device for a week.</p>
     <p>An example campaign is running now: a poster-style ad for the
-    gopalesprit YouTube channel, once per visitor per day. To change
+    gopalesprit YouTube channel, on every page and visit. To change
     its text or link, set <code>enabled: false</code> to pause it, or
     delete its object to remove it — all in the same settings file,
     then commit. Full step-by-step guide, including image and video
@@ -169,6 +193,23 @@
   document.getElementById('campaigns-current').textContent = live.length
     ? `${live.length} direct campaign(s) enabled: ${live.map((c) => c.headline || c.type || 'untitled').join('; ')}.`
     : 'No direct campaigns are running. Add one to ads.campaigns in the settings file to start.';
+  const fileInput = document.getElementById('ad-preview-file');
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    const out = document.getElementById('ad-preview-out');
+    out.innerHTML = '';
+    if (!file) return;
+    const isVideo = file.type.startsWith('video/');
+    const name = isVideo ? 'video.mp4'
+      : 'poster.' + (file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg');
+    const media = document.createElement(isVideo ? 'video' : 'img');
+    media.src = URL.createObjectURL(file);
+    media.style.maxWidth = '100%';
+    if (isVideo) { media.controls = true; media.muted = true; }
+    const note = document.createElement('p');
+    note.textContent = 'Rename this file to ' + name + ' and upload it into the public/ads folder on GitHub (Add file > Upload files), then set the link line in site-config.js.';
+    out.append(media, note);
+  });
 </script>
 </body>
 </html>
