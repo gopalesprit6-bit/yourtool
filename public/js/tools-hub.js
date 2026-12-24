@@ -256,6 +256,10 @@ const PDF_TOOLS = [
   ['Unlock PDF', 'Remove a PDF password you know.', 'tools/unlock.html'],
   ['Extract Pages', 'Save selected pages as a new PDF.', 'tools/extract.html'],
   ['Reorder PDF', 'Rearrange pages in any order.', 'tools/reorder.html'],
+  ['Compress PDF to 100 KB', 'Shrink a PDF under 100 KB for forms.', 'tools/compress-pdf-to-100kb.html'],
+  ['Compress PDF to 200 KB', 'Shrink a PDF under 200 KB for forms.', 'tools/compress-pdf-to-200kb.html'],
+  ['Compress PDF to 500 KB', 'Shrink a PDF under 500 KB to upload.', 'tools/compress-pdf-to-500kb.html'],
+  ['Compress PDF to 1 MB', 'Shrink a PDF under 1 MB for email.', 'tools/compress-pdf-to-1mb.html'],
 ];
 
 // ---------- page slugs (each tool also has its own page) ----------
@@ -270,6 +274,371 @@ const SLUGS = {
   'age': 'age-calculator', 'yt-title': 'youtube-title-counter',
   'hashtag': 'hashtag-generator', 'invoice': 'invoice-generator',
 };
+
+// ---------- batch 2 tools ----------
+const num = (v, d = 0) => { const n = parseFloat(v); return isNaN(n) ? d : n; };
+const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+function calcTool(b, fields, calc) {
+  const inputs = {};
+  for (const [key, label, val, step] of fields) {
+    inputs[key] = el('input', { type: 'number', value: val, step: step || 'any' });
+    b.append(el('label', {}, label), inputs[key]);
+  }
+  const out = el('output'); b.append(out);
+  const run = () => { try { out.textContent = calc(Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, num(i.value)]))); } catch (e) { out.textContent = e.message; } };
+  for (const i of Object.values(inputs)) i.oninput = run;
+  run();
+}
+function textTool(b, placeholder, btnLabel, fn) {
+  const t = el('textarea', { rows: '8', placeholder });
+  const out = el('output');
+  b.append(t, el('button', { class: 'primary', type: 'button', onclick: () => { try { out.textContent = fn(t.value); } catch (e) { out.textContent = e.message; } } }, btnLabel), out, copyBtn(() => out.textContent));
+  return t;
+}
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src;
+    s.onload = res; s.onerror = () => rej(new Error('Could not load the library. Check your connection and try again.'));
+    document.head.append(s);
+  });
+}
+const BATCH2 = [
+  { id: 'png-to-pdf', cat: 'PDF', name: 'PNG to PDF', desc: 'Turn PNG images into a PDF document.', page: 'png-to-pdf', run: (b) => {
+      const f = el('input', { type: 'file', accept: 'image/png', multiple: '' });
+      const out = el('output', {}, 'Pick one or more PNG images.');
+      b.append(el('label', {}, 'PNG images'), f, el('button', { class: 'primary', type: 'button', onclick: async () => {
+        if (!f.files.length) { out.textContent = 'Please pick at least one PNG.'; return; }
+        out.textContent = 'Building your PDF…';
+        try {
+          const { jpgToPdf } = await import('./pdf-ops.js');
+          const imgs = [];
+          for (const file of f.files) imgs.push(new Uint8Array(await file.arrayBuffer()));
+          download(new Blob([await jpgToPdf(imgs)], { type: 'application/pdf' }), 'images.pdf');
+          out.textContent = 'Done — your PDF has downloaded.';
+        } catch (e) { out.textContent = 'Could not build the PDF. The library may not have loaded — check your connection.'; }
+      } }, 'Convert & download'), out);
+    } },
+  { id: 'passport-photo', cat: 'Images', name: 'Passport Photo Maker', desc: 'Crop a photo to passport size (35×45 mm) for forms.', page: 'passport-photo-maker', run: (b) => {
+      const f = el('input', { type: 'file', accept: 'image/*' });
+      const out = el('output', {}, 'Pick a clear front-facing photo.');
+      const img = el('img', { class: 'preview', alt: '' });
+      b.append(el('label', {}, 'Photo'), f, el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const file = f.files[0]; if (!file) { out.textContent = 'Please pick a photo first.'; return; }
+        const bmp = await createImageBitmap(file);
+        const target = 35 / 45; let w = bmp.width, h = bmp.height;
+        if (w / h > target) w = Math.round(h * target); else h = Math.round(w / target);
+        const x = Math.round((bmp.width - w) / 2), y = Math.max(0, Math.round((bmp.height - h) / 4));
+        const canvas = el('canvas', { width: 413, height: 531 });
+        canvas.getContext('2d').drawImage(bmp, x, y, w, h, 0, 0, 413, 531);
+        canvas.toBlob((blob) => { download(blob, 'passport-photo.jpg'); img.src = URL.createObjectURL(blob); out.textContent = 'Done: 413×531 px (35×45 mm at 300 dpi). Check the crop before submitting.'; }, 'image/jpeg', 0.92);
+      } }, 'Make passport photo'), out, img);
+    } },
+  { id: 'signature-resizer', cat: 'Images', name: 'Signature Resizer', desc: 'Resize a signature scan to form limits like 20 KB.', page: 'signature-resizer', run: (b) => {
+      const f = el('input', { type: 'file', accept: 'image/*' });
+      const kb = el('input', { type: 'number', value: '20', min: '5', max: '500' });
+      const out = el('output', {}, 'Pick your signature image.');
+      b.append(el('label', {}, 'Signature image'), f, el('label', {}, 'Maximum size (KB)'), kb,
+        el('button', { class: 'primary', type: 'button', onclick: async () => {
+          const file = f.files[0]; if (!file) { out.textContent = 'Please pick an image first.'; return; }
+          const bmp = await createImageBitmap(file);
+          const limit = Math.max(5, num(kb.value, 20)) * 1024;
+          let scale = Math.min(1, 600 / bmp.width), blob = null;
+          for (let i = 0; i < 12; i++) {
+            const canvas = el('canvas', { width: Math.round(bmp.width * scale), height: Math.round(bmp.height * scale) });
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+            blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.85 - i * 0.05));
+            if (blob.size <= limit) break;
+            scale *= 0.8;
+          }
+          download(blob, 'signature.jpg');
+          out.textContent = `Done: ${(blob.size / 1024).toFixed(1)} KB (limit ${kb.value} KB).`;
+        } }, 'Resize & download'), out);
+    } },
+  { id: 'cgpa', cat: 'Calculators', name: 'CGPA Calculator', desc: 'CGPA to percentage and percentage to CGPA.', page: 'cgpa-calculator', run: (b) => calcTool(b,
+      [['cgpa', 'CGPA (out of 10)', '8.5', '0.01']], (v) => `Percentage (CGPA × 9.5): ${(v.cgpa * 9.5).toFixed(2)}%\nPercentage (CGPA × 10): ${(v.cgpa * 10).toFixed(2)}%\nNote: many universities use ×9.5 — check yours.` ) },
+  { id: 'gst', cat: 'Calculators', name: 'GST Calculator', desc: 'Add or remove GST at any rate, with CGST/SGST split.', page: 'gst-calculator', run: (b) => calcTool(b,
+      [['amt', 'Amount (₹)', '1000'], ['rate', 'GST rate (%)', '18']],
+      (v) => { const gst = v.amt * v.rate / 100; const base = v.amt / (1 + v.rate / 100);
+        return `Adding GST: ${inr(v.amt)} + ${inr(gst)} = ${inr(v.amt + gst)} (CGST ${inr(gst / 2)} + SGST ${inr(gst / 2)})\nRemoving GST: ${inr(v.amt)} includes ${inr(v.amt - base)} GST; base price ${inr(base)}`; }) },
+  { id: 'sip', cat: 'Calculators', name: 'SIP Calculator', desc: 'Monthly investment growth with expected returns.', page: 'sip-calculator', run: (b) => calcTool(b,
+      [['m', 'Monthly investment (₹)', '5000'], ['r', 'Expected return (% per year)', '12'], ['y', 'Years', '10']],
+      (v) => { const i = v.r / 1200, n = v.y * 12; const fv = i ? v.m * ((Math.pow(1 + i, n) - 1) / i) * (1 + i) : v.m * n;
+        return `You invest: ${inr(v.m * n)}\nEstimated value: ${inr(fv)}\nEstimated gain: ${inr(fv - v.m * n)}\nReturns are not guaranteed.`; }) },
+  { id: 'bmi', cat: 'Calculators', name: 'BMI Calculator', desc: 'Body mass index from height and weight.', page: 'bmi-calculator', run: (b) => calcTool(b,
+      [['h', 'Height (cm)', '170'], ['w', 'Weight (kg)', '65']],
+      (v) => { if (!v.h) return 'Enter your height.'; const bmi = v.w / Math.pow(v.h / 100, 2);
+        const cat = bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Normal range' : bmi < 30 ? 'Overweight' : 'Obese range';
+        return `BMI: ${bmi.toFixed(1)} (${cat})\nBMI is a rough guide, not medical advice.`; }) },
+  { id: 'discount', cat: 'Calculators', name: 'Discount Calculator', desc: 'Sale price and savings from a discount percent.', page: 'discount-calculator', run: (b) => calcTool(b,
+      [['p', 'Original price (₹)', '1999'], ['d', 'Discount (%)', '40']],
+      (v) => `You save: ${inr(v.p * v.d / 100)}\nYou pay: ${inr(v.p * (1 - v.d / 100))}`) },
+  { id: 'fd', cat: 'Calculators', name: 'FD Calculator', desc: 'Fixed deposit maturity value and interest.', page: 'fd-calculator', run: (b) => calcTool(b,
+      [['p', 'Deposit (₹)', '100000'], ['r', 'Interest rate (% per year)', '7'], ['y', 'Years', '5']],
+      (v) => { const a = v.p * Math.pow(1 + v.r / 400, 4 * v.y);
+        return `Maturity value: ${inr(a)}\nInterest earned: ${inr(a - v.p)}\nAssumes quarterly compounding, before tax.`; }) },
+  { id: 'date-diff', cat: 'Calculators', name: 'Date Difference Calculator', desc: 'Days, weeks and years between two dates.', page: 'date-difference-calculator', run: (b) => {
+      const a = el('input', { type: 'date' }), c = el('input', { type: 'date' });
+      const out = el('output', {}, 'Pick both dates.');
+      const calc = () => { const d1 = new Date(a.value), d2 = new Date(c.value);
+        if (isNaN(d1) || isNaN(d2)) return;
+        const days = Math.round(Math.abs(d2 - d1) / 86400000);
+        out.textContent = `${days.toLocaleString('en-IN')} days\n${(days / 7).toFixed(1)} weeks\n${(days / 365.25).toFixed(2)} years`; };
+      a.onchange = c.onchange = calc;
+      b.append(el('label', {}, 'From'), a, el('label', {}, 'To'), c, out);
+    } },
+  { id: 'qr-generator', cat: 'Creator', name: 'QR Code Generator', desc: 'Make a QR code for a link, text or UPI ID.', page: 'qr-code-generator', run: (b) => {
+      const t = el('input', { type: 'text', placeholder: 'https://example.com or any text' });
+      const out = el('output', {}, 'Type something, then generate.');
+      const img = el('img', { class: 'preview', alt: 'QR code' });
+      b.append(t, el('button', { class: 'primary', type: 'button', onclick: async () => {
+        if (!t.value.trim()) { out.textContent = 'Type a link or text first.'; return; }
+        try {
+          if (!window.QRCode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js');
+          img.src = await window.QRCode.toDataURL(t.value.trim(), { width: 512, margin: 2 });
+          out.textContent = 'Done — right-click or long-press the QR code to save it.';
+        } catch (e) { out.textContent = e.message; }
+      } }, 'Generate QR code'), out, img);
+    } },
+  { id: 'qr-scanner', cat: 'Creator', name: 'QR Code Scanner', desc: 'Read a QR code from an image, no app needed.', page: 'qr-code-scanner', run: (b) => {
+      const f = el('input', { type: 'file', accept: 'image/*' });
+      const out = el('output', {}, 'Pick an image containing a QR code.');
+      b.append(el('label', {}, 'QR image'), f, el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const file = f.files[0]; if (!file) { out.textContent = 'Please pick an image first.'; return; }
+        try {
+          if (!window.jsQR) await loadScript('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js');
+          const bmp = await createImageBitmap(file);
+          const canvas = el('canvas', { width: bmp.width, height: bmp.height });
+          const ctx = canvas.getContext('2d'); ctx.drawImage(bmp, 0, 0);
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = window.jsQR(data.data, data.width, data.height);
+          out.textContent = code ? code.data : 'No QR code found in that image. Try a clearer, straighter photo.';
+        } catch (e) { out.textContent = e.message; }
+      } }, 'Scan'), out, copyBtn(() => out.textContent));
+    } },
+  { id: 'ocr', cat: 'Images', name: 'Image to Text (OCR)', desc: 'Extract text from a photo or screenshot.', page: 'image-to-text-ocr', run: (b) => {
+      const f = el('input', { type: 'file', accept: 'image/*' });
+      const out = el('output', {}, 'Pick an image with clear printed text. First run downloads the OCR engine, so it takes a little longer.');
+      b.append(el('label', {}, 'Image'), f, el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const file = f.files[0]; if (!file) { out.textContent = 'Please pick an image first.'; return; }
+        out.textContent = 'Reading text… this can take 10–30 seconds.';
+        try {
+          if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+          const { data } = await window.Tesseract.recognize(file, 'eng');
+          out.textContent = data.text.trim() || 'No readable text found. Try a sharper image with printed (not handwritten) text.';
+        } catch (e) { out.textContent = 'OCR failed: ' + e.message; }
+      } }, 'Extract text'), out, copyBtn(() => out.textContent));
+    } },
+  { id: 'dup-lines', cat: 'Text', name: 'Remove Duplicate Lines', desc: 'Keep each line once, in original order.', page: 'remove-duplicate-lines', run: (b) => textTool(b, 'Paste lines here…', 'Remove duplicates',
+      (s) => [...new Set(s.split('\n'))].join('\n')) },
+  { id: 'sort-lines', cat: 'Text', name: 'Sort Lines', desc: 'Sort lines A to Z or Z to A.', page: 'sort-lines', run: (b) => {
+      const t = el('textarea', { rows: '8', placeholder: 'One item per line…' });
+      const out = el('output');
+      b.append(t,
+        el('button', { class: 'primary', type: 'button', onclick: () => out.textContent = t.value.split('\n').filter(Boolean).sort((x, y) => x.localeCompare(y)).join('\n') }, 'Sort A–Z'),
+        el('button', { type: 'button', onclick: () => out.textContent = t.value.split('\n').filter(Boolean).sort((x, y) => y.localeCompare(x)).join('\n') }, 'Sort Z–A'),
+        out, copyBtn(() => out.textContent));
+    } },
+  { id: 'find-replace', cat: 'Text', name: 'Find and Replace', desc: 'Replace every occurrence of a word or phrase.', page: 'find-and-replace', run: (b) => {
+      const t = el('textarea', { rows: '6', placeholder: 'Your text…' });
+      const find = el('input', { placeholder: 'Find' }), rep = el('input', { placeholder: 'Replace with' });
+      const out = el('output');
+      b.append(t, find, rep, el('button', { class: 'primary', type: 'button', onclick: () => {
+        if (!find.value) { out.textContent = 'Type what to find.'; return; }
+        const parts = t.value.split(find.value);
+        out.textContent = parts.join(rep.value) + `\n\n(${parts.length - 1} replacement${parts.length === 2 ? '' : 's'})`;
+      } }, 'Replace all'), out, copyBtn(() => out.textContent.replace(/\n\n\(\d+ replacements?\)$/, '')));
+    } },
+  { id: 'char-counter', cat: 'Text', name: 'Character Counter', desc: 'Characters, words, lines and bytes as you type.', page: 'character-counter', run: (b) => {
+      const t = el('textarea', { rows: '8', placeholder: 'Type or paste text…' });
+      const out = el('output');
+      t.oninput = () => { out.textContent = `Characters: ${t.value.length}\nWithout spaces: ${t.value.replace(/\s/g, '').length}\nWords: ${(t.value.match(/\S+/g) || []).length}\nLines: ${t.value ? t.value.split('\n').length : 0}\nBytes (UTF-8): ${new Blob([t.value]).size}`; };
+      b.append(t, out); t.oninput();
+    } },
+  { id: 'extra-spaces', cat: 'Text', name: 'Remove Extra Spaces', desc: 'Clean double spaces and blank lines from text.', page: 'remove-extra-spaces', run: (b) => textTool(b, 'Paste messy text…', 'Clean spaces',
+      (s) => s.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').split('\n').map((l) => l.trim()).join('\n').trim()) },
+  { id: 'hash', cat: 'Developer', name: 'Hash Generator', desc: 'SHA-1, SHA-256 and SHA-512 hashes of any text.', page: 'hash-generator', run: (b) => {
+      const t = el('textarea', { rows: '4', placeholder: 'Text to hash…' });
+      const out = el('output');
+      b.append(t, el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const data = new TextEncoder().encode(t.value); const lines = [];
+        for (const algo of ['SHA-1', 'SHA-256', 'SHA-512']) {
+          const buf = await crypto.subtle.digest(algo, data);
+          lines.push(algo + ': ' + [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join(''));
+        }
+        out.textContent = lines.join('\n');
+      } }, 'Generate hashes'), out, copyBtn(() => out.textContent));
+    } },
+  { id: 'uuid', cat: 'Developer', name: 'UUID Generator', desc: 'Random version-4 UUIDs, one or many.', page: 'uuid-generator', run: (b) => {
+      const n = el('input', { type: 'number', value: '5', min: '1', max: '100' });
+      const out = el('output');
+      const gen = () => { out.textContent = Array.from({ length: Math.max(1, Math.min(100, num(n.value, 1))) }, () => crypto.randomUUID()).join('\n'); };
+      b.append(el('label', {}, 'How many'), n, el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate'), out, copyBtn(() => out.textContent));
+      gen();
+    } },
+  { id: 'jwt', cat: 'Developer', name: 'JWT Decoder', desc: 'Read the header and payload of a JSON Web Token.', page: 'jwt-decoder', run: (b) => textTool(b, 'Paste a JWT (header.payload.signature)…', 'Decode', (s) => {
+      const parts = s.trim().split('.');
+      if (parts.length < 2) throw new Error('That does not look like a JWT.');
+      const dec = (p) => JSON.stringify(JSON.parse(decodeURIComponent(escape(atob(p.replace(/-/g, '+').replace(/_/g, '/'))))), null, 2);
+      return 'Header:\n' + dec(parts[0]) + '\n\nPayload:\n' + dec(parts[1]) + '\n\nDecoding does not verify the signature.';
+    }) },
+  { id: 'regex', cat: 'Developer', name: 'Regex Tester', desc: 'Test a regular expression against sample text.', page: 'regex-tester', run: (b) => {
+      const pat = el('input', { placeholder: 'Pattern, e.g. \\d+' });
+      const flags = el('input', { placeholder: 'Flags', value: 'g' });
+      const t = el('textarea', { rows: '5', placeholder: 'Sample text…' });
+      const out = el('output');
+      b.append(el('label', {}, 'Pattern'), pat, el('label', {}, 'Flags'), flags, t,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          try {
+            const re = new RegExp(pat.value, flags.value.includes('g') ? flags.value : flags.value + 'g');
+            const m = [...t.value.matchAll(re)];
+            out.textContent = m.length ? m.length + ' match(es):\n' + m.map((x) => x[0]).join('\n') : 'No matches.';
+          } catch (e) { out.textContent = 'Invalid regex: ' + e.message; }
+        } }, 'Test'), out);
+    } },
+  { id: 'markdown', cat: 'Developer', name: 'Markdown to HTML', desc: 'Convert basic Markdown to clean HTML.', page: 'markdown-to-html', run: (b) => textTool(b, '# Heading\n\nSome **bold** text and a [link](https://example.com).', 'Convert', (s) => {
+      const esc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const inline = (x) => esc(x)
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+      return s.split(/\n{2,}/).map((block) => {
+        const h = block.match(/^(#{1,6})\s+(.*)$/s);
+        if (h) return `<h${h[1].length}>${inline(h[2].trim())}</h${h[1].length}>`;
+        if (/^[-*]\s/m.test(block)) return '<ul>\n' + block.split('\n').filter(Boolean).map((l) => '<li>' + inline(l.replace(/^[-*]\s+/, '')) + '</li>').join('\n') + '\n</ul>';
+        return '<p>' + inline(block.replace(/\n/g, ' ')) + '</p>';
+      }).join('\n');
+    }) },
+  { id: 'csv-json', cat: 'Developer', name: 'CSV to JSON', desc: 'Turn CSV rows into a JSON array.', page: 'csv-to-json', run: (b) => textTool(b, 'name,age\nAsha,21\nRavi,23', 'Convert', (s) => {
+      const rows = s.trim().split('\n').map((l) => l.split(',').map((c) => c.trim()));
+      if (rows.length < 2) throw new Error('Add a header row and at least one data row.');
+      const head = rows[0];
+      return JSON.stringify(rows.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? '']))), null, 2);
+    }) },
+  { id: 'json-csv', cat: 'Developer', name: 'JSON to CSV', desc: 'Turn a JSON array of objects into CSV.', page: 'json-to-csv', run: (b) => textTool(b, '[{"name":"Asha","age":21}]', 'Convert', (s) => {
+      const arr = JSON.parse(s);
+      if (!Array.isArray(arr) || !arr.length) throw new Error('Paste a JSON array with at least one object.');
+      const head = [...new Set(arr.flatMap((o) => Object.keys(o)))];
+      const cell = (v) => { const x = v == null ? '' : String(v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+      return [head.join(','), ...arr.map((o) => head.map((h) => cell(o[h])).join(','))].join('\n');
+    }) },
+  { id: 'zip', cat: 'Files', name: 'ZIP Creator', desc: 'Pack several files into one ZIP, in your browser.', page: 'zip-creator', run: (b) => {
+      const f = el('input', { type: 'file', multiple: '' });
+      const out = el('output', {}, 'Pick the files to pack.');
+      b.append(el('label', {}, 'Files'), f, el('button', { class: 'primary', type: 'button', onclick: async () => {
+        if (!f.files.length) { out.textContent = 'Please pick at least one file.'; return; }
+        out.textContent = 'Packing…';
+        try {
+          if (!window.JSZip) await loadScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+          const zip = new window.JSZip();
+          for (const file of f.files) zip.file(file.name, file);
+          download(await zip.generateAsync({ type: 'blob' }), 'yourtool-files.zip');
+          out.textContent = `Done — ${f.files.length} file(s) packed. Nothing was uploaded.`;
+        } catch (e) { out.textContent = e.message; }
+      } }, 'Create ZIP'), out);
+    } },
+];
+TOOLS.push(...BATCH2);
+for (const t of BATCH2) SLUGS[t.id] = t.page;
+// ---------- education / gradebook tools ----------
+const EDU = [
+  { id: 'gpa', cat: 'Education', name: 'GPA Calculator', desc: 'Semester GPA from subject grades and credits.', page: 'gpa-calculator', run: (b) => {
+      const t = el('textarea', { rows: '6', placeholder: 'One subject per line: grade points, credits\n9, 4\n8, 3\n10, 2' });
+      const out = el('output');
+      b.append(el('label', {}, 'Grade points and credits per subject'), t,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          let pts = 0, cr = 0;
+          for (const line of t.value.split('\n')) { const [g, c] = line.split(/[,\s]+/).map(Number); if (g >= 0 && c > 0) { pts += g * c; cr += c; } }
+          out.textContent = cr ? `GPA: ${(pts / cr).toFixed(2)}  (total credits: ${cr})` : 'Enter at least one line like: 9, 4';
+        } }, 'Calculate GPA'), out);
+    } },
+  { id: 'grade-calc', cat: 'Education', name: 'Grade Calculator', desc: 'Final grade from assignments and exam weightage.', page: 'grade-calculator', run: (b) => {
+      const t = el('textarea', { rows: '6', placeholder: 'One item per line: scored, total, weight %\n18, 20, 30\n72, 100, 70' });
+      const out = el('output');
+      b.append(el('label', {}, 'Scored, total and weight per item'), t,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          let sum = 0, wsum = 0;
+          for (const line of t.value.split('\n')) { const [s, tot, w] = line.split(/[,\s]+/).map(Number); if (tot > 0 && w > 0) { sum += (s / tot) * w; wsum += w; } }
+          out.textContent = wsum ? `Final score: ${(sum / wsum * 100).toFixed(2)}%  (weights added to ${wsum}%)` : 'Enter lines like: 18, 20, 30';
+        } }, 'Calculate grade'), out);
+    } },
+  { id: 'pct-to-cgpa', cat: 'Education', name: 'Percentage to CGPA', desc: 'Convert percentage marks to CGPA out of 10.', page: 'percentage-to-cgpa', run: (b) => calcTool(b,
+      [['p', 'Percentage (%)', '80']], (v) => `CGPA (percentage ÷ 9.5): ${(v.p / 9.5).toFixed(2)}\nCGPA (percentage ÷ 10): ${(v.p / 10).toFixed(2)}\nMany universities use ÷9.5 — check yours.`) },
+  { id: 'marks-pct', cat: 'Education', name: 'Marks Percentage Calculator', desc: 'Percentage from obtained and total marks.', page: 'marks-percentage-calculator', run: (b) => {
+      const t = el('textarea', { rows: '6', placeholder: 'One subject per line: obtained, total\n85, 100\n42, 50' });
+      const out = el('output');
+      b.append(el('label', {}, 'Obtained and total marks per subject'), t,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          let got = 0, tot = 0;
+          for (const line of t.value.split('\n')) { const [g, m] = line.split(/[,\s]+/).map(Number); if (m > 0) { got += g; tot += m; } }
+          out.textContent = tot ? `Total: ${got} / ${tot}\nPercentage: ${(got / tot * 100).toFixed(2)}%` : 'Enter lines like: 85, 100';
+        } }, 'Calculate percentage'), out);
+    } },
+  { id: 'attendance', cat: 'Education', name: 'Attendance Calculator', desc: 'Classes needed to reach 75% attendance.', page: 'attendance-calculator', run: (b) => calcTool(b,
+      [['att', 'Classes attended', '30'], ['tot', 'Classes held so far', '45'], ['target', 'Target attendance (%)', '75']],
+      (v) => { if (!v.tot) return 'Enter classes held.';
+        const cur = v.att / v.tot * 100, t = v.target / 100;
+        if (cur >= v.target) { const canMiss = Math.floor(v.att / t - v.tot);
+          return `Current attendance: ${cur.toFixed(1)}% — above target.\nYou can miss ${Math.max(0, canMiss)} more class(es) and stay at or above ${v.target}%.`; }
+        const need = Math.ceil((t * v.tot - v.att) / (1 - t));
+        return `Current attendance: ${cur.toFixed(1)}% — below ${v.target}%.\nAttend the next ${need} class(es) in a row to reach ${v.target}%.`; }) },
+  { id: 'gradebook', cat: 'Education', name: 'Gradebook — Class Marks Tracker', desc: 'Track student marks on your device. Export CSV or print.', page: 'gradebook', run: (b) => {
+      const KEY = 'yourtool_gradebook';
+      let rows = [];
+      try { rows = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { rows = []; }
+      const name = el('input', { placeholder: 'Student name' });
+      const subject = el('input', { placeholder: 'Subject' });
+      const marks = el('input', { type: 'number', placeholder: 'Marks obtained' });
+      const total = el('input', { type: 'number', placeholder: 'Total marks', value: '100' });
+      const out = el('output');
+      const list = el('div', { class: 'out' });
+      const save = () => localStorage.setItem(KEY, JSON.stringify(rows));
+      const render = () => {
+        list.textContent = '';
+        if (!rows.length) { list.append(el('p', {}, 'No entries yet. Add a student above — data stays in this browser only.')); return; }
+        const byStudent = {};
+        rows.forEach((r, i) => {
+          (byStudent[r.name] = byStudent[r.name] || []).push(r);
+          const line = el('p', {}, `${r.name} — ${r.subject}: ${r.marks}/${r.total} (${(r.marks / r.total * 100).toFixed(1)}%) `);
+          line.append(el('button', { type: 'button', onclick: () => { rows.splice(i, 1); save(); render(); } }, 'Delete'));
+          list.append(line);
+        });
+        for (const [student, entries] of Object.entries(byStudent)) {
+          const got = entries.reduce((s, r) => s + r.marks, 0), tot = entries.reduce((s, r) => s + r.total, 0);
+          list.append(el('p', {}, `${student}: overall ${got}/${tot} = ${(got / tot * 100).toFixed(2)}% across ${entries.length} subject(s)`));
+        }
+      };
+      b.append(el('label', {}, 'Student'), name, el('label', {}, 'Subject'), subject,
+        el('label', {}, 'Marks obtained'), marks, el('label', {}, 'Total marks'), total,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          if (!name.value.trim() || !subject.value.trim() || !(num(total.value) > 0)) { out.textContent = 'Fill student, subject and total marks.'; return; }
+          rows.push({ name: name.value.trim(), subject: subject.value.trim(), marks: num(marks.value), total: num(total.value) });
+          save(); render(); out.textContent = 'Added. Saved on this device only.';
+        } }, 'Add entry'),
+        el('button', { type: 'button', onclick: () => {
+          const csv = 'Student,Subject,Marks,Total,Percent\n' + rows.map((r) => [r.name, r.subject, r.marks, r.total, (r.marks / r.total * 100).toFixed(2)].join(',')).join('\n');
+          download(new Blob([csv], { type: 'text/csv' }), 'gradebook.csv');
+        } }, 'Export CSV'),
+        el('button', { type: 'button', onclick: () => window.print() }, 'Print'),
+        out, list);
+      render();
+    } },
+  { id: 'pomodoro', cat: 'Education', name: 'Pomodoro Study Timer', desc: '25-minute focus sessions with short breaks.', page: 'pomodoro-timer', run: (b) => {
+      const mins = el('input', { type: 'number', value: '25', min: '1', max: '120' });
+      const out = el('output', {}, 'Set your focus time and start.');
+      let timer = null, left = 0;
+      const show = () => { out.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' remaining'; };
+      b.append(el('label', {}, 'Focus minutes'), mins,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          clearInterval(timer); left = Math.max(1, num(mins.value, 25)) * 60; show();
+          timer = setInterval(() => { left--; if (left <= 0) { clearInterval(timer); out.textContent = 'Time up — take a 5-minute break.'; try { new AudioContext().createOscillator().start(); } catch {} } else show(); }, 1000);
+        } }, 'Start'),
+        el('button', { type: 'button', onclick: () => { clearInterval(timer); out.textContent = 'Stopped.'; } }, 'Stop'), out);
+    } },
+];
+TOOLS.push(...EDU);
+for (const t of EDU) SLUGS[t.id] = t.page;
 
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
