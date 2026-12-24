@@ -213,7 +213,7 @@ export async function createArchive({ files, format, workdir }) {
     throw new Error('Files total over the 100 MB limit');
   }
 
-  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'pdfkaro-arch-'));
+  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'yourtool-arch-'));
   try {
     const stageDir = path.join(dir, 'stage');
     await mkdir(stageDir, { recursive: true });
@@ -257,7 +257,7 @@ export async function extractArchive({ buffer, fromExt, workdir }) {
   if (!EXTRACTABLE.has(from)) {
     throw new Error('Unsupported conversion');
   }
-  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'pdfkaro-arch-'));
+  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'yourtool-arch-'));
   try {
     const { outDir, files } = await extractToDir(buffer, from, dir);
     const outPath = path.join(dir, 'extracted.zip');
@@ -280,7 +280,7 @@ export async function convertFile({ buffer, fromExt, toExt, workdir }) {
   if (!SUPPORTED_SET.has(`${from}>${to}`)) {
     throw new Error('Unsupported conversion');
   }
-  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'pdfkaro-arch-'));
+  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'yourtool-arch-'));
   try {
     const { outDir, files } = await extractToDir(buffer, from, dir);
     const inputs = [];

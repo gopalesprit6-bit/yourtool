@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 
-export const SESSION_COOKIE = 'pdfkaro_session';
+export const SESSION_COOKIE = 'yourtool_session';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // sessions last 24 hours
 
 // A bcrypt hash of a random string, made once at startup. Used when

@@ -11,8 +11,8 @@ const KNOWN_ENV_NOISE = [
 ];
 const isEnvNoise = (text) => KNOWN_ENV_NOISE.some((part) => text.includes(part));
 //
-//   node ~/workspace/pdfkaro-ops/mobile-check.mjs
-// Screenshots land in ~/workspace/pdfkaro-ops/mobile-shots/.
+//   node ~/workspace/yourtool-ops/mobile-check.mjs
+// Screenshots land in ~/workspace/yourtool-ops/mobile-shots/.
 
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -22,11 +22,11 @@ import { createApp } from '../server/server.js';
 
 const shotsDir = path.join(
   process.env.HOME || '/home/hatch',
-  'workspace/pdfkaro-ops/mobile-shots',
+  'workspace/yourtool-ops/mobile-shots',
 );
 await mkdir(shotsDir, { recursive: true });
 
-const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-mobile-'));
+const dir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-mobile-'));
 const dbPath = path.join(dir, 'mobile-check.db');
 const app = createApp({
   dbPath,

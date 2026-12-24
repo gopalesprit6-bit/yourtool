@@ -3,48 +3,93 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OCR — Image to Text Converter — Free Online | YourTool</title>
-  <meta name="description" content="OCR — Image to Text on YourTool — coming soon. Free PDF and everyday tools that run in your browser in the meantime.>
+  <title>OCR — Image to Text Converter — Free Online | {{BRAND_NAME}}</title>
+  <meta name="description" content="Convert an image or scanned PDF to text online for free — OCR that reads English and Hindi, no sign-up needed.">
   <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in ../js/site.js.
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="../css/style.css">
-  <link rel="manifest" href="../manifest.json">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/ocr.html">
-  <meta property="og:title" content="OCR — Image to Text Converter — Free Online | YourTool">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pdfkaro.app/ocr">
+  <meta property="og:title" content="OCR — Image to Text Converter — Free Online | {{BRAND_NAME}}">
   <meta property="og:description" content="Convert an image or scanned PDF to text online for free — OCR that reads English and Hindi, no sign-up needed.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/ocr.html">
-  
+  <meta property="og:url" content="https://pdfkaro.app/ocr">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"OCR — Image to Text Converter — Free Online | {{BRAND_NAME}}","description":"Convert an image or scanned PDF to text online for free — OCR that reads English and Hindi, no sign-up needed.","url":"https://pdfkaro.app/ocr","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"provider":{"@type":"Organization","name":"{{BRAND_NAME}}"}}</script>
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="../index.html">YourTool</a>
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="../index.html" data-i18n="nav.home">Home</a>
-    <a href="../tools-hub.html">Tools Hub</a>
-    <a href="../tools/merge.html" data-i18n="nav.merge">Merge</a>
-    <a href="../tools/split.html" data-i18n="nav.split">Split</a>
-    <a href="../tools/compress.html" data-i18n="nav.compress">Compress</a>
-    <a href="../tools/protect.html" data-i18n="nav.protect">Protect</a>
-    <a href="../about.html" data-i18n="nav.about">About</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
+    <a href="/split-pdf" data-i18n="nav.split">Split</a>
+    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
+    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
   <main>
-    <h1>OCR — Image to Text</h1>
-    <p class="lede">Reading text out of images and scanned PDFs is not available on YourTool yet. It needs heavier processing than a browser tab can do well today, so rather than offer a broken tool, I am leaving it out until it can run properly on your device.</p>
-    <p>In the meantime, the PDF tools and the <a href="../tools-hub.html">Tools Hub</a> all run in your browser and are free to use — your files never leave your device.</p>
-    <p><a class="btn-primary" href="../index.html">Browse the tools</a></p>
+    <h1 data-i18n="page.ocr.title">OCR — Image to Text</h1>
+    <p class="lede" data-i18n="page.ocr.lede">Read the text out of an image or a scanned PDF — in English or Hindi.</p>
+
+    <section class="drop-zone" id="drop-zone">
+      <p><strong data-i18n="common.dropImage">Drop your image or PDF here</strong></p>
+      <p data-i18n="common.or">or <span class="link-btn" data-i18n="common.chooseFile">choose a file</span></p>
+      <p class="hint" data-i18n="common.hintOcr">JPG or PNG images, or a PDF up to 10 pages · up to 25 MB · read on our server</p>
+      <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.pdf" hidden>
+      <ul class="file-list"></ul>
+    </section>
+
+    <p>
+      <label for="lang-select" data-i18n="page.ocr.language">Language</label>
+      <select id="lang-select">
+        <option value="eng">English</option>
+        <option value="hin">Hindi</option>
+      </select>
+    </p>
+
+    <button type="button" id="run-btn" class="btn-primary" disabled data-i18n="page.ocr.run">Read Text</button>
+    <p id="status" class="status" role="status"></p>
+    <section id="result" class="result" hidden>
+      <h2 data-i18n="page.ocr.extractedText">Extracted text</h2>
+      <pre id="ocr-text"></pre>
+      <button type="button" id="download-btn" class="btn-primary" data-i18n="page.ocr.downloadTxt">Download .txt</button>
+    </section>
+
+    <!-- Ad slot. Hidden until ads are switched on in the admin dashboard. -->
+    <div class="ad-slot" data-ad-slot="leaderboard" data-ad-page="tool" hidden><span data-i18n="common.advertisement">Advertisement</span></div>
+
+    <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
+         site/ads document is enabled; stays hidden otherwise. -->
+    <div class="custom-ad" hidden></div>
+
+    <section class="how-it-works">
+      <h2 data-i18n="common.howItWorks">How it works</h2>
+      <ol data-i18n-list="page.ocr.step1,page.ocr.step2,page.ocr.step3">
+        <li>Add an image or a PDF.</li>
+        <li>Pick the language the text is in.</li>
+        <li>Click Read Text — copy the result, or download it as a .txt file.</li>
+      </ol>
+      <p data-i18n="page.ocr.note">Clear, well-lit text reads best. Handwriting and blurry photos may come back with mistakes — check the result before using it.</p>
+    </section>
+    <p class="privacy-note" data-i18n="page.ocr.privacyNote">This tool uploads your file to our server to read the text. The file is held in a temporary folder on the server only while it is read, then deleted — nothing is kept afterwards.</p>
   </main>
 <footer class="site-footer">
-  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="../about.html" data-i18n="nav.about">About</a><a href="../privacy.html" data-i18n="footer.privacy">Privacy</a><a href="../terms.html" data-i18n="footer.terms">Terms</a><a href="../contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
-<script type="module" src="../js/site.js"></script>
+  <script type="module" src="/js/tools/ocr.js"></script>
+  <script type="module" src="/js/custom-ad.js"></script>
+<script type="module" src="/js/site.js"></script>
+<script type="module" src="/js/chat.js"></script>
 </body>
 </html>

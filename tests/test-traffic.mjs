@@ -110,12 +110,12 @@ function postConvert(base, text, filename, to) {
 
 // --- HTTP checks ---
 
-const tmp = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-traffic-test-'));
+const tmp = await mkdtemp(path.join(os.tmpdir(), 'yourtool-traffic-test-'));
 try {
   const secret = 'test-secret-not-a-real-one';
 
   // Health + compression + cache headers, on a plain app.
-  const plain = await startApp(path.join(tmp, 'pdfkaro-health.db'), secret);
+  const plain = await startApp(path.join(tmp, 'yourtool-health.db'), secret);
   const health = await fetch(`${plain.base}/api/health`);
   check('health: 200', health.status, 200);
   const healthBody = await health.json();
@@ -144,7 +144,7 @@ try {
   // PDF to Word use the whole bucket of 2, so a conversion to a
   // different endpoint is refused too.
   process.env.CONVERT_RATE_LIMIT_PER_HOUR = '2';
-  const limitedDbPath = path.join(tmp, 'pdfkaro-traffic-rate.db');
+  const limitedDbPath = path.join(tmp, 'yourtool-traffic-rate.db');
   const limited = await startApp(limitedDbPath, secret);
   limited.app.locals.db
     .prepare("UPDATE settings SET value = '100' WHERE key = 'anon_daily_limit'")
@@ -188,7 +188,7 @@ try {
   process.env.CONVERT_MAX_CONCURRENT = '1';
   process.env.CONVERT_MAX_QUEUE = '1';
   process.env.CONVERT_RATE_LIMIT_PER_HOUR = '1000';
-  const busyApp = await startApp(path.join(tmp, 'pdfkaro-traffic-busy.db'), secret);
+  const busyApp = await startApp(path.join(tmp, 'yourtool-traffic-busy.db'), secret);
   const busyResults = await Promise.allSettled([
     postConvert(busyApp.base, 'one', 'one.txt', 'pdf'),
     postConvert(busyApp.base, 'two', 'two.txt', 'pdf'),
@@ -238,7 +238,7 @@ try {
     console.log('SKIP  load test: soffice is not on PATH here');
   } else {
     process.env.CONVERT_RATE_LIMIT_PER_HOUR = '1000';
-    const loadApp = await startApp(path.join(tmp, 'pdfkaro-traffic-load.db'), secret);
+    const loadApp = await startApp(path.join(tmp, 'yourtool-traffic-load.db'), secret);
     loadApp.app.locals.db
       .prepare("UPDATE settings SET value = '100' WHERE key = 'anon_daily_limit'")
       .run();

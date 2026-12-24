@@ -21,6 +21,7 @@ import {
   showInstallButton,
   t,
 } from './i18n.js';
+import { initAds } from './adsense.js';
 
 const THEME_KEY = 'yourtool_theme';
 
@@ -112,7 +113,7 @@ function watchInstallPrompt() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const register = () => {
-    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch(() => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
       // Offline support is a bonus; the site works without it.
     });
   };
@@ -131,6 +132,7 @@ await initI18n({ onThemeToggle: toggleTheme });
 // /admin (the portal loads site.js only for the theme) and does
 // nothing until the admin switches ads on and the visitor accepts
 // the cookie banner (see adsense.js).
+initAds();
 buildOfflineBanner();
 watchInstallPrompt();
 registerServiceWorker();

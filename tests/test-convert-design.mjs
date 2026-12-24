@@ -253,7 +253,7 @@ try {
 check('errors: empty buffer rejected', threw instanceof Error, true);
 
 // --- no temp dirs left behind ---
-const workdir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-design-test-'));
+const workdir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-design-test-'));
 try {
   await convert(psd, 'psd', 'png', workdir);
   await convert(svgBuf, 'svg', 'jpg', workdir);

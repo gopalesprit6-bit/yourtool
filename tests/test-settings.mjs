@@ -25,7 +25,7 @@ function check(name, actual, expected) {
   if (!passed) failures.push(name);
 }
 
-const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-settings-'));
+const dir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-settings-'));
 const dbPath = path.join(dir, 'test.db');
 const app = createApp({ dbPath, sessionSecret: 'test-secret' });
 const server = await new Promise((resolve) => {

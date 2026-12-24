@@ -1,28 +1,28 @@
-# PDFKaro, run as a service on a Linux VPS.
+# YourTool, run as a service on a Linux VPS.
 #
-# Copy this file to /etc/systemd/system/pdfkaro.service, then fix the
+# Copy this file to /etc/systemd/system/yourtool.service, then fix the
 # two paths marked below (User, WorkingDirectory, EnvironmentFile)
 # and the port if yours is different. Then:
 #
 #   sudo systemctl daemon-reload
-#   sudo systemctl enable --now pdfkaro
-#   sudo systemctl status pdfkaro
-#   sudo systemctl restart pdfkaro   # after a code update
+#   sudo systemctl enable --now yourtool
+#   sudo systemctl status yourtool
+#   sudo systemctl restart yourtool   # after a code update
 #
 # The service restarts the server automatically if it crashes, and
 # starts it on boot. Logs go to the journal:
-#   sudo journalctl -u pdfkaro -f
+#   sudo journalctl -u yourtool -f
 
 [Unit]
-Description=PDFKaro — PDF tools website
+Description=YourTool — PDF tools website
 After=network.target
 
 [Service]
 Type=simple
 # --- fix these three lines ---
 User=gopal
-WorkingDirectory=/home/gopal/pdfkaro
-EnvironmentFile=/home/gopal/pdfkaro/.env
+WorkingDirectory=/home/gopal/yourtool
+EnvironmentFile=/home/gopal/yourtool/.env
 ExecStart=/usr/bin/node scripts/start-prod.js
 Restart=on-failure
 RestartSec=5

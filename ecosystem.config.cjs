@@ -1,4 +1,4 @@
-// PM2 process file for PDFKaro (production).
+// PM2 process file for YourTool (production).
 //
 //   pm2 start ecosystem.config.cjs
 //   pm2 save            # remember the process list across reboots
@@ -12,7 +12,7 @@
 module.exports = {
   apps: [
     {
-      name: 'pdfkaro',
+      name: 'yourtool',
       script: 'scripts/start-prod.js',
       // One process: the server keeps its conversion queue, rate
       // limits and daily counters in memory, so two processes would

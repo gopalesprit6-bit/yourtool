@@ -179,7 +179,7 @@ export const PAIR_SEO = {
 // ~240 pair pages (the 6 top pairs above have hand-written Hindi
 // titles instead). A pair page in Hindi therefore still gets a real
 // Hindi title and description server-side, e.g. "CSV को Excel में
-// बदलें — मुफ्त ऑनलाइन | PDFKaro". Unknown formats fall back to
+// बदलें — मुफ्त ऑनलाइन | YourTool". Unknown formats fall back to
 // their English name.
 export const HI_FORMAT_NAME = {
   pdf: 'PDF',
@@ -246,7 +246,7 @@ export const HI_FORMAT_NAME = {
 export function hindiPairTitle(from, to) {
   const fromName = HI_FORMAT_NAME[from] || String(from).toUpperCase();
   const toName = HI_FORMAT_NAME[to] || String(to).toUpperCase();
-  return `${fromName} को ${toName} में बदलें — मुफ्त ऑनलाइन | PDFKaro`;
+  return `${fromName} को ${toName} में बदलें — मुफ्त ऑनलाइन | YourTool`;
 }
 
 export function hindiPairMeta(from, to) {

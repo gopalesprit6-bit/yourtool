@@ -67,7 +67,7 @@ function magicOk(ext, buf) {
   }
 }
 
-const workdir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-test-arch-'));
+const workdir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-test-arch-'));
 try {
   // --- Text fixtures (committed-style, reused across runs) ---
   await writeFile(path.join(fixturesDir, 'conv-a.txt'), 'hello world\n');
@@ -217,7 +217,7 @@ try {
   }
 
   // --- No temp dirs left behind ---
-  const leftovers = (await readdir(workdir)).filter((name) => name.startsWith('pdfkaro-arch-'));
+  const leftovers = (await readdir(workdir)).filter((name) => name.startsWith('yourtool-arch-'));
   check('cleanup: no temp dirs left', leftovers.length, 0);
 } finally {
   await rm(workdir, { recursive: true, force: true });

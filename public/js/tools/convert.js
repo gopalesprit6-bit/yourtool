@@ -525,7 +525,7 @@ async function init() {
       document.title = `${t(`fam.${key}.title`)} — ${document.title.split('—').pop().trim()}`;
     };
     applyFamilyHeading();
-    document.addEventListener('pdfkaro:language', applyFamilyHeading);
+    document.addEventListener('yourtool:language', applyFamilyHeading);
   }
   const noteEl = document.getElementById('family-note');
   if (family.note) {
@@ -555,7 +555,7 @@ async function init() {
   }
 
   renderPairsList(family);
-  document.addEventListener('pdfkaro:language', () => renderPairsList(family));
+  document.addEventListener('yourtool:language', () => renderPairsList(family));
 
   const modeRow = document.getElementById('mode-row');
   const modeButtons = document.getElementById('mode-buttons');
@@ -571,7 +571,7 @@ async function init() {
       modeButtons.appendChild(button);
     }
   }
-  document.addEventListener('pdfkaro:language', relabelModes);
+  document.addEventListener('yourtool:language', relabelModes);
   if (family.enabled === false) {
     setStatus(statusEl, 'This tool is currently disabled.', 'error');
   }

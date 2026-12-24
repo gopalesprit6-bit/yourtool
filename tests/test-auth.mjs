@@ -32,7 +32,7 @@ function check(name, actual, expected) {
   if (!passed) failures.push(name);
 }
 
-const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-auth-'));
+const dir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-auth-'));
 const dbPath = path.join(dir, 'test.db');
 const app = createApp({ dbPath, sessionSecret: 'test-secret' });
 const server = await new Promise((resolve) => {
@@ -287,7 +287,7 @@ check('signup: 72-byte password accepted', res.status, 201);
 // --- A malformed session cookie is absent, not fatal ---
 // %E0%A4%A is not valid UTF-8 after %-decoding; decodeURIComponent
 // used to throw and kill the request. The user is simply signed out.
-res = await fetch(`${base}/api/auth/me`, { headers: { Cookie: 'pdfkaro_session=%E0%A4%A' } });
+res = await fetch(`${base}/api/auth/me`, { headers: { Cookie: 'yourtool_session=%E0%A4%A' } });
 check('me: malformed session cookie is 200', res.status, 200);
 check('me: malformed session cookie not signed in', (await res.json()).signedIn, false);
 res = await fetch(`${base}/api/auth/me`);
@@ -359,13 +359,13 @@ async function startGoogle() {
   const challenge = params.get('code_challenge');
   check('oauth: PKCE challenge sent', Boolean(challenge), true);
   check('oauth: PKCE method is S256', params.get('code_challenge_method'), 'S256');
-  const verifier = cookieValue(cookies, 'pdfkaro_oauth_verifier');
+  const verifier = cookieValue(cookies, 'yourtool_oauth_verifier');
   check(
     'oauth: challenge is sha256 of verifier',
     challenge,
     crypto.createHash('sha256').update(verifier).digest('base64url'),
   );
-  const state = cookieValue(cookies, 'pdfkaro_oauth_state');
+  const state = cookieValue(cookies, 'yourtool_oauth_state');
   const cb = await fetch(`${base}/api/auth/google/callback?code=test-code&state=${state}`, {
     redirect: 'manual',
     headers: { Cookie: cookies },
@@ -375,7 +375,7 @@ async function startGoogle() {
   check('oauth: token exchange sent verifier', tokenBody?.get('code_verifier'), verifier);
   const sessionCookie = cookiesFromResponse(cb)
     .split('; ')
-    .find((c) => c.startsWith('pdfkaro_session='));
+    .find((c) => c.startsWith('yourtool_session='));
   const meRes = await fetch(`${base}/api/auth/me`, { headers: { Cookie: sessionCookie } });
   const meBody = await meRes.json();
   check('oauth: signed in after google', meBody.signedIn, true);
@@ -391,7 +391,7 @@ async function startGoogle() {
     name: 'Unverified',
   };
   const { cookies } = await startGoogle();
-  const state = cookieValue(cookies, 'pdfkaro_oauth_state');
+  const state = cookieValue(cookies, 'yourtool_oauth_state');
   const cb = await fetch(`${base}/api/auth/google/callback?code=test-code-2&state=${state}`, {
     redirect: 'manual',
     headers: { Cookie: cookies },

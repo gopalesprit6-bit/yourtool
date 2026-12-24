@@ -151,7 +151,7 @@ export async function convertFile({ buffer, fromExt, toExt, workdir }) {
     throw new Error('Unsupported conversion');
   }
 
-  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'pdfkaro-media-'));
+  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'yourtool-media-'));
   try {
     const inputPath = path.join(dir, `input.${from}`);
     const outputPath = path.join(dir, `output.${to}`);
@@ -211,7 +211,7 @@ export async function compressVideo({ buffer, fromExt, workdir }) {
     throw new Error('Unsupported conversion');
   }
   const to = from === 'webm' ? 'webm' : 'mp4';
-  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'pdfkaro-media-'));
+  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'yourtool-media-'));
   try {
     const inputPath = path.join(dir, `input.${from}`);
     const outputPath = path.join(dir, `output.${to}`);

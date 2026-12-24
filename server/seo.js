@@ -1,4 +1,4 @@
-// SEO deep links, sitemap and robots for PDFKaro.
+// SEO deep links, sitemap and robots for YourTool.
 //
 // Every tool and every converter pair gets its own direct URL:
 //   /merge-pdf            -> the Merge PDF tool page
@@ -96,7 +96,7 @@ function tFor(lang, key) {
 }
 
 // decodeURIComponent throws on a malformed %-sequence (a cookie
-// like pdfkaro_lang=%E0%A4%A). A bad cookie must never take a page
+// like yourtool_lang=%E0%A4%A). A bad cookie must never take a page
 // — or the process — down, so decode defensively: null means
 // "no usable value", and the caller falls back to the next source.
 export function safeDecode(value) {
@@ -109,7 +109,7 @@ export function safeDecode(value) {
 
 // The visitor's language, for the server-rendered page. ?lang=xx wins
 // (it is what the hreflang links point at, so a crawler asking for
-// the Hindi variant really gets Hindi), then the pdfkaro_lang cookie,
+// the Hindi variant really gets Hindi), then the yourtool_lang cookie,
 // then the browser's Accept-Language header; anything unsupported
 // falls back to English. The browser loader reads ?lang= the same
 // way and saves the choice, so the two agree.
@@ -119,7 +119,7 @@ export function detectServerLanguage(req) {
   const queryLang = String(req.query?.lang || '').toLowerCase();
   if (queryLang && codes.has(queryLang)) return queryLang;
   const cookie = String(req.headers?.cookie || '');
-  const cookieMatch = /(?:^|;\s*)pdfkaro_lang=([^;]*)/.exec(cookie);
+  const cookieMatch = /(?:^|;\s*)yourtool_lang=([^;]*)/.exec(cookie);
   const cookieLang = cookieMatch && safeDecode(cookieMatch[1]);
   if (cookieLang && codes.has(cookieLang)) return cookieLang;
   const accept = String(req.headers?.['accept-language'] || '');
@@ -610,11 +610,11 @@ function buildPairPages() {
         format: isSpeech ? pair.to : '',
         // The /convert/pdf-to-word pair page used to share its
         // <title> word for word with the /pdf-to-word tool page
-        // ("PDF to Word Converter — Free Online | PDFKaro") — two
+        // ("PDF to Word Converter — Free Online | YourTool") — two
         // different pages, one title. The pair page gets its own
         // title; the H1 stays "PDF to Word Converter" so the page
         // still reads as the same task. The " — Free Online |
-        // PDFKaro" tail is appended in servePairPage, so the title
+        // YourTool" tail is appended in servePairPage, so the title
         // here carries no "Online" of its own — an earlier version
         // had it twice ("... (DOCX) Online — Free Online | ...").
         title:
@@ -662,7 +662,7 @@ function localisedPairText(page, lang) {
     const title = tFor(lang, `seo.${pairSeo.prefix}.title`) || page.title;
     const meta = tFor(lang, `seo.${pairSeo.prefix}.meta`) || page.description;
     // The H1 is the title up to the first " — " (the rest is the
-    // "Free Online | PDFKaro" tail, which belongs in <title> only).
+    // "Free Online | YourTool" tail, which belongs in <title> only).
     const h1 = title.split(' — ')[0];
     return { title, meta, h1 };
   }
@@ -670,7 +670,7 @@ function localisedPairText(page, lang) {
     const label = ARCHIVE_CREATE.find((a) => a.path === page.path)?.label || page.to.toUpperCase();
     if (lang === 'hi') {
       return {
-        title: `Files को ${label} बनाएँ — कई फाइलों को ${label} में पैक करें मुफ्त ऑनलाइन | PDFKaro`,
+        title: `Files को ${label} बनाएँ — कई फाइलों को ${label} में पैक करें मुफ्त ऑनलाइन | YourTool`,
         meta: `Files ko ${label} kaise banaye — 100 फाइलों तक, कुल 100 MB, मुफ्त ऑनलाइन ${label} में पैक करें। बिना साइन-अप।`,
         h1: `Files को ${label} बनाएँ`,
       };
@@ -679,7 +679,7 @@ function localisedPairText(page, lang) {
   }
   if (lang === 'hi') {
     const title = hindiPairTitle(page.from, page.to);
-    return { title, meta: hindiPairMeta(page.from, page.to), h1: title.replace(/ — मुफ्त ऑनलाइन \| PDFKaro$/, '') };
+    return { title, meta: hindiPairMeta(page.from, page.to), h1: title.replace(/ — मुफ्त ऑनलाइन \| YourTool$/, '') };
   }
   return { title: page.title, meta: page.description, h1: page.h1 };
 }

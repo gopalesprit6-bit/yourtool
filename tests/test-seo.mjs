@@ -40,7 +40,7 @@ async function stopApp({ app, server }) {
   app.locals.db.close();
 }
 
-const tmp = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-seo-'));
+const tmp = await mkdtemp(path.join(os.tmpdir(), 'yourtool-seo-'));
 const { app, server, base } = await startApp(path.join(tmp, 'test.db'), 'seo-test-secret');
 
 async function get(pathname, headers = {}) {
@@ -67,7 +67,7 @@ try {
     const { status, body } = await get(url);
     check(`${url} status`, status, 200);
     check(`${url} h1`, body.includes(`<h1 id="family-name">${h1}</h1>`), true);
-    check(`${url} title`, body.includes(`<title>${h1} — Free Online | PDFKaro</title>`), true);
+    check(`${url} title`, body.includes(`<title>${h1} — Free Online | YourTool</title>`), true);
     check(`${url} canonical`, body.includes(`<link rel="canonical" href="https://pdfkaro.app${url}">`), true);
     check(`${url} deep from`, body.includes(`data-deep-from="${from}"`), true);
     check(`${url} deep to`, body.includes(`data-deep-to="${to}"`), true);
@@ -83,7 +83,7 @@ try {
     check('/pdf-to-word h1', body.includes('>PDF to Word</h1>'), true);
     check(
       '/pdf-to-word title',
-      body.includes('<title>PDF to Word Converter — Free Online | PDFKaro</title>'),
+      body.includes('<title>PDF to Word Converter — Free Online | YourTool</title>'),
       true,
     );
     check(
@@ -171,7 +171,7 @@ try {
     check('sitemap url count is 280', count, 280);
     check(
       'sitemap has /advertise once',
-      (body.match(/<loc>https:\/\/pdfkaro\.app\/advertise<\/loc>/g) || []).length,
+      (body.match(/<loc>https:\/\/yourtool\.app\/advertise<\/loc>/g) || []).length,
       1,
     );
     check('sitemap excludes /convert/pdf-to-word', body.includes('<loc>https://pdfkaro.app/convert/pdf-to-word</loc>'), false);
@@ -289,12 +289,12 @@ try {
     check('query form status', status, 200);
   }
 
-  // A malformed pdfkaro_lang cookie (%E0%A4%A is not valid UTF-8
+  // A malformed yourtool_lang cookie (%E0%A4%A is not valid UTF-8
   // after %-decoding) used to throw inside decodeURIComponent and
   // kill the process. It must now fall back to English, answer
   // normally, and leave the server alive for the next request.
   {
-    const bad = await get('/', { Cookie: 'pdfkaro_lang=%E0%A4%A' });
+    const bad = await get('/', { Cookie: 'yourtool_lang=%E0%A4%A' });
     check('malformed lang cookie answered', bad.status, 200);
     const after = await get('/');
     check('server alive after malformed cookie', after.status, 200);
@@ -304,8 +304,8 @@ try {
   // family, a canonical that carries the family, and hreflang
   // pointing at that same canonical (with &lang=, not a second ?).
   for (const { cat, title, h1 } of [
-    { cat: 'convert-documents', title: 'Document Converter — Free Online | PDFKaro', h1: 'Document Converter' },
-    { cat: 'convert-images', title: 'Image Converter — Free Online | PDFKaro', h1: 'Image Converter' },
+    { cat: 'convert-documents', title: 'Document Converter — Free Online | YourTool', h1: 'Document Converter' },
+    { cat: 'convert-images', title: 'Image Converter — Free Online | YourTool', h1: 'Image Converter' },
   ]) {
     const { status, body } = await get(`/tools/convert.html?cat=${cat}`);
     check(`category ${cat} status`, status, 200);
@@ -376,7 +376,7 @@ try {
     const pair = await get('/convert/pdf-to-word');
     check(
       '/convert/pdf-to-word distinct title',
-      pair.body.includes('<title>Convert PDF to Word (DOCX) — Free Online | PDFKaro</title>'),
+      pair.body.includes('<title>Convert PDF to Word (DOCX) — Free Online | YourTool</title>'),
       true,
     );
     check('/convert/pdf-to-word title has no doubled Online', pair.body.includes('(DOCX) Online'), false);
@@ -388,7 +388,7 @@ try {
     const tool = await get('/pdf-to-word');
     check(
       '/pdf-to-word tool title unchanged',
-      tool.body.includes('<title>PDF to Word Converter — Free Online | PDFKaro</title>'),
+      tool.body.includes('<title>PDF to Word Converter — Free Online | YourTool</title>'),
       true,
     );
   }
@@ -644,7 +644,7 @@ try {
     check('convert/pdf-to-word has FAQPage', blocks.map((b) => b['@type']).includes('FAQPage'), true);
     check('convert/pdf-to-word faq is pair-specific', body.includes('What happens to my formatting when a PDF becomes a Word file?'), true);
     const webApp = blocks.find((b) => b['@type'] === 'WebApplication');
-    check('convert/pdf-to-word webapp name matches title', webApp?.name, 'Convert PDF to Word (DOCX) — Free Online | PDFKaro');
+    check('convert/pdf-to-word webapp name matches title', webApp?.name, 'Convert PDF to Word (DOCX) — Free Online | YourTool');
   }
 
   // Homepage + hub link to pretty URLs, never to /tools/<tool>.html.

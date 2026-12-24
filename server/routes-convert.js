@@ -72,7 +72,7 @@ function fileTypeError(message) {
 // finishes — the handlers read the file from disk only when they
 // need it, so a queued upload costs disk, not memory.
 function uploadDirMiddleware(req, res, next) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdfkaro-upload-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yourtool-upload-'));
   req.uploadDir = dir;
   let cleaned = false;
   const cleanup = () => {

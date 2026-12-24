@@ -3,50 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Refund Policy — YourTool</title>
-  <meta name="description" content="Refund and cancellation policy for YourTool Premium.">
+  <title>Refund Policy — {{BRAND_NAME}}</title>
+  <meta name="description" content="Refund and cancellation policy for {{BRAND_NAME}} Premium.">
   <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in js/site.js.
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/refund.html">
-  <meta property="og:title" content="Refund Policy — YourTool">
-  <meta property="og:description" content="Refund and cancellation policy for YourTool Premium.">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pdfkaro.app/refund.html">
+  <meta property="og:title" content="Refund Policy — {{BRAND_NAME}}">
+  <meta property="og:description" content="Refund and cancellation policy for {{BRAND_NAME}} Premium.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/refund.html">
+  <meta property="og:url" content="https://pdfkaro.app/refund.html">
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="index.html">YourTool</a>
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="index.html" data-i18n="nav.home">Home</a>
-    <a href="tools-hub.html">Tools Hub</a>
-    <a href="tools/merge.html" data-i18n="nav.merge">Merge</a>
-    <a href="tools/split.html" data-i18n="nav.split">Split</a>
-    <a href="tools/compress.html" data-i18n="nav.compress">Compress</a>
-    <a href="tools/protect.html" data-i18n="nav.protect">Protect</a>
-    <a href="about.html" data-i18n="nav.about">About</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
+    <a href="/split-pdf" data-i18n="nav.split">Split</a>
+    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
+    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
   <main>
-    <h1>Refund Policy</h1>
-    <p class="lede">YourTool is completely free — there are no paid plans, subscriptions or purchases on this site, so there is nothing to refund or cancel.</p>
-    <p>If you ever see a charge claiming to be from YourTool, it did not come from us. Please write to <a href="mailto:gopalesprit6@gmail.com">gopalesprit6@gmail.com</a> and I will help you look into it.</p>
+    <h1 data-i18n="refund.title">Refund &amp; Cancellation Policy</h1>
+    <p class="lede" data-i18n="refund.lede">Premium is a digital service that starts immediately on payment.</p>
+
+    <h2 data-i18n="refund.refundsTitle">Refunds</h2>
+    <p data-i18n-html="refund.refundsHtml">Premium is a digital service that starts immediately on payment, so we do not offer refunds once Premium is active, except where a payment was taken twice or Premium was not activated after a successful payment — email the support address listed on the <a href="/contact.html">Contact page</a> within 7 days with your payment ID and we will refund to the original payment method within 7 working days.</p>
+
+    <h2 data-i18n="refund.cancelTitle">Cancellation</h2>
+    <p data-i18n="refund.cancelText">Premium is a one-time purchase and does not auto-renew, so there is nothing to cancel; your plan simply ends on its expiry date. After that date your account returns to Free, and you can buy Premium again if you want it.</p>
+
+    <h2 data-i18n="refund.questionsTitle">Questions</h2>
+    <p data-i18n-html="refund.questionsHtml">If you are not sure whether your case qualifies for a refund, email the support address listed on the <a href="/contact.html">Contact page</a> with your payment ID and we will check it for you.</p>
+
+    <p data-i18n="legal.updated">Last updated: 29 November 2026</p>
   </main>
 <footer class="site-footer">
-  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="about.html" data-i18n="nav.about">About</a><a href="privacy.html" data-i18n="footer.privacy">Privacy</a><a href="terms.html" data-i18n="footer.terms">Terms</a><a href="contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
   <script type="module">
-    import { applyBrand } from 'js/common.js';
+    import { applyBrand } from '/js/common.js';
     applyBrand();
   </script>
-<script type="module" src="js/site.js"></script>
+<script type="module" src="/js/site.js"></script>
+<script type="module" src="/js/chat.js"></script>
 </body>
 </html>

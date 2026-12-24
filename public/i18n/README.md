@@ -1,8 +1,8 @@
-# PDFKaro translations (i18n)
+# YourTool translations (i18n)
 
 One JSON file per language lives in this folder, plus `languages.json` (the list
 the language selector shows) and this README. The loader is `public/js/i18n.js`;
-the server only sets `<html lang>` / `dir` from the `pdfkaro_lang` cookie or the
+the server only sets `<html lang>` / `dir` from the `yourtool_lang` cookie or the
 `Accept-Language` header (`server/seo.js`).
 
 ## How it works
@@ -14,7 +14,7 @@ the server only sets `<html lang>` / `dir` from the `pdfkaro_lang` cookie or the
   `{priceMonthly}`, `{priceYearly}`, `{name}`, `{date}`, `{supportEmail}`,
   `{legal}`). A translation must keep exactly the same placeholders as the
   English string. The test checks that too.
-- The brand name **PDFKaro** and technical terms (PDF, MB, ZIP) stay as-is in
+- The brand name **YourTool** and technical terms (PDF, MB, ZIP) stay as-is in
   every language.
 - Pages mark translatable text with `data-i18n="key"`, `data-i18n-html="key"`
   (strings containing links), `data-i18n-list="k1,k2,k3"` (ordered lists) and
@@ -79,7 +79,7 @@ The server renders the page in the visitor's language before sending it
 (`server/seo.js`: `applyServerI18n`), from these same JSON files — title,
 meta, H1, lede, uses paragraph and FAQs are in the raw HTML, so a search
 crawler sees Hindi without running JavaScript. Language detection order:
-`?lang=xx` in the address, then the `pdfkaro_lang` cookie, then
+`?lang=xx` in the address, then the `yourtool_lang` cookie, then
 `Accept-Language`. The browser loader (`public/js/i18n.js`) reads `?lang=`
 too and saves the choice, so the two agree. hreflang links point at the
 same canonical URL with `?lang=<code>`; the canonical itself stays the
@@ -98,8 +98,8 @@ The 31 keys: `privacy.accountText`, `privacy.adsTitle`, `privacy.adsText1`, `pri
 
 - Dark mode is CSS variables in `public/css/style.css` under
   `[data-theme="dark"]`, toggled by `public/js/site.js` (localStorage
-  `pdfkaro_theme`, OS `prefers-color-scheme` default). Light mode is unchanged.
-- PWA: `public/manifest.json`, `public/sw.js` (cache `pdfkaro-v2`, app shell +
+  `yourtool_theme`, OS `prefers-color-scheme` default). Light mode is unchanged.
+- PWA: `public/manifest.json`, `public/sw.js` (cache `yourtool-v2`, app shell +
   static assets; API calls are never cached and return a 503 JSON offline),
   icons in `public/icons/` generated from the GK logo on brand teal #0f5257.
   Full installability needs HTTPS, which only exists after go-live on the

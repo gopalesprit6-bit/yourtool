@@ -3,59 +3,99 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy — YourTool</title>
-  <meta name="description" content="How YourTool handles your files and data.">
+  <title>Privacy — {{BRAND_NAME}}</title>
+  <meta name="description" content="How {{BRAND_NAME}} handles your files and data.">
   <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in js/site.js.
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/privacy.html">
-  <meta property="og:title" content="Privacy — YourTool">
-  <meta property="og:description" content="How YourTool handles your files and data.">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pdfkaro.app/privacy.html">
+  <meta property="og:title" content="Privacy — {{BRAND_NAME}}">
+  <meta property="og:description" content="How {{BRAND_NAME}} handles your files and data.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/privacy.html">
+  <meta property="og:url" content="https://pdfkaro.app/privacy.html">
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="index.html">YourTool</a>
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="index.html" data-i18n="nav.home">Home</a>
-    <a href="tools-hub.html">Tools Hub</a>
-    <a href="tools/merge.html" data-i18n="nav.merge">Merge</a>
-    <a href="tools/split.html" data-i18n="nav.split">Split</a>
-    <a href="tools/compress.html" data-i18n="nav.compress">Compress</a>
-    <a href="tools/protect.html" data-i18n="nav.protect">Protect</a>
-    <a href="about.html" data-i18n="nav.about">About</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
+    <a href="/split-pdf" data-i18n="nav.split">Split</a>
+    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
+    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
   <main>
-    <h1>Privacy</h1>
-    <p class="lede">Short version: every tool on YourTool runs in your browser. Your files are never uploaded, there are no accounts, and we collect as little as possible.</p>
-    <h2>Your files</h2>
-    <p>The PDF tools and the Tools Hub utilities process your files and text entirely on your device. Nothing is sent to a server, and closing the tab removes your files from memory. Passwords you enter in the Protect and Unlock tools are used only in your browser and are never sent anywhere or stored.</p>
-    <h2>Accounts and payments</h2>
-    <p>YourTool has no accounts and no paid plans, so we hold no names, email addresses, passwords or payment details.</p>
-    <h2>Cookies and local storage</h2>
-    <p>The site stores a few preferences on your device only: your language choice, your light/dark theme choice, and recent/favourite tools in the Tools Hub. These never leave your device. There are no advertising or tracking cookies.</p>
-    <h2>Third parties</h2>
-    <p>The site is hosted on GitHub Pages, which may log standard web requests (such as IP address and browser type) as part of serving the pages. A few open-source libraries load from the jsDelivr content delivery network; your files are never sent there — only the library code is downloaded to your browser.</p>
-    <h2>Contact</h2>
-    <p>Questions about privacy: <a href="mailto:gopalesprit6@gmail.com">gopalesprit6@gmail.com</a>.</p>
+    <h1 data-i18n="privacy.title">Privacy</h1>
+    <p class="lede" data-i18n="privacy.lede">Short version: the PDF tools in your browser never upload your files. The converter tools do upload them — only to convert, and then they are deleted. We collect as little as we can, and we never sell your data.</p>
+
+    <h2 data-i18n="privacy.filesTitle">Your files</h2>
+    <p data-i18n="privacy.filesText1">The PDF tools on this site — merge, split, compress, rotate, watermark, page numbers, protect, unlock, extract, reorder, and image to PDF — run entirely in your browser. Those files never leave your device, and closing the tab removes them from memory.</p>
+    <p data-i18n="privacy.filesText2">The server tools are different: PDF to Word, OCR, and the File Converter upload your file to our server so it can be converted. The file is held in a temporary folder on the server only while it converts, then deleted. Nothing is kept afterwards — no copy, no backup, no sharing with anyone. Passwords you enter for the Protect and Unlock tools are used only in your browser to encrypt or decrypt the file. They are never sent anywhere or stored.</p>
+
+    <h2 data-i18n="privacy.accountTitle">Your account</h2>
+    <p data-i18n="privacy.accountText">If you create an account, we store your name, your email address, a bcrypt hash of your password (never the password itself), your Google ID if you sign in with Google, your plan and its expiry date, and when you were last active. That is all we keep about you, and we use it only to run your account — signing you in, counting your daily uses, and showing your plan.</p>
+
+    <h2 data-i18n="privacy.usageTitle">Usage and limits</h2>
+    <p data-i18n="privacy.usageText">To enforce the daily limits, we count how many times each tool is used each day, and how many AI chat messages you send. Visitors without an account are counted by a hashed version of their IP address — the hash cannot be turned back into the address. When you run a tool, the site also sends one anonymous ping with only the tool name and whether it worked. No file details are included, and the ping never blocks the tool.</p>
+
+    <h2 data-i18n="privacy.cookiesTitle">Cookies and local storage</h2>
+    <p data-i18n="privacy.cookiesText">We use a small number of cookies and browser storage, all for the site to work:</p>
+    <ul>
+      <li data-i18n-html="privacy.cookiesLi1"><strong>yourtool_session</strong> — the login cookie that keeps you signed in. It is removed when you sign out.</li>
+      <li data-i18n-html="privacy.cookiesLi2"><strong>OAuth state cookie</strong> — a short-lived cookie used only while you sign in with Google, to stop anyone else completing the sign-in for you.</li>
+      <li data-i18n-html="privacy.cookiesLi3"><strong>Chat history</strong> — your AI chat history is kept in your browser's local storage, on your own device. It is not sent to us except for the messages you actually send to the chat.</li>
+      <li data-i18n-html="privacy.cookiesLi4"><strong>Cookie choice</strong> — your answer to the cookie banner is kept in local storage so we do not ask you again.</li>
+    </ul>
+    <p data-i18n="privacy.cookiesNote">We do not load any non-essential third-party script before you accept the cookie banner. When advertising is switched on, accepting the banner also lets the ad networks in the "Advertising" section below load.</p>
+
+    <h2 data-i18n="privacy.adsTitle">Advertising</h2>
+    <p data-i18n-html="privacy.adsText1">When advertising is enabled on the site, Google AdSense and other ad networks we use may set cookies to show you ads, including ads based on your interests. Google uses cookies to show ads based on your visits to this site and other sites — read <a href="https://policies.google.com/technologies/partner-sites">how Google uses data from partner sites</a>. You can turn off personalised ads in your <a href="https://adssettings.google.com">Google ad settings</a>.</p>
+    <p data-i18n-html="privacy.adsText2">No ad script loads before you accept the cookie banner, and declining the banner means no ads load at all — the site works the same either way. The ad networks never receive your files, and we never sell your personal data.</p>
+
+    <h2 data-i18n="privacy.paymentsTitle">Payments</h2>
+    <p data-i18n="privacy.paymentsText">Premium payments are processed by Razorpay. When you pay, Razorpay handles your card, UPI, or bank details — those details never reach our server. We receive only the payment confirmation (that the payment succeeded, and its payment ID), which we use to activate Premium on your account.</p>
+
+    <h2 data-i18n="privacy.thirdTitle">Third parties</h2>
+    <p data-i18n="privacy.thirdText">A few services help run the site, and each one sees only what it needs:</p>
+    <ul>
+      <li data-i18n-html="privacy.thirdLi1"><strong>Razorpay</strong> — processes Premium payments (see above).</li>
+      <li data-i18n-html="privacy.thirdLi2"><strong>Google</strong> — provides the Gemini AI that answers chat messages, and Google sign-in if you choose it.</li>
+      <li data-i18n-html="privacy.thirdLi3"><strong>Firebase</strong> — used read-only for the small ad panel on the home page, which shows our own poster. Firebase does not receive your files or your account details.</li>
+    </ul>
+
+    <h2 data-i18n="privacy.keepTitle">How long we keep things, and deletion</h2>
+    <p data-i18n="privacy.keepText1">Daily usage counts are kept for 90 days, then deleted. Your account — name, email, password hash, plan, and last-active date — is kept until you ask us to delete it. Files you upload for conversion are deleted as soon as the conversion finishes, as described above.</p>
+    <p data-i18n-html="privacy.keepHtml">To delete your account and everything we hold about you, email the support address listed on the <a href="/contact.html">Contact page</a> from your account email, and we will delete it within 30 days.</p>
+
+    <h2 data-i18n="privacy.rightsTitle">Your rights</h2>
+    <p data-i18n-html="privacy.rightsHtml">You can ask us for a copy of the personal data we hold about you, ask us to correct it, or ask us to erase it. To do any of these, email the support address listed on the <a href="/contact.html">Contact page</a> from your account email; we will act on your request within 30 days.</p>
+
+    <h2 data-i18n="privacy.grievanceTitle">Grievance contact</h2>
+    <p data-i18n-html="privacy.grievanceHtml">If you have a complaint about how your data is handled, write to the support address listed on the <a href="/contact.html">Contact page</a>. We will look into it and reply.</p>
+
+    <p data-i18n="legal.updated">Last updated: 29 November 2026</p>
   </main>
 <footer class="site-footer">
-  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="about.html" data-i18n="nav.about">About</a><a href="privacy.html" data-i18n="footer.privacy">Privacy</a><a href="terms.html" data-i18n="footer.terms">Terms</a><a href="contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
   <script type="module">
-    import { applyBrand } from 'js/common.js';
+    import { applyBrand } from '/js/common.js';
     applyBrand();
   </script>
-<script type="module" src="js/site.js"></script>
+<script type="module" src="/js/site.js"></script>
+<script type="module" src="/js/chat.js"></script>
 </body>
 </html>

@@ -54,7 +54,7 @@ check(
   'test-key',
 );
 const sentBody = JSON.parse(captured.options.body);
-check('client: system prompt sent', sentBody.system_instruction.parts[0].text.includes('PDFKaro'), true);
+check('client: system prompt sent', sentBody.system_instruction.parts[0].text.includes('YourTool'), true);
 check('client: message sent', sentBody.contents.at(-1).parts[0].text, 'How do I merge PDFs?');
 check('client: history sent', sentBody.contents[0].parts[0].text, 'Hi');
 
@@ -99,7 +99,7 @@ try {
 check('client: missing key throws NOT_CONFIGURED', threw?.code, 'NOT_CONFIGURED');
 
 // --- The route: no key, no mock -> 503 ---
-const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-ai-'));
+const dir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-ai-'));
 const dbPath = path.join(dir, 'test.db');
 const app = createApp({ dbPath, sessionSecret: 'test-secret' });
 const server = await new Promise((resolve) => {
@@ -131,7 +131,7 @@ for (let i = 1; i <= 10; i += 1) {
   check(`route mock: message ${i} answered`, res.status, 200);
   if (i === 1) {
     const data = await res.json();
-    check('route mock: canned reply', data.reply.includes('PDFKaro'), true);
+    check('route mock: canned reply', data.reply.includes('YourTool'), true);
     check('route mock: reply says it is a test reply', data.reply.includes('test mode'), true);
   } else {
     await res.json();

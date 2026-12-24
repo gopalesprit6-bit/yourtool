@@ -102,7 +102,7 @@ check('placeholder config -> not configured', isConfigured({
 check('live config -> configured', isConfigured(FIREBASE_CONFIG), true);
 check('empty config -> not configured', isConfigured({}), false);
 check('empty projectId -> not configured', isConfigured({ projectId: '' }), false);
-check('real-looking config -> configured', isConfigured({ projectId: 'pdfkaro' }), true);
+check('real-looking config -> configured', isConfigured({ projectId: 'yourtool' }), true);
 
 if (failures.length > 0) {
   console.log(`\ncustom-ad: ${failures.length} failure(s): ${failures.join(', ')}`);

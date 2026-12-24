@@ -1,4 +1,4 @@
-// Design conversions for PDFKaro Phase 4.
+// Design conversions for YourTool Phase 4.
 //
 // What actually works here (each pair was verified with a real file):
 //   - PSD -> PNG/JPG/PDF: ag-psd reads the layers; the flattened image
@@ -92,7 +92,7 @@ function safeFilename(toExt) {
 
 async function withTempDir(workdir) {
   const base = workdir || os.tmpdir();
-  return mkdtemp(path.join(base, 'pdfkaro-design-'));
+  return mkdtemp(path.join(base, 'yourtool-design-'));
 }
 
 // --- PSD ---

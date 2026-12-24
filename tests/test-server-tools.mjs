@@ -87,9 +87,9 @@ async function makeWordPdf() {
   return doc.save();
 }
 
-const tmp = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-server-tools-test-'));
+const tmp = await mkdtemp(path.join(os.tmpdir(), 'yourtool-server-tools-test-'));
 try {
-  const dbPath = path.join(tmp, 'pdfkaro-test.db');
+  const dbPath = path.join(tmp, 'yourtool-test.db');
   const secret = 'test-secret-not-a-real-one';
 
   // OCR fixture: built by tests/make-fixtures.mjs when missing.
@@ -220,7 +220,7 @@ try {
 
   // --- Rate limit: a fresh app with its own database and the limit at 2 ---
   process.env.CONVERT_RATE_LIMIT_PER_HOUR = '2';
-  const limitedDbPath = path.join(tmp, 'pdfkaro-rate-test.db');
+  const limitedDbPath = path.join(tmp, 'yourtool-rate-test.db');
   const limited = await startApp(limitedDbPath, secret);
   const first = await postFile(limited.base, '/api/convert/pdf-to-word', pdfBlob, 'report.pdf');
   check('rate limit: 1st request -> 200', first.status, 200);

@@ -169,7 +169,7 @@ export function paymentsRouter(db, { sessionSecret = '' } = {}) {
         body: JSON.stringify({
           amount: plan.amountPaise,
           currency: 'INR',
-          receipt: `pdfkaro_${req.userId}_${Date.now()}`,
+          receipt: `yourtool_${req.userId}_${Date.now()}`,
         }),
       });
       if (!orderRes.ok) {

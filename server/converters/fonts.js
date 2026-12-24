@@ -1,4 +1,4 @@
-// Font conversions for PDFKaro Phase 4, via fontTools (python3).
+// Font conversions for YourTool Phase 4, via fontTools (python3).
 //
 // How each pair works:
 //   - ttf/woff/woff2 <-> woff/woff2: a flavour change only (fontTools
@@ -120,7 +120,7 @@ export async function convertFile({ buffer, fromExt, toExt, workdir }) {
   if (!SUPPORTED_SET.has(`${from}>${to}`)) {
     throw new Error('Unsupported conversion');
   }
-  const tmpDir = await mkdtemp(path.join(workdir || os.tmpdir(), 'pdfkaro-font-'));
+  const tmpDir = await mkdtemp(path.join(workdir || os.tmpdir(), 'yourtool-font-'));
   const scriptPath = path.join(tmpDir, 'convert.py');
   const inPath = path.join(tmpDir, `input.${from}`);
   const outPath = path.join(tmpDir, `output.${to}`);

@@ -55,9 +55,9 @@ async function postEvent(base, tool, ok) {
   });
 }
 
-const tmp = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-admin-test-'));
+const tmp = await mkdtemp(path.join(os.tmpdir(), 'yourtool-admin-test-'));
 try {
-  const dbPath = path.join(tmp, 'pdfkaro-test.db');
+  const dbPath = path.join(tmp, 'yourtool-test.db');
   const envPath = path.join(tmp, '.env.test');
   const secret = 'test-secret-not-a-real-one';
   await writeFile(
@@ -68,7 +68,7 @@ try {
   // The real setup script, pointed at the temporary files.
   const setup = await run(process.execPath, ['scripts/setup-admin.js'], {
     cwd: root,
-    env: { ...process.env, PDFKARO_ENV_PATH: envPath, PDFKARO_DB_PATH: dbPath },
+    env: { ...process.env, YOURTOOL_ENV_PATH: envPath, YOURTOOL_DB_PATH: dbPath },
   });
   check('setup-admin prints ready message', setup.stdout.includes("Admin user 'admin' ready."), true);
 
@@ -103,7 +103,7 @@ try {
 
   const good = await login(base, 'admin', 'OldPassword123');
   check('right login -> 200', good.status, 200);
-  check('right login sets session cookie', good.cookie.startsWith('pdfkaro_session='), true);
+  check('right login sets session cookie', good.cookie.startsWith('yourtool_session='), true);
   const cookie = good.cookie;
 
   const authed = (url, options = {}) => {
@@ -246,7 +246,7 @@ try {
   check('old password fails after change -> 401', oldLogin.status, 401);
   const newLogin = await login(base, 'admin', 'NewPassword456');
   check('new password works after change -> 200', newLogin.status, 200);
-  check('new login sets a session cookie', newLogin.cookie.startsWith('pdfkaro_session='), true);
+  check('new login sets a session cookie', newLogin.cookie.startsWith('yourtool_session='), true);
 
   // --- Admin orders: list + refund guards ---
   const db = app.app.locals.db;

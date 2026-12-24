@@ -158,7 +158,7 @@ export async function transcribe({ buffer, fromExt, workdir }) {
     );
   }
 
-  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'pdfkaro-speech-'));
+  const dir = await mkdtemp(path.join(workdir || os.tmpdir(), 'yourtool-speech-'));
   try {
     const inputPath = path.join(dir, `input.${from}`);
     const wavPath = path.join(dir, 'audio.wav');

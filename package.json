@@ -16,7 +16,7 @@
     "sharp": "^0.35.5",
     "tesseract.js": "^7.0.0"
   },
-  "description": "YourTool \u2014 free PDF and everyday tools that run in your browser. No uploads, no accounts.",
+  "description": "YourTool — free PDF tools. Twelve run entirely in your browser; PDF to Word, OCR and the universal file converter run on the server.",
   "name": "yourtool",
   "private": true,
   "scripts": {

@@ -86,8 +86,8 @@ async function makeDocx() {
   const doc = new Document({
     sections: [{
       children: [
-        new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun('PDFKaro Test Document')] }),
-        new Paragraph({ children: [new TextRun('Hello from PDFKaro. This is a test document for conversion.')] }),
+        new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun('YourTool Test Document')] }),
+        new Paragraph({ children: [new TextRun('Hello from YourTool. This is a test document for conversion.')] }),
         new Paragraph({ children: [new TextRun('Second paragraph with some more words to convert.')] }),
       ],
     }],
@@ -215,21 +215,21 @@ async function makePptx(slideTexts) {
 // --- Fixtures ---
 
 const startedAt = Date.now();
-const root = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-doc-test-'));
+const root = await mkdtemp(path.join(os.tmpdir(), 'yourtool-doc-test-'));
 const workRoot = path.join(root, 'work');
 await mkdir(workRoot, { recursive: true });
 
-const txtBuf = Buffer.from('Hello from PDFKaro.\nThis is a plain text file.\nSecond line here.\n', 'utf8');
+const txtBuf = Buffer.from('Hello from YourTool.\nThis is a plain text file.\nSecond line here.\n', 'utf8');
 const mdBuf = Buffer.from(
-  '# PDFKaro Test\n\nHello from **PDFKaro**. This is *markdown*.\n\n- item one\n- item two\n\n## Section Two\n\nA [link](https://example.com) and `code`.\n',
+  '# YourTool Test\n\nHello from **YourTool**. This is *markdown*.\n\n- item one\n- item two\n\n## Section Two\n\nA [link](https://example.com) and `code`.\n',
   'utf8',
 );
 const htmlBuf = Buffer.from(
-  '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Test</title></head><body><h1>PDFKaro Test Page</h1><p>Hello from PDFKaro. This is an HTML page.</p><ul><li>item one</li><li>item two</li></ul></body></html>',
+  '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Test</title></head><body><h1>YourTool Test Page</h1><p>Hello from YourTool. This is an HTML page.</p><ul><li>item one</li><li>item two</li></ul></body></html>',
   'utf8',
 );
 const rtfBuf = Buffer.from(
-  '{\\rtf1\\ansi\\deff0 {\\fonttbl {\\f0 Times New Roman;}}\n\\f0\\fs24 Hello from PDFKaro. This is an RTF document.\\par\nSecond RTF paragraph.\\par\n}\n',
+  '{\\rtf1\\ansi\\deff0 {\\fonttbl {\\f0 Times New Roman;}}\n\\f0\\fs24 Hello from YourTool. This is an RTF document.\\par\nSecond RTF paragraph.\\par\n}\n',
   'utf8',
 );
 const csvBuf = Buffer.from('Name,Age,City\nGopal,21,Chandigarh\nMili,19,Patiala\n', 'utf8');
@@ -237,7 +237,7 @@ const jsonBuf = Buffer.from('[{"name":"Gopal","age":21,"city":"Chandigarh"},{"na
 const xmlBuf = Buffer.from('<rows><row><name>Gopal</name><age>21</age><city>Chandigarh</city></row><row><name>Mili</name><age>19</age><city>Patiala</city></row></rows>', 'utf8');
 const sqlBuf = Buffer.from("INSERT INTO people (name, age, city) VALUES ('Gopal', 21, 'Chandigarh'), ('Mili', 19, 'Patiala');\n", 'utf8');
 const emlBuf = Buffer.from(
-  'From: gopal@example.com\nTo: mili@example.com\nSubject: PDFKaro EML Test\nDate: Fri, 27 Nov 2026 10:00:00 +0530\nContent-Type: text/plain; charset="utf-8"\n\nHello Mili,\n\nThis is a test email body for conversion.\n\nRegards,\nGopal\n',
+  'From: gopal@example.com\nTo: mili@example.com\nSubject: YourTool EML Test\nDate: Fri, 27 Nov 2026 10:00:00 +0530\nContent-Type: text/plain; charset="utf-8"\n\nHello Mili,\n\nThis is a test email body for conversion.\n\nRegards,\nGopal\n',
   'utf8',
 );
 const pdfBuf = await readFile(path.join(fixturesDir, 'fixtures', 'text-5page.pdf'));
@@ -247,8 +247,8 @@ const docBuf = await sofficeFixture(docxBuf, 'docx', 'doc', root);
 const odtBuf = await sofficeFixture(docxBuf, 'docx', 'odt', root);
 const epubBuf = await sofficeFixture(docxBuf, 'docx', 'epub', root);
 const xlsBuf = await sofficeFixture(xlsxBuf, 'xlsx', 'xls', root);
-const pptxBuf = await makePptx(['PDFKaro Slide One', 'PDFKaro Slide Two']);
-const pptx1Buf = await makePptx(['PDFKaro Single Slide']);
+const pptxBuf = await makePptx(['YourTool Slide One', 'YourTool Slide Two']);
+const pptx1Buf = await makePptx(['YourTool Single Slide']);
 
 check('fixtures: docx is a zip', isZip(docxBuf), true);
 check('fixtures: xlsx is a zip', isZip(xlsxBuf), true);
@@ -333,46 +333,46 @@ check('supported: all lowercase exts', SUPPORTED.every((p) => p.from === p.from.
 
 // --- Documents ---
 await convertOk('docx->pdf', docxBuf, 'docx', 'pdf', isPdf);
-await convertOk('docx->txt', docxBuf, 'docx', 'txt', (b) => !isZip(b), 'PDFKaro');
+await convertOk('docx->txt', docxBuf, 'docx', 'txt', (b) => !isZip(b), 'YourTool');
 await convertOk('docx->epub', docxBuf, 'docx', 'epub', isZip);
 const docxPptx = await convertOk('docx->pptx', docxBuf, 'docx', 'pptx', isZip);
-if (docxPptx) await pptxRoundTrip('docx->pptx', docxPptx.buffer, 'PDFKaro', 1);
-await convertOk('docx->html', docxBuf, 'docx', 'html', (b) => !isZip(b), 'PDFKaro');
+if (docxPptx) await pptxRoundTrip('docx->pptx', docxPptx.buffer, 'YourTool', 1);
+await convertOk('docx->html', docxBuf, 'docx', 'html', (b) => !isZip(b), 'YourTool');
 await convertOk('doc->pdf', docBuf, 'doc', 'pdf', isPdf);
 await convertOk('doc->docx', docBuf, 'doc', 'docx', isZip);
-await convertOk('doc->txt', docBuf, 'doc', 'txt', (b) => !isZip(b), 'PDFKaro');
+await convertOk('doc->txt', docBuf, 'doc', 'txt', (b) => !isZip(b), 'YourTool');
 await convertOk('doc->epub', docBuf, 'doc', 'epub', isZip);
 const docPptx = await convertOk('doc->pptx', docBuf, 'doc', 'pptx', isZip);
-if (docPptx) await pptxRoundTrip('doc->pptx', docPptx.buffer, 'PDFKaro', 1);
-await convertOk('doc->html', docBuf, 'doc', 'html', (b) => !isZip(b), 'PDFKaro');
+if (docPptx) await pptxRoundTrip('doc->pptx', docPptx.buffer, 'YourTool', 1);
+await convertOk('doc->html', docBuf, 'doc', 'html', (b) => !isZip(b), 'YourTool');
 await convertOk('odt->pdf', odtBuf, 'odt', 'pdf', isPdf);
 await convertOk('odt->docx', odtBuf, 'odt', 'docx', isZip);
-await convertOk('odt->txt', odtBuf, 'odt', 'txt', (b) => !isZip(b), 'PDFKaro');
+await convertOk('odt->txt', odtBuf, 'odt', 'txt', (b) => !isZip(b), 'YourTool');
 await convertOk('odt->epub', odtBuf, 'odt', 'epub', isZip);
 const odtPptx = await convertOk('odt->pptx', odtBuf, 'odt', 'pptx', isZip);
-if (odtPptx) await pptxRoundTrip('odt->pptx', odtPptx.buffer, 'PDFKaro', 1);
-await convertOk('odt->html', odtBuf, 'odt', 'html', (b) => !isZip(b), 'PDFKaro');
+if (odtPptx) await pptxRoundTrip('odt->pptx', odtPptx.buffer, 'YourTool', 1);
+await convertOk('odt->html', odtBuf, 'odt', 'html', (b) => !isZip(b), 'YourTool');
 await convertOk('rtf->pdf', rtfBuf, 'rtf', 'pdf', isPdf);
 await convertOk('rtf->docx', rtfBuf, 'rtf', 'docx', isZip);
-await convertOk('rtf->txt', rtfBuf, 'rtf', 'txt', (b) => !isZip(b), 'PDFKaro');
+await convertOk('rtf->txt', rtfBuf, 'rtf', 'txt', (b) => !isZip(b), 'YourTool');
 await convertOk('rtf->epub', rtfBuf, 'rtf', 'epub', isZip);
 const rtfPptx = await convertOk('rtf->pptx', rtfBuf, 'rtf', 'pptx', isZip);
-if (rtfPptx) await pptxRoundTrip('rtf->pptx', rtfPptx.buffer, 'PDFKaro', 1);
-await convertOk('rtf->html', rtfBuf, 'rtf', 'html', (b) => !isZip(b), 'PDFKaro');
+if (rtfPptx) await pptxRoundTrip('rtf->pptx', rtfPptx.buffer, 'YourTool', 1);
+await convertOk('rtf->html', rtfBuf, 'rtf', 'html', (b) => !isZip(b), 'YourTool');
 await convertOk('txt->pdf', txtBuf, 'txt', 'pdf', isPdf);
 await convertOk('txt->docx', txtBuf, 'txt', 'docx', isZip);
 await convertOk('txt->epub', txtBuf, 'txt', 'epub', isZip);
 const txtPptx = await convertOk('txt->pptx', txtBuf, 'txt', 'pptx', isZip);
-if (txtPptx) await pptxRoundTrip('txt->pptx', txtPptx.buffer, 'Hello from PDFKaro', 1);
+if (txtPptx) await pptxRoundTrip('txt->pptx', txtPptx.buffer, 'Hello from YourTool', 1);
 await convertOk('html->pdf', htmlBuf, 'html', 'pdf', isPdf);
 await convertOk('html->docx', htmlBuf, 'html', 'docx', isZip);
-await convertOk('html->txt', htmlBuf, 'html', 'txt', (b) => !isZip(b), 'PDFKaro');
+await convertOk('html->txt', htmlBuf, 'html', 'txt', (b) => !isZip(b), 'YourTool');
 await convertOk('html->epub', htmlBuf, 'html', 'epub', isZip);
 await convertOk('md->pdf', mdBuf, 'md', 'pdf', isPdf);
 await convertOk('md->docx', mdBuf, 'md', 'docx', isZip);
-await convertOk('md->txt', mdBuf, 'md', 'txt', (b) => !isZip(b), 'PDFKaro');
+await convertOk('md->txt', mdBuf, 'md', 'txt', (b) => !isZip(b), 'YourTool');
 await convertOk('md->epub', mdBuf, 'md', 'epub', isZip);
-await convertOk('md->html', mdBuf, 'md', 'html', (b) => !isZip(b), 'PDFKaro');
+await convertOk('md->html', mdBuf, 'md', 'html', (b) => !isZip(b), 'YourTool');
 await convertOk('eml->pdf', emlBuf, 'eml', 'pdf', isPdf);
 await convertOk('eml->txt', emlBuf, 'eml', 'txt', (b) => !isZip(b), 'Hello Mili');
 await convertOk('eml->docx', emlBuf, 'eml', 'docx', isZip);

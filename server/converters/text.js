@@ -1,4 +1,4 @@
-// Subtitle conversions for PDFKaro Phase 4. Pure JS — no external
+// Subtitle conversions for YourTool Phase 4. Pure JS — no external
 // tools, no temp files.
 //
 // Internal model: an array of cues { startMs, endMs, text } where text
@@ -253,7 +253,7 @@ function formatVtt(cues) {
 function formatAss(cues) {
   const header = [
     '[Script Info]',
-    'Title: Converted by PDFKaro',
+    'Title: Converted by YourTool',
     'ScriptType: v4.00+',
     '',
     '[V4+ Styles]',

@@ -134,7 +134,7 @@ async function loadAd() {
 // with no ad stays hidden, so a disabled ad leaves no trace. A
 // first-time visitor has not answered the banner yet when this runs,
 // so showCustomAd also re-runs when they accept (common.js fires
-// 'pdfkaro:cookies-accepted'), instead of waiting for a reload.
+// 'yourtool:cookies-accepted'), instead of waiting for a reload.
 let adShown = false;
 async function showCustomAd() {
   if (adShown) return;
@@ -164,5 +164,5 @@ async function showCustomAd() {
 // just gives the helpers above.
 if (typeof document !== 'undefined') {
   showCustomAd();
-  document.addEventListener('pdfkaro:cookies-accepted', showCustomAd);
+  document.addEventListener('yourtool:cookies-accepted', showCustomAd);
 }

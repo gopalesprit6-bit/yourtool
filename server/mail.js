@@ -10,7 +10,7 @@ import nodemailer from 'nodemailer';
 //   SMTP_PORT=587
 //   SMTP_USER=<the Gmail address>
 //   SMTP_PASS=<the 16-character app password, never the Gmail password>
-//   SMTP_FROM=<the Gmail address, or a name like "PDFKaro <...@gmail.com>">
+//   SMTP_FROM=<the Gmail address, or a name like "YourTool <...@gmail.com>">
 // Gmail's free limit is 500 recipients a day. Any other SMTP host
 // works the same way — the same four variables, different values.
 //

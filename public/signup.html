@@ -3,41 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign up — YourTool</title>
+  <title>Sign up — {{BRAND_NAME}}</title>
   <meta name="description" content="Create a free YourTool account for 15 tool uses a day.">
   <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in js/site.js.
+  // flashes the wrong theme. The full theme code lives in /js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/signup.html">
-  <meta property="og:title" content="Sign up — YourTool">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pdfkaro.app/signup.html">
+  <meta property="og:title" content="Sign up — {{BRAND_NAME}}">
   <meta property="og:description" content="Create a free YourTool account for 15 tool uses a day.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/signup.html">
+  <meta property="og:url" content="https://pdfkaro.app/signup.html">
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="index.html">YourTool</a>
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="index.html" data-i18n="nav.home">Home</a>
-    <a href="tools-hub.html">Tools Hub</a>
-    <a href="tools/merge.html" data-i18n="nav.merge">Merge</a>
-    <a href="tools/split.html" data-i18n="nav.split">Split</a>
-    <a href="tools/compress.html" data-i18n="nav.compress">Compress</a>
-    <a href="tools/protect.html" data-i18n="nav.protect">Protect</a>
-    <a href="about.html" data-i18n="nav.about">About</a>
+    <a href="/index.html" data-i18n="nav.home">Home</a>
+    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
+    <a href="/split-pdf" data-i18n="nav.split">Split</a>
+    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
+    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
+    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
+    <a href="/about.html" data-i18n="nav.about">About</a>
+    <a href="/account.html" data-i18n="nav.account">Account</a>
   </nav>
 </header>
 <main>
-    <p class="lede">YourTool has no accounts — every tool is free to use without signing up. <a href="index.html">Browse the tools</a>.</p>
   <h1 data-i18n="auth.signupTitle">Create your free account</h1>
   <p class="lede" data-i18n="auth.signupLede">15 uses of every tool, every day — instead of 5 without an account. Free, and it takes a minute.</p>
   <div class="auth-card">
+    <a class="google-btn" id="google-btn" href="/api/auth/google" hidden data-i18n="auth.googleBtn" data-i18n="auth.googleBtn" data-i18n="auth.googleBtn" data-i18n="auth.googleBtn">Continue with Google</a>
     <p class="divider" id="google-divider" hidden data-i18n="auth.orEmailSignup">or sign up with email</p>
     <form id="signup-form">
       <label data-i18n="auth.nameLabel">Your name
@@ -50,19 +52,19 @@
         <input name="password" type="password" autocomplete="new-password" required minlength="12">
       </label>
       <p id="error" class="error" role="alert" hidden></p>
-      <label class="checkbox-row"><input name="termsAccepted" type="checkbox" required> <span data-i18n-html="auth.agreeHtml">I agree to the <a href="terms.html">Terms of Service</a> and <a href="privacy.html">Privacy Policy</a></span></label>
+      <label class="checkbox-row"><input name="termsAccepted" type="checkbox" required> <span data-i18n-html="auth.agreeHtml">I agree to the <a href="/terms.html">Terms of Service</a> and <a href="/privacy.html">Privacy Policy</a></span></label>
       <button type="submit" class="btn-primary" data-i18n="auth.createBtn">Create account</button>
     </form>
-    <p data-i18n="auth.haveAccount">Already have an account?</p>
+    <p data-i18n="auth.haveAccount">Already have an account? <a href="/login.html" data-i18n="auth.signinLink">Sign in</a></p>
   </div>
 </main>
 <footer class="site-footer">
-  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="about.html" data-i18n="nav.about">About</a><a href="privacy.html" data-i18n="footer.privacy">Privacy</a><a href="terms.html" data-i18n="footer.terms">Terms</a><a href="contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
 </footer>
 <script type="module">
-  import { applyBrand } from 'js/common.js';
+  import { applyBrand } from '/js/common.js';
   applyBrand();
 
   // The Google button only appears when Google sign-in is set up.
@@ -106,6 +108,7 @@
     window.location.href = '/account.html?welcome=1';
   });
 </script>
-<script type="module" src="js/site.js"></script>
+<script type="module" src="/js/site.js"></script>
+<script type="module" src="/js/chat.js"></script>
 </body>
 </html>

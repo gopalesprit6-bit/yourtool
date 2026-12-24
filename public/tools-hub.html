@@ -3,44 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n-title="pageTitle.hub">Tools Hub — YourTool</title>
-<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html">
-<meta property="og:title" content="Tools Hub — YourTool">
-<meta property="og:description" content="Free everyday tools that run in your browser: image, text, creator, developer and calculator tools. No uploads, no sign-up.">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"YourTool Tools Hub","description":"Free everyday tools that run in your browser: image, text, creator, developer and calculator tools. No uploads, no sign-up.","url":"https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"provider":{"@type":"Organization","name":"Gopal Kumar","brand":{"@type":"Brand","name":"YourTool"}}}</script>
-<meta name="description" data-i18n-attr="content:pageDesc.hub" content="Free everyday tools that run in your browser: image, text, creator, developer and calculator tools. No uploads.">
-<link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/tools-hub.css">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Tools Hub — YourTool</title>
+<meta name="description" content="Free everyday tools that run in your browser: image, text, creator, developer and calculator tools. No uploads.">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/tools-hub.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="index.html">YourTool</a>
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
   <nav>
-    <a href="index.html">Home</a>
-    <a href="tools-hub.html" aria-current="page">Tools Hub</a>
-    <a href="tools/merge.html">Merge</a>
+    <a href="/index.html">Home</a>
+    <a href="/tools-hub.html" aria-current="page">Tools Hub</a>
+    <a href="/merge-pdf">Merge</a>
+    <a href="/convert.html">Converter</a>
+    <a href="/account.html">Account</a>
   </nav>
 </header>
 <main class="hub">
   <section class="hub-hero">
-    <h1 data-i18n="hubPage.title">Tools Hub</h1>
-    <p data-i18n="hubPage.lede">Everyday tools, right in your browser. Your files and text stay on your device — nothing is uploaded.</p>
-    <input id="hub-search" type="search" placeholder="Search tools… (try: image, password, hashtag)" data-i18n-attr="placeholder:hubPage.search" aria-label="Search tools">
+    <h1>Tools Hub</h1>
+    <p>Everyday tools, right in your browser. Your files and text stay on your device — nothing is uploaded.</p>
+    <input id="hub-search" type="search" placeholder="Search tools… (try: image, password, hashtag)" aria-label="Search tools">
     <div class="hub-cats" id="hub-cats" role="tablist" aria-label="Tool categories"></div>
   </section>
 
   <section>
-    <h2 data-i18n="hubPage.pdfTools">PDF tools</h2>
+    <h2>PDF tools</h2>
     <div class="hub-grid" id="pdf-grid"></div>
   </section>
 
   <section>
-    <h2 data-i18n="hubPage.moreTools">More tools</h2>
+    <h2>More tools</h2>
     <div class="hub-grid" id="tool-grid"></div>
-    <p id="hub-empty" hidden data-i18n="hubPage.empty">No tool matches that search yet.</p>
+    <p id="hub-empty" hidden>No tool matches that search yet.</p>
   </section>
 
   <section id="tool-panel" class="tool-panel" hidden>
@@ -51,10 +47,10 @@
   </section>
 </main>
 <footer class="site-footer">
-  <p><span data-brand-name>YourTool</span> — free tools that run in your browser.</p>
-  <p><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="contact.html">Contact</a></p>
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/contact.html">Contact</a></p>
 </footer>
-<script type="module" src="js/tools-hub.js"></script>
-<script type="module" src="js/site.js"></script>
+<script type="module" src="/js/tools-hub.js"></script>
+<script type="module" src="/js/site.js"></script>
 </body>
 </html>

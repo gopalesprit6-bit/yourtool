@@ -1,4 +1,4 @@
-# PDFKaro
+# YourTool
 
 Free PDF tools. Twelve of them run entirely in your browser — merge, split, compress, rotate, convert, watermark, number, protect, unlock, extract, and reorder PDFs, no uploads. PDF to Word and OCR run on the server (see below), and so does the universal file converter: documents, spreadsheets, images, audio, video, archives, design files, maps, subtitles, fonts, and speech to text. Free accounts get 15 uses of every tool a day (5 without an account); Premium gets 100.
 
@@ -167,7 +167,7 @@ pages something worth ranking for:
   theme flashing. The SEO sections are plain server-rendered HTML.
   HTML pages now send `Cache-Control: public, max-age=300` with
   `Vary: Accept-Language, Cookie`, and the service-worker cache was
-  bumped to `pdfkaro-v2` so the new stylesheet is not served stale.
+  bumped to `yourtool-v2` so the new stylesheet is not served stale.
   Measured on the build machine only — there is no live VPS to
   measure against yet, so real Core Web Vitals (LCP/CLS/INP) must be
   read from Search Console's Page Experience report after go-live.
@@ -177,7 +177,7 @@ iLovePDF or Smallpdf for generic English "pdf to word" on launch —
 that needs backlinks and authority, which only time, real usage and
 content earn. The realistic early wins are Hindi/regional queries,
 long-tail English ("pdf to word converter free online", "merge pdf
-online free no upload"), and brand queries ("pdfkaro", "pdfkaro
+online free no upload"), and brand queries ("yourtool", "yourtool
 merge pdf"). Nobody can promise #1 for "pdf to word" in English,
 and this README does not.
 
@@ -305,7 +305,7 @@ the gaps the audits found in code:
   (90px, 50px under 480px) before the ad appears; the jszip script
   on the PDF-to-JPG page is deferred; the i18n loader fetches
   languages + English strings + `/api/site` in parallel; the
-  service-worker cache is `pdfkaro-v5`.
+  service-worker cache is `yourtool-v5`.
 - **Hindi fixes** (en+hi only): `landing.privateTitle`,
   `landing.converterTitle`, `seo.merge.faq3a` (Hindi button label),
   `seo.merge.uses` (no `(arrows)` gloss), `seo.pdfToWord.faq2a`,
@@ -408,29 +408,29 @@ pm2 save
 pm2 startup   # Linux only — prints a command that makes PM2 start on boot. On Windows it does not apply: after a reboot run `pm2 resurrect` from the project folder instead.
 pm2 install pm2-logrotate   # keeps the logs from growing forever
 pm2 set pm2-logrotate:max_size 10M
-pm2 status    # shows the process; pm2 logs pdfkaro shows the log
-pm2 restart pdfkaro   # after a code update
+pm2 status    # shows the process; pm2 logs yourtool shows the log
+pm2 restart yourtool   # after a code update
 ```
 
 Deploying a new version under PM2:
 
 ```sh
 git pull
-pm2 restart pdfkaro
+pm2 restart yourtool
 ```
 
 One process only (`instances: 1`, fork mode): the conversion queue,
 rate limits and daily counters live in memory, so two processes
 would each enforce half the limits and queue half the work.
 
-systemd (no extra install — copy `scripts/pdfkaro.service` to
-`/etc/systemd/system/pdfkaro.service`, fix the paths inside, then):
+systemd (no extra install — copy `scripts/yourtool.service` to
+`/etc/systemd/system/yourtool.service`, fix the paths inside, then):
 
 ```sh
 sudo systemctl daemon-reload
-sudo systemctl enable --now pdfkaro
-sudo systemctl status pdfkaro
-sudo systemctl restart pdfkaro   # after a code update
+sudo systemctl enable --now yourtool
+sudo systemctl status yourtool
+sudo systemctl restart yourtool   # after a code update
 ```
 
 On the PC the server runs under PM2 too (`pm2 start
@@ -577,12 +577,12 @@ npm run e2e   # needs the server running on :3000; drives all 14 tool pages plus
 ```
 
 ```sh
-node e2e/mobile-check.mjs   # phone/tablet layout: 4 viewports x 6 pages, checks horizontal overflow, console errors and the cookie banner text, with screenshots in ~/workspace/pdfkaro-ops/mobile-shots/
+node e2e/mobile-check.mjs   # phone/tablet layout: 4 viewports x 6 pages, checks horizontal overflow, console errors and the cookie banner text, with screenshots in ~/workspace/yourtool-ops/mobile-shots/
 ```
 
 Service-worker cache discipline: the app shell and static assets are
 cached under a versioned name (`CACHE` in `public/sw.js`, currently
-`pdfkaro-v5`). **Bump that version on any change to the shell or a
+`yourtool-v5`). **Bump that version on any change to the shell or a
 static asset** (HTML, CSS, JS, icons) — the version is the only
 invalidation, so a deploy without a bump serves visitors the old
 files from cache. Only `res.ok` responses are cached, so a failed
@@ -596,7 +596,7 @@ Nothing here buys or signs up for anything — this is the checklist for when th
 | --- | --- |
 | Render | New Web Service → connect the repo → Build Command `npm install` → Start Command `node scripts/start-prod.js` → set the env vars below. Free tier sleeps when idle; the first visit after a nap is slow. |
 | Railway | New Project → deploy from the repo → same build/start commands and env vars. |
-| Plain VPS | Install Node 22+, copy the project, `npm install`, create `.env` (below), then run it under PM2 (`pm2 start ecosystem.config.cjs`) or a systemd service (`scripts/pdfkaro.service`). Put nginx or Caddy in front for HTTPS. The pick is Hostinger KVM 1 (1 vCPU / 4 GB RAM) — India billing, UPI and RuPay work (DigitalOcean needs an international Visa/Mastercard, which is why it is not the pick). The ₹599/mo rate is the 24-month upfront term — check the 1-month price at checkout, since the plan is to pay monthly, not yearly. |
+| Plain VPS | Install Node 22+, copy the project, `npm install`, create `.env` (below), then run it under PM2 (`pm2 start ecosystem.config.cjs`) or a systemd service (`scripts/yourtool.service`). Put nginx or Caddy in front for HTTPS. The pick is Hostinger KVM 1 (1 vCPU / 4 GB RAM) — India billing, UPI and RuPay work (DigitalOcean needs an international Visa/Mastercard, which is why it is not the pick). The ₹599/mo rate is the 24-month upfront term — check the 1-month price at checkout, since the plan is to pay monthly, not yearly. |
 
 Environment variables (set these on the host; locally they live in `.env`, which is never committed):
 
@@ -621,7 +621,7 @@ Environment variables (set these on the host; locally they live in `.env`, which
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SMTP for the admin "Email users" box and for password-reset emails (Gmail app password is the free way). Without them the email box says so and the CSV export is the way to mail users, and the "Forgot password?" form tells the user to contact the admin instead. |
 | `AI_CHAT_MOCK` | Set to `1` (never in production) to answer chat with a canned reply instead of calling Google — for browser tests only. |
 
-Things that do not survive a fresh deploy (they live outside Git by design): the SQLite database (`data/pdfkaro.db` — admin user, tool toggles, usage stats, ads/premium settings) and the tesseract language data cache (re-downloads on first OCR). **Back the database up daily** — `node scripts/backup-db.mjs` writes a dated copy to `data/backups/` and keeps the last 7; run it from Task Scheduler on Windows or cron on Linux, and keep a copy off the machine (a second drive or Backblaze B2, free for the first 10 GB). On Windows the daily task is one command (runs 03:00 every day): `schtasks /Create /TN "PDFKaro daily database backup" /TR "cmd /c cd /d C:\Users\gopal\Documents\PDFKaro && node scripts\backup-db.mjs" /SC DAILY /ST 03:00 /F` — check it with `schtasks /Query /TN "PDFKaro daily database backup"`. The script writes to a temp name and renames over the same-day file (a second run the same day works), runs `integrity_check` on every backup it writes, and exits loudly if the backup is bad. Once a week, copy the newest file from `data/backups/` off the machine (Google Drive, OneDrive, or an external drive) and keep at least the last two weekly copies there — a backup on the same disk does not help if the disk dies. A backup is only useful if the restore was tried once — test it as the script header explains. The converter engines also need their tools on the host (LibreOffice, ffmpeg, 7z, Python with fontTools/faster-whisper — see "Universal file converter" above); a fresh host without them serves the converter pages but every conversion fails with a clear error. If the host wipes its disk on every deploy, attach a persistent disk for `data/` or the stats and settings reset each time.
+Things that do not survive a fresh deploy (they live outside Git by design): the SQLite database (`data/pdfkaro.db` — admin user, tool toggles, usage stats, ads/premium settings) and the tesseract language data cache (re-downloads on first OCR). **Back the database up daily** — `node scripts/backup-db.mjs` writes a dated copy to `data/backups/` and keeps the last 7; run it from Task Scheduler on Windows or cron on Linux, and keep a copy off the machine (a second drive or Backblaze B2, free for the first 10 GB). On Windows the daily task is one command (runs 03:00 every day): `schtasks /Create /TN "YourTool daily database backup" /TR "cmd /c cd /d C:\Users\gopal\Documents\YourTool && node scripts\backup-db.mjs" /SC DAILY /ST 03:00 /F` — check it with `schtasks /Query /TN "YourTool daily database backup"`. The script writes to a temp name and renames over the same-day file (a second run the same day works), runs `integrity_check` on every backup it writes, and exits loudly if the backup is bad. Once a week, copy the newest file from `data/backups/` off the machine (Google Drive, OneDrive, or an external drive) and keep at least the last two weekly copies there — a backup on the same disk does not help if the disk dies. A backup is only useful if the restore was tried once — test it as the script header explains. The converter engines also need their tools on the host (LibreOffice, ffmpeg, 7z, Python with fontTools/faster-whisper — see "Universal file converter" above); a fresh host without them serves the converter pages but every conversion fails with a clear error. If the host wipes its disk on every deploy, attach a persistent disk for `data/` or the stats and settings reset each time.
 
 ## Add a new tool
 

@@ -1,4 +1,4 @@
-// Browser end-to-end checks for PDFKaro. Drives the real site in Chromium:
+// Browser end-to-end checks for YourTool. Drives the real site in Chromium:
 // every tool page gets a real file, runs, and must produce a download.
 //
 //   node e2e/e2e.mjs            (server must be running on :3000)
@@ -13,10 +13,10 @@ import { chromium } from 'playwright';
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
 import { createApp } from '../server/server.js';
 
-const BASE = process.env.PDFKARO_BASE_URL || 'http://127.0.0.1:3000';
+const BASE = process.env.YOURTOOL_BASE_URL || 'http://127.0.0.1:3000';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixtures = path.join(root, 'tests', 'fixtures');
-const outDir = path.join('/tmp', 'pdfkaro-e2e-downloads');
+const outDir = path.join('/tmp', 'yourtool-e2e-downloads');
 await mkdir(outDir, { recursive: true });
 
 const failures = [];
@@ -210,8 +210,8 @@ for (const tool of [
     const doc = new Document({
       sections: [{
         children: [
-          new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun('PDFKaro Test Document')] }),
-          new Paragraph({ children: [new TextRun('Hello from PDFKaro. This is a test document.')] }),
+          new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun('YourTool Test Document')] }),
+          new Paragraph({ children: [new TextRun('Hello from YourTool. This is a test document.')] }),
         ],
       }],
     });
@@ -423,9 +423,9 @@ for (const tool of [
 {
   const testConfig = {
     apiKey: 'test-key',
-    authDomain: 'pdfkaro-test.firebaseapp.com',
-    projectId: 'pdfkaro-test',
-    storageBucket: 'pdfkaro-test.appspot.com',
+    authDomain: 'yourtool-test.firebaseapp.com',
+    projectId: 'yourtool-test',
+    storageBucket: 'yourtool-test.appspot.com',
     messagingSenderId: '1234567890',
     appId: '1:1234567890:web:abcdef',
   };
@@ -575,7 +575,7 @@ await browser.close();
 // Gemini key is needed and nothing touches the live :3000 server.
 {
   process.env.AI_CHAT_MOCK = '1';
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-e2e-phase3-'));
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-e2e-phase3-'));
   const dbPath = path.join(dir, 'test.db');
   const app = createApp({ dbPath, sessionSecret: 'e2e-secret' });
   const server = await new Promise((resolve) => {
@@ -665,7 +665,7 @@ await browser.close();
         await page.waitForFunction(
           () =>
             [...document.querySelectorAll('.chat-msg.bot')].some((el) =>
-              el.textContent.includes('PDFKaro'),
+              el.textContent.includes('YourTool'),
             ),
           null,
           { timeout: 15000 },
@@ -783,7 +783,7 @@ await browser.close();
 // Self-contained like Phase 3: its own app on an ephemeral port with a
 // temporary database, so nothing touches the live :3000 server.
 {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-e2e-phase7-'));
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-e2e-phase7-'));
   const dbPath = path.join(dir, 'test.db');
   const app = createApp({ dbPath, sessionSecret: 'e2e-secret' });
   const server = await new Promise((resolve) => {
@@ -820,7 +820,7 @@ await browser.close();
           { timeout: 10000 },
         );
         const langAfter = await page.evaluate(() => document.documentElement.lang);
-        const stored = await page.evaluate(() => localStorage.getItem('pdfkaro_lang'));
+        const stored = await page.evaluate(() => localStorage.getItem('yourtool_lang'));
         const okPersist = langAfter === 'hi' && stored === 'hi';
         console.log(`${okPersist ? 'PASS' : 'FAIL'}  i18n Hindi persists after reload -> lang=${langAfter} stored=${stored}`);
         if (!okPersist) failures.push('i18n Hindi persists');
@@ -846,7 +846,7 @@ await browser.close();
           null,
           { timeout: 10000 },
         );
-        const stored = await page.evaluate(() => localStorage.getItem('pdfkaro_theme'));
+        const stored = await page.evaluate(() => localStorage.getItem('yourtool_theme'));
         const okDark = stored === 'dark';
         console.log(`${okDark ? 'PASS' : 'FAIL'}  dark mode toggle -> data-theme=dark, stored=${stored}`);
         if (!okDark) failures.push('dark mode toggle');

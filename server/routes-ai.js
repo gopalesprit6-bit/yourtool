@@ -32,7 +32,7 @@ function createRateLimiter(limit) {
 
 const MOCK_REPLY =
   'This is a canned test reply, not a real AI answer — the chat is running in test mode ' +
-  '(AI_CHAT_MOCK=1), so nothing was sent to Gemini. On the live site I can help with PDFKaro — ' +
+  '(AI_CHAT_MOCK=1), so nothing was sent to Gemini. On the live site I can help with YourTool — ' +
   'merging, splitting, compressing, or any of the 14 tools.';
 
 export function aiRouter(db, { sessionSecret = '' } = {}) {

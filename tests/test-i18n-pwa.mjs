@@ -198,7 +198,7 @@ check('detect saved unsupported ignored', detectLanguage(['ta'], 'xx', supported
 check('detect rtl ar', detectLanguage(['ar-EG'], '', supported), 'ar');
 
 // --- Live server: manifest, service worker, icons, html lang -------------
-const tmp = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-i18n-'));
+const tmp = await mkdtemp(path.join(os.tmpdir(), 'yourtool-i18n-'));
 const app = createApp({ dbPath: path.join(tmp, 'test.db'), sessionSecret: 'i18n-test-secret' });
 const server = await new Promise((resolve) => {
   const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -215,8 +215,8 @@ try {
   const manifestRes = await get('/manifest.json');
   check('manifest status', manifestRes.status, 200);
   const manifest = JSON.parse(manifestRes.body);
-  check('manifest name', manifest.name, 'PDFKaro — Free PDF Tools');
-  check('manifest short_name', manifest.short_name, 'PDFKaro');
+  check('manifest name', manifest.name, 'YourTool — Free PDF Tools');
+  check('manifest short_name', manifest.short_name, 'YourTool');
   check('manifest description present', typeof manifest.description === 'string' && manifest.description.length > 0, true);
   check('manifest display', manifest.display, 'standalone');
   check('manifest theme_color', manifest.theme_color, '#0f5257');
@@ -240,7 +240,7 @@ try {
   const sw = await get('/sw.js');
   check('sw status', sw.status, 200);
   check('sw content type', sw.type.includes('javascript'), true);
-  check('sw has cache name', /pdfkaro-v\d+/.test(sw.body), true);
+  check('sw has cache name', /yourtool-v\d+/.test(sw.body), true);
   check('sw has fetch handler', sw.body.includes("addEventListener('fetch'"), true);
   check('sw has install handler', sw.body.includes("addEventListener('install'"), true);
   check('sw never caches api', sw.body.includes('/api/'), true);
@@ -255,7 +255,7 @@ try {
   check('home Accept-Language ar rtl', homeAr.body.includes('<html lang="ar" dir="rtl">'), true);
   const homeXx = await get('/', { 'Accept-Language': 'xx' });
   check('home unsupported language falls back to en', homeXx.body.includes('<html lang="en"'), true);
-  const homeCookie = await get('/', { Cookie: 'pdfkaro_lang=hi', 'Accept-Language': 'ar' });
+  const homeCookie = await get('/', { Cookie: 'yourtool_lang=hi', 'Accept-Language': 'ar' });
   check('home cookie wins over Accept-Language', homeCookie.body.includes('<html lang="hi" dir="ltr">'), true);
   const toolHi = await get('/tools/merge.html', { 'Accept-Language': 'ta' });
   check('tool page Accept-Language ta', toolHi.body.includes('<html lang="ta" dir="ltr">'), true);
@@ -290,7 +290,7 @@ try {
     // on 27 of 29 pages (caught by e2e, fixed 29 Nov 2026).
     check(`${rel} loads site.js`, /<script[^>]*src="\/js\/site\.js"/.test(html), true);
     check(`${rel} has manifest link`, /<link[^>]*rel="manifest"[^>]*href="\/manifest\.json"/.test(html), true);
-    check(`${rel} has theme bootstrap`, html.includes("localStorage.getItem('pdfkaro_theme')"), true);
+    check(`${rel} has theme bootstrap`, html.includes("localStorage.getItem('yourtool_theme')"), true);
     check(`${rel} has lang attr`, html.includes('<html lang="en"'), true);
   }
 } finally {

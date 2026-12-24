@@ -1,4 +1,4 @@
-// The tools PDFKaro offers. The slugs are part of the public API
+// The tools YourTool offers. The slugs are part of the public API
 // (GET /api/tools, POST /api/events) and must match the frontend, so keep
 // this list in one place: the database is seeded from it on first run.
 export const TOOLS = [

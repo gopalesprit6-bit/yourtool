@@ -49,7 +49,7 @@ check('signature: missing fields fail', verifyRazorpaySignature(orderId, payment
 
 // --- Routes ---
 process.env.RAZORPAY_KEY_SECRET = secret; // only the secret: the order endpoint still says "not set up"
-const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-pay-'));
+const dir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-pay-'));
 const dbPath = path.join(dir, 'test.db');
 const app = createApp({ dbPath, sessionSecret: 'test-secret' });
 const server = await new Promise((resolve) => {

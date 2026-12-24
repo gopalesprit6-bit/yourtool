@@ -182,7 +182,7 @@ export function createApp({ dbPath = defaultDbPath, sessionSecret } = {}) {
         // ads_sales_enabled is on — before applyServerI18n, so
         // the data-i18n="footer.advertise" text fills.
         out = injectAdvertiseFooterLink(out, db);
-        // The visitor's language, from the pdfkaro_lang cookie or the
+        // The visitor's language, from the yourtool_lang cookie or the
         // Accept-Language header — sets <html lang> and dir so the
         // first paint already matches; the browser loader then fills
         // in the translated text from the matching i18n JSON file.

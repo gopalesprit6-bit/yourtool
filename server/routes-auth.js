@@ -224,11 +224,11 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
         try {
           await sendMail({
             to: user.email,
-            subject: 'Reset your PDFKaro password',
+            subject: 'Reset your YourTool password',
             text:
               `Hello ${user.name || ''},\n\n` +
-              `You asked to reset your PDFKaro password. Open this link within one hour to choose a new one:\n${link}\n\n` +
-              `If you did not ask for this, just ignore this email — your password stays the same.\n\nPDFKaro`,
+              `You asked to reset your YourTool password. Open this link within one hour to choose a new one:\n${link}\n\n` +
+              `If you did not ask for this, just ignore this email — your password stays the same.\n\nYourTool`,
           });
         } catch (err) {
           console.error('Password reset email failed:', err.code || err.message);
@@ -313,7 +313,7 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
       });
     }
     const state = crypto.randomBytes(16).toString('hex');
-    res.cookie('pdfkaro_oauth_state', state, {
+    res.cookie('yourtool_oauth_state', state, {
       httpOnly: true,
       sameSite: 'lax',
       path: '/',
@@ -325,7 +325,7 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
     // authorisation code is useless without the verifier.
     const verifier = crypto.randomBytes(32).toString('base64url');
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-    res.cookie('pdfkaro_oauth_verifier', verifier, {
+    res.cookie('yourtool_oauth_verifier', verifier, {
       httpOnly: true,
       sameSite: 'lax',
       path: '/',
@@ -347,16 +347,16 @@ export function authRouter(db, { sessionSecret = '' } = {}) {
 
   router.get('/auth/google/callback', async (req, res) => {
     const { code, state } = req.query;
-    const savedState = readCookie(req, 'pdfkaro_oauth_state');
-    const verifier = readCookie(req, 'pdfkaro_oauth_verifier');
+    const savedState = readCookie(req, 'yourtool_oauth_state');
+    const verifier = readCookie(req, 'yourtool_oauth_verifier');
     if (!code || !state || state !== savedState || !verifier) {
       return res.status(400).send('Google sign-in failed. Please try again.');
     }
-    res.clearCookie('pdfkaro_oauth_state', {
+    res.clearCookie('yourtool_oauth_state', {
       path: '/',
       secure: process.env.NODE_ENV === 'production',
     });
-    res.clearCookie('pdfkaro_oauth_verifier', {
+    res.clearCookie('yourtool_oauth_verifier', {
       path: '/',
       secure: process.env.NODE_ENV === 'production',
     });

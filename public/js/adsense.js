@@ -180,7 +180,7 @@ function fillSlot(slot, config) {
 // it; a generic network must be usable before AdSense approval.
 // A first-time visitor has not answered the banner yet when this
 // runs, so initAds also calls this when they accept (common.js
-// fires 'pdfkaro:cookies-accepted') instead of waiting for a reload.
+// fires 'yourtool:cookies-accepted') instead of waiting for a reload.
 let adsStarted = false;
 async function runAds() {
   if (adsStarted) return;
@@ -223,5 +223,5 @@ function startAds() {
 export function initAds() {
   if (typeof document === 'undefined') return;
   startAds();
-  document.addEventListener('pdfkaro:cookies-accepted', startAds);
+  document.addEventListener('yourtool:cookies-accepted', startAds);
 }

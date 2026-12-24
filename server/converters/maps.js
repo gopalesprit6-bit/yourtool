@@ -1,4 +1,4 @@
-// Map / GIS and 3D-model conversions for PDFKaro Phase 4.
+// Map / GIS and 3D-model conversions for YourTool Phase 4.
 //
 // All of these are pure JavaScript — no CLI, no native dependency:
 //   - KML / KMZ <-> GPX / CSV: placemarks (name + coordinates) are
@@ -190,7 +190,7 @@ function parseGpx(xml) {
 function featuresToGpx(features) {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="PDFKaro" xmlns="http://www.topografix.com/GPX/1/1">',
+    '<gpx version="1.1" creator="YourTool" xmlns="http://www.topografix.com/GPX/1/1">',
   ];
   for (const feature of features) {
     if (feature.type === 'point') {
@@ -315,7 +315,7 @@ function parseObj(text) {
 function objToStl(buffer) {
   const { vertices, faces } = parseObj(buffer.toString('utf8'));
   const out = Buffer.alloc(84 + faces.length * 50);
-  out.write('Binary STL from PDFKaro', 0, 'ascii');
+  out.write('Binary STL from YourTool', 0, 'ascii');
   out.writeUInt32LE(faces.length, 80);
   let offset = 84;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

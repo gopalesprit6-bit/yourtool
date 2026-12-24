@@ -49,7 +49,7 @@ async function hasBinary(name) {
 const soffice = await hasBinary('soffice');
 const sevenZ = await hasBinary('7z');
 
-const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-convert-routes-'));
+const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-convert-routes-'));
 const dbPath = path.join(tmpDir, 'test.db');
 const app = createApp({ dbPath, sessionSecret: 'test-secret' });
 const server = await new Promise((resolve) => {

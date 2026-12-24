@@ -9,7 +9,7 @@
 //     may fail in the sandbox — the element and the lack of a CSP
 //     block are the signal, not a successful load.)
 //  3. Accepting the banner after load starts ads without a reload
-//     (the pdfkaro:cookies-accepted event).
+//     (the yourtool:cookies-accepted event).
 //  4. Consent Declined: no AdSense request or script element even
 //     when ads are enabled.
 //  5. Custom ad code: head and body snippets inject, and scripts in
@@ -40,7 +40,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const adminPassword = `verify-ads-${randomBytes(9).toString('hex')}`;
 const sessionSecret = randomBytes(24).toString('hex');
 
-const dir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-ads-'));
+const dir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-ads-'));
 const dbPath = path.join(dir, 'verify.db');
 const envPath = path.join(dir, '.env.test');
 await writeFile(
@@ -49,7 +49,7 @@ await writeFile(
 );
 await run(process.execPath, ['scripts/setup-admin.js'], {
   cwd: root,
-  env: { ...process.env, PDFKARO_ENV_PATH: envPath, PDFKARO_DB_PATH: dbPath },
+  env: { ...process.env, YOURTOOL_ENV_PATH: envPath, YOURTOOL_DB_PATH: dbPath },
 });
 
 const app = createApp({
@@ -154,7 +154,7 @@ try {
   {
     const ctx = await browser.newContext();
     await ctx.addInitScript(() => {
-      localStorage.setItem('pdfkaro_cookie_choice', 'accepted');
+      localStorage.setItem('yourtool_cookie_choice', 'accepted');
     });
     const page = await ctx.newPage();
     const adReqs = [];
@@ -222,7 +222,7 @@ try {
   {
     const ctx = await browser.newContext();
     await ctx.addInitScript(() => {
-      localStorage.setItem('pdfkaro_cookie_choice', 'declined');
+      localStorage.setItem('yourtool_cookie_choice', 'declined');
     });
     const page = await ctx.newPage();
     const adReqs = [];
@@ -266,7 +266,7 @@ try {
     });
     const ctx = await browser.newContext();
     await ctx.addInitScript(() => {
-      localStorage.setItem('pdfkaro_cookie_choice', 'accepted');
+      localStorage.setItem('yourtool_cookie_choice', 'accepted');
     });
     const page = await ctx.newPage();
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
@@ -286,7 +286,7 @@ try {
   {
     const ctx = await browser.newContext();
     await ctx.addInitScript(() => {
-      localStorage.setItem('pdfkaro_cookie_choice', 'accepted');
+      localStorage.setItem('yourtool_cookie_choice', 'accepted');
     });
     const page = await ctx.newPage();
     const adReqs = [];
@@ -401,7 +401,7 @@ try {
       check('advertise UPI ID shown', state.upiId === 'test@okhdfcbank', state.upiId);
       check(
         'advertise UPI link is well-formed',
-        state.upiLink === 'upi://pay?pa=test%40okhdfcbank&pn=PDFKaro&cu=INR',
+        state.upiLink === 'upi://pay?pa=test%40okhdfcbank&pn=YourTool&cu=INR',
         state.upiLink,
       );
       check(

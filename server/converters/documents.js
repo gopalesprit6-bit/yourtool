@@ -1,4 +1,4 @@
-// Documents + spreadsheets conversions for PDFKaro Phase 4.
+// Documents + spreadsheets conversions for YourTool Phase 4.
 //
 // Engine: LibreOffice headless (soffice) for almost everything, plus
 // small pure-JS steps where LibreOffice cannot help:
@@ -1314,7 +1314,7 @@ export async function convertFile({ buffer, fromExt, toExt, workdir }) {
   // in a fresh subdir of it and is deleted in the finally block, so
   // no temp file ever survives a call — success or failure.
   const base = workdir || os.tmpdir();
-  const dir = await mkdtemp(path.join(base, 'pdfkaro-doc-'));
+  const dir = await mkdtemp(path.join(base, 'yourtool-doc-'));
   try {
     let outBuffer;
     let outMime = pair.mime;

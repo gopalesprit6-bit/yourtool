@@ -162,7 +162,7 @@ if (!fontToolsOk) {
   check('fonts: otf->ttf listed', fonts.SUPPORTED.some((p) => p.from === 'otf' && p.to === 'ttf'), true);
 
   // Build minimal TTF + OTF fixtures with FontBuilder.
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-font-test-'));
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-font-test-'));
   const genScript = path.join(tmpDir, 'gen.py');
   await writeFile(
     genScript,

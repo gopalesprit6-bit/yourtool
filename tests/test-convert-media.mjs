@@ -129,7 +129,7 @@ function magicOk(ext, buf) {
   }
 }
 
-const workdir = await mkdtemp(path.join(os.tmpdir(), 'pdfkaro-test-media-'));
+const workdir = await mkdtemp(path.join(os.tmpdir(), 'yourtool-test-media-'));
 try {
   // --- Every SUPPORTED pair, with a real fixture ---
   check('supported: lists mp4->webm', SUPPORTED.some((p) => p.from === 'mp4' && p.to === 'webm'), true);
@@ -192,7 +192,7 @@ try {
   check('compress: audio rejected', threw?.message, 'Unsupported conversion');
 
   // --- No temp dirs left behind (converters stage under workdir) ---
-  const leftovers = (await readdir(workdir)).filter((name) => name.startsWith('pdfkaro-media-'));
+  const leftovers = (await readdir(workdir)).filter((name) => name.startsWith('yourtool-media-'));
   check('cleanup: no temp dirs left', leftovers.length, 0);
 } finally {
   await rm(workdir, { recursive: true, force: true });

@@ -4,7 +4,7 @@
 //   cp config/.env.example .env   # then fill in ADMIN_PASSWORD
 //   node scripts/setup-admin.js
 //
-// PDFKARO_ENV_PATH and PDFKARO_DB_PATH only exist so tests can point the
+// YOURTOOL_ENV_PATH and YOURTOOL_DB_PATH only exist so tests can point the
 // script at temporary files; normal use never sets them.
 import path from 'node:path';
 import { defaultDbPath, openDatabase } from '../server/db.js';
@@ -12,8 +12,8 @@ import { hashPassword } from '../server/auth.js';
 import { loadEnv } from '../server/env.js';
 import { projectRoot } from '../server/paths.js';
 
-const envPath = process.env.PDFKARO_ENV_PATH || path.join(projectRoot, '.env');
-const dbPath = process.env.PDFKARO_DB_PATH || defaultDbPath;
+const envPath = process.env.YOURTOOL_ENV_PATH || path.join(projectRoot, '.env');
+const dbPath = process.env.YOURTOOL_DB_PATH || defaultDbPath;
 loadEnv(envPath);
 
 const username = process.env.ADMIN_USER || 'admin';
@@ -34,8 +34,8 @@ const COMMON_PASSWORDS = new Set([
   'admin',
   'admin123',
   'admin1234',
-  'pdfkaro',
-  'pdfkaro123',
+  'yourtool',
+  'yourtool123',
   'letmein',
   '123456',
   '12345678',

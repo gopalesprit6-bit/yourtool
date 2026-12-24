@@ -10,7 +10,7 @@
 // the assistant's replies come from the server in English.
 import { t } from './i18n.js';
 
-const STORAGE_KEY = 'pdfkaro_chat_history';
+const STORAGE_KEY = 'yourtool_chat_history';
 const MAX_STORED = 30;
 
 function loadHistory() {
@@ -81,7 +81,7 @@ function renderHistory() {
 // The widget is built before the language file loads, so its
 // labels start in English and are re-applied when the language
 // arrives (or changes from the header selector).
-document.addEventListener('pdfkaro:language', () => {
+document.addEventListener('yourtool:language', () => {
   button.setAttribute('aria-label', t('chat.aria'));
   const head = panel.querySelector('.chat-head strong');
   if (head) head.textContent = t('chat.title');

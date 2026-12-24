@@ -1,4 +1,4 @@
-// Image conversions for PDFKaro Phase 4.
+// Image conversions for YourTool Phase 4.
 //
 // Engine: sharp (libvips) for jpg/png/webp/tiff/gif, plus two helpers
 // for formats sharp cannot handle on its own:
@@ -72,7 +72,7 @@ function safeFilename(toExt) {
 
 async function withTempDir(workdir) {
   const base = workdir || os.tmpdir();
-  return mkdtemp(path.join(base, 'pdfkaro-img-'));
+  return mkdtemp(path.join(base, 'yourtool-img-'));
 }
 
 // Decode any supported input into a sharp instance. BMP and HEIC need

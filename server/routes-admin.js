@@ -180,7 +180,7 @@ export function adminRouter(db, { sessionSecret = '', dbPath = '', port = 3000 }
     }
     const day = new Date().toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="pdfkaro-users-${day}.csv"`);
+    res.setHeader('Content-Disposition', `attachment; filename="yourtool-users-${day}.csv"`);
     res.send(lines.join('\n') + '\n');
   });
 
