@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tic Tac Toe Online — Play Against the Computer | YourTool</title>
+  <meta name="description" content="Play tic tac toe (noughts and crosses) against the computer on easy or hard, with score tracking across games. Free, no sign-up.">
+  <script>
+  try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/tools-hub.css">
+  <link rel="manifest" href="../manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+
+  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/tic-tac-toe.html">
+  <meta property="og:title" content="Tic Tac Toe Online — Play Against the Computer | YourTool">
+  <meta property="og:description" content="Play tic tac toe (noughts and crosses) against the computer on easy or hard, with score tracking across games. Free, no sign-up.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/tic-tac-toe.html">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Tic Tac Toe Online — Play Against the Computer | YourTool", "description": "Play tic tac toe (noughts and crosses) against the computer on easy or hard, with score tracking across games. Free, no sign-up.", "url": "https://gopalesprit6-bit.github.io/yourtool/public/tools/tic-tac-toe.html", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Web", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "provider": {"@type": "Organization", "name": "Gopal Kumar"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://gopalesprit6-bit.github.io/yourtool/public/"}, {"@type": "ListItem", "position": 2, "name": "Tools Hub", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html"}, {"@type": "ListItem", "position": 3, "name": "Tic Tac Toe", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools/tic-tac-toe.html"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can the computer be beaten on Hard?", "acceptedAnswer": {"@type": "Answer", "text": "Hard plays best-possible moves (minimax), so the best you can force is a draw. Switch to Easy for a beatable opponent."}}, {"@type": "Question", "name": "Who moves first?", "acceptedAnswer": {"@type": "Answer", "text": "You do, as X, in every game. Moving first is a small advantage."}}, {"@type": "Question", "name": "Is the score saved?", "acceptedAnswer": {"@type": "Answer", "text": "The score is kept while the page is open and resets when you reload — nothing is stored or uploaded."}}]}]}</script>
+</head>
+<body data-tool="tic-tac-toe">
+<header class="site-header">
+  <a class="logo" href="../index.html">YourTool</a>
+  <nav>
+    <a href="../index.html" data-i18n="nav.home">Home</a>
+    <a href="../tools-hub.html">Tools Hub</a>
+    <a href="../tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="../tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="../tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="../tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="../about.html" data-i18n="nav.about">About</a>
+  </nav>
+</header>
+  <main>
+    <p class="hint"><a href="../tools-hub.html">Tools Hub</a> / Games</p>
+    <h1>Tic Tac Toe</h1>
+    <p class="lede">You are X. The computer is patient, and on Hard it never blunders.</p>
+    <section class="tool-panel" id="tool-panel">
+      <div id="panel-body"></div>
+    </section>
+    <section class="how-it-works">
+      <h2 data-i18n="common.howItWorks">How it works</h2>
+      <ol>
+        <li>Pick the computer’s strength.</li>
+        <li>Tap any empty cell to place your X.</li>
+        <li>Get three in a row before the computer does — then play a rematch.</li>
+      </ol>
+    </section>
+    <section class="how-it-works">
+      <h2>When it helps</h2>
+      <p>A two-minute break, settling a friendly bet, or discovering why perfect tic tac toe always ends in a draw.</p>
+      <h2>Common questions</h2>
+      <h3>Can the computer be beaten on Hard?</h3>
+      <p>Hard plays best-possible moves (minimax), so the best you can force is a draw. Switch to Easy for a beatable opponent.</p>
+      <h3>Who moves first?</h3>
+      <p>You do, as X, in every game. Moving first is a small advantage.</p>
+      <h3>Is the score saved?</h3>
+      <p>The score is kept while the page is open and resets when you reload — nothing is stored or uploaded.</p>
+    </section>
+    <section class="how-it-works">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="sudoku-generator.html">Sudoku Generator</a></li>
+        <li><a href="click-speed-test.html">Click Speed Test</a></li>
+        <li><a href="reaction-time-test.html">Reaction Time Test</a></li>
+        <li><a href="../tools-hub.html">All tools</a></li>
+      </ul>
+    </section>
+    <p class="privacy-note" data-i18n="common.privacyBrowser">Your files never leave your device. Everything on this page runs in your browser — nothing is uploaded, and closing the tab deletes your files from memory.</p>
+  </main>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <a class="logo" href="../index.html">Your<span>Tool</span></a>
+      <p data-i18n="footer.tagline">Free tools that run in your browser. Your files stay on your device.</p>
+    </div>
+    <nav class="footer-col" aria-label="Tools">
+      <h3 data-i18n="footer.tools">Tools</h3>
+      <ul>
+        <li><a href="../tools/merge.html" data-i18n="tool.merge.title">Merge PDF</a></li>
+        <li><a href="../tools/compress.html" data-i18n="tool.compress.title">Compress PDF</a></li>
+        <li><a href="../tools/split.html" data-i18n="nav.split">Split</a></li>
+        <li><a href="../tools-hub.html" data-i18n="footer.allTools">All tools</a></li>
+      </ul>
+    </nav>
+    <nav class="footer-col" aria-label="YourTool">
+      <h3>YourTool</h3>
+      <ul>
+        <li><a href="../about.html" data-i18n="nav.about">About</a></li>
+        <li><a href="../contact.html" data-i18n="footer.contact">Contact</a></li>
+        <li><a href="../privacy.html" data-i18n="footer.privacy">Privacy</a></li>
+        <li><a href="../terms.html" data-i18n="footer.terms">Terms</a></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="footer-bottom">
+    <span>© 2026 Gopal Kumar</span>
+    <span data-i18n="footer.noAccount">No account needed. Nothing is uploaded.</span>
+  </div>
+</footer>
+  <script type="module" src="../js/tools-hub.js"></script>
+<script type="module" src="../js/site.js"></script>
+</body>
+</html>
