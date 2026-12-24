@@ -16733,6 +16733,178 @@ Object.assign(SEARCH_ALIASES, {
   'color-picker': (SEARCH_ALIASES['color-picker'] || '') + ' rang picker colour picker rang chuno',
   'archive-explorer': (SEARCH_ALIASES['archive-explorer'] || '') + ' zip kholo zip file kholo unzip karo',
 });
+// ---- multilingual search: any language, native script or transliteration ----
+// People search in their own language: "पीडीएफ जोड़ें", "unir pdf",
+// "pdf 結合", "合并pdf", "دمج pdf". We translate the query word by word
+// into the English tool vocabulary, then the normal scoring runs.
+// Coverage: the major tool concepts (merge, compress, convert, split,
+// calculator, age, photo, password, signature, resize, crop, rotate,
+// edit, open, word count, QR, percentage, loan...) in Hindi, Marathi,
+// Bengali, Tamil, Telugu, Urdu, Arabic, Spanish, Portuguese, French,
+// German, Italian, Dutch, Russian, Indonesian, Turkish, Japanese,
+// Korean, Chinese, Thai and Vietnamese, plus transliterations.
+// Script normalisation: accents stripped (âge -> age, contraseña ->
+// contrasena), Arabic vowel marks/tatweel removed and ي/ك unified with
+// Urdu ی/ک, zero-width joiners dropped, Turkish ı/İ folded to i.
+const YT_LANG_GROUPS = {
+  merge: 'jodein milao जोड़ें जोड़ना जोडें जोडा मिलाएं एकत्र करा মার্জ যোগ একত্র করুন இணைக்க சேர்க்க கலபండి కలపడం ضم ملائیں دمج unir fusionar juntar mesclar fusionner joindre zusammenführen zusammenfuehren verbinden unisci unire samenvoegen объединить слить gabungkan menggabungkan birleştir birleştirme birlestir 結合 병합 합치기 合并 รวม gộp ghép объединить',
+  compress: 'choto छोटा छोटी संकुचित करा ছোট সংকুচিত சுருக்க சிறியதாக்கு కుదించు చిన్నగా چھوٹا کمپریس ضغط تصغير comprimir reducir comprimir reduzir compresser réduire reduire komprimieren verkleinern comprimi comprimere riduci comprimeren verkleinen сжать уменьшить kompres kompresi perkecil sıkıştır küçült sikistir kucult 圧縮 압축 줄이기 压缩 变小 บีบอัด ย่อ nén thu nhỏ',
+  split: 'विभाजित अलग करा ভাগ আলাদা பிரிக்க విభజించు వేరు تقسیم الگ تقسيم dividir separar dividir separar diviser séparer separer teilen trennen dividi dividere separa splitsen scheiden разделить pisahkan böl ayır bol ayir 分割 분할 나누기 分割 拆分 แยก tách chia',
+  convert: 'बदलें बदलना रूपांतर রূপান্তর বদলান மாற்ற மாற்றம் మార్చు మార్పు تبدیل تحويل convertir converter convertir converter convertir convertir umwandeln konvertieren converti convertire converteren omzetten конвертировать преобразовать konversi ubah dönüştür çevir donustur cevir 変換 변환 转换 แปลง chuyển đổi',
+  calculator: 'कैलकुलेटर गणक कॅल्क्युलेटर ক্যালকুলেটর கால்குலேட்டர் కాలిక్యులేటర్ کیلکولیٹر حاسبة calculadora calculatrice rechner calcolatrice rekenmachine калькулятор kalkulator hesap makinesi 計算機 電卓 계산기 计算器 เครื่องคิดเลข máy tính kalkulyator hesablayıcı',
+  age: 'boyos vayasu vayathu उम्र वय বয়স বয়সের வயது వయస్సు عمر العمر edad idade âge age alter età eta leeftijd возраст umur usia yaş yas 年齢 나이 年龄 อายุ tuổi',
+  image: 'chobi tasveer तस्वीर छवि ছবি চিত্র படம் చిత్రం تصویر صورة imagen imagem image bild immagine afbeelding изображение gambar resim görüntü goruntu 画像 이미지 图片 图像 รูปภาพ hình ảnh ảnh',
+  photo: 'फोटो फ़ोटो ছবি புகைப்படம் ఫోటో تصویر صورة foto photo foto foto foto фото foto fotoğraf fotograf 写真 사진 照片 ภาพถ่าย ảnh',
+  password: 'पासवर्ड पासवर्ड বদলান পাসওয়ার্ড கடவுச்சொல் పాస్వర్డ్ پاس ورڈ كلمة المرور contraseña contrasena senha mot de passe passwort password wachtwoord пароль kata sandi şifre sifre parola パスワード 비밀번호 密码 รหัสผ่าน mật khẩu',
+  signature: 'हस्ताक्षर सही স্বাক্ষর সই கையொப்பம் సంతకం دستخط توقيع firma assinatura signature unterschrift firma handtekening подпись tanda tangan imza 署名 サイン 서명 签名 ลายเซ็น chữ ký',
+  resize: 'आकार बदलें आकार ছোট বড় আকার அளவு மாற்ற పరిమాణం మార్చు سائز تبدیل حجم redimensionar redimensionar redimensionner größe ändern grosse andern ridimensiona formaat wijzigen изменить размер ubah ukuran boyutlandır boyutlandir サイズ変更 크기 조정 调整大小 ปรับขนาด đổi kích thước',
+  crop: 'काटें क्रॉप কাটা வெட்ட கత్తిరించు کاٹیں قص recortar cortar recadrer zuschneiden ritaglia bijsnijden обрезать potong kırp kirp 切り抜き トリミング 자르기 裁剪 ครอบตัด cắt',
+  rotate: 'घुमाएं घुमाना ঘোরান சுழற்ற తిప్పు گھمائیں تدوير girar rotar girar pivoter tourner drehen ruota draaien roteren повернуть putar döndür dondur 回転 회전 旋转 หมุน xoay',
+  edit: 'संपादित संपादन সম্পাদনা திருத்த సవరించు సవరణ ترمیم تحرير editar editar modifier éditer editer bearbeiten modifica bewerken редактировать sunting düzenle duzenle 編集 편집 编辑 แก้ไข chỉnh sửa',
+  editor: 'एडिटर संपादक এডিটর எடிட்டர் ఎడిటర్ ایڈیٹر محرر editor éditeur editeur editor editor редактор editor düzenleyici 編集 편집기 编辑器 โปรแกรมแก้ไข trình chỉnh sửa',
+  open: 'खोलें खोलना খুলুন খোলা திறக்க తెరవండి کھولیں فتح abrir abrir ouvrir öffnen offnen apri openen открыть buka aç ac 開く 열기 打开 เปิด mở',
+  reader: 'रीडर पाठक রিডার ரீடர் రీడర్ ریڈر قارئ lector leitor lecteur leser lettore lezer читатель pembaca okuyucu リーダー 리더 阅读器 โปรแกรม อ่าน trình đọc',
+  viewer: 'व्यूअर दर्शक ভিউয়ার பார்வையாளர் వీక్షకుడు ویور عارض visor visualizador visionneuse betrachter visualizzatore viewer просмотр penampil görüntüleyici ビューア 뷰어 查看器 โปรแกรมดู trình xem',
+  word: 'वर्ड शब्द শব্দ சொல் வார்த்தை పదం لفظ كلمة palabra palavra mot wort parola woord слово kata kelime 単語 단어 单词 คำ từ',
+  counter: 'गिनती गिनना গণনা எண்ணிக்கை లెక్క گنتی عداد contador compteur zähler zahler contatore teller счётчик счетчик penghitung sayaç sayac カウント 수 统计 นับ đếm',
+  percentage: 'प्रतिशत শতাংশ சதவீதம் శాతం فیصد نسبة مئوية porcentaje porcentagem pourcentage prozent percentuale percentage процент persentase yüzde yuzde パーセント 割合 퍼센트 백분율 百分比 เปอร์เซ็นต์ ร้อยละ phần trăm',
+  loan: 'ऋण कर्ज লোন ঋণ கடன் రుణం قرض قرض préstamo prestamo empréstimo emprestimo prêt pret kredit darlehen prestito lening кредит займ pinjaman kredi ローン 대출 贷款 สินเชื่อ vay',
+  remove: 'हटाएं हटाना মুছুন সরান நீக்க తొలగించు حذف کریں حذف eliminar excluir remover supprimer löschen loschen entfernen elimina rimuovi verwijderen удалить hapus sil kaldır kaldir 削除 삭제 删除 ลบ xóa',
+  page: 'पृष्ठ पेज পৃষ্ঠা পেজ பக்கம் పేజీ صفحہ صفحة página pagina page seite pagina pagina страница halaman sayfa ページ 페이지 页面 หน้า trang',
+  number: 'संख्या नंबर সংখ্যা নম্বর எண் సంఖ్య نمبر رقم número numero numéro numero nummer nummer номер nomor numara 番号 번호 号码 数字 หมายเลข số',
+  file: 'फ़ाइल फाइल ফাইল கோப்பு ఫైల్ فائل ملف archivo arquivo fichier datei file bestand файл berkas dosya ファイル 파일 文件 ไฟล์ tệp',
+  document: 'दस्तावेज़ दस्तावेज নথি দলিল ஆவணம் పత్రం دستاویز مستند documento documento document dokument documento document документ dokumen belge 文書 ドキュメント 문서 文档 เอกสาร tài liệu',
+  text: 'पाठ टेक्स्ट পাঠ্য টেক্সট உரை వచనం متن نص texto texto texte text testo tekst текст teks metin テキスト 텍스트 文本 ข้อความ văn bản',
+  code: 'कोड কোড குறியீடு కోడ్ کوڈ رمز código codigo code code codice code код kode kod コード 코드 代码 รหัส mã',
+  generator: 'जनरेटर निर्माता জেনারেটর உருவாக்கி జనరేటర్ جنریٹر مولد generador gerador générateur generateur generator generatore generator генератор pembuat üreteç uretec 生成 生成器 생성기 生成器 เครื่องสร้าง trình tạo',
+  create: 'बनाएं बनाना তৈরি করুন তৈরি உருவாக்க సృష్టించు بنائیں إنشاء crear criar créer creer erstellen crea maak создать buat oluştur olustur 作成 만들기 创建 สร้าง tạo',
+  scan: 'स्कैन स्कैनर স্ক্যান ஸ்கேன் స్కాన్ اسکین مسح escanear digitalizar scanner numériser numeriser scannen scansiona scannen сканировать pindai tara スキャン 스캔 扫描 สแกน quét',
+  protect: 'सुरक्षा सुरक्षित তালা লক பூட்டு లాక్ تالا قفل حماية bloquear proteger proteger verrouiller protéger proteger sperren schützen schutzen blocca proteggi vergrendelen beveiligen заблокировать защитить kunci kilitle ロック 잠금 锁定 加密 ล็อก khóa',
+  unlock: 'अनलॉक আনলক திறக்கவும் అన్‌లాక్ ان لاک فتح القفل desbloquear desbloquear déverrouiller deverrouiller entsperren sblocca ontgrendelen разблокировать buka kunci kilidi aç ロック解除 잠금 해제 解锁 ปลดล็อก mở khóa',
+  watermark: 'वॉटरमार्क ওয়াটারমার্ক வாட்டர்மார்க் వాటర్‌మార్క్ واٹر مارک علامة مائية marca de agua marca dágua filigrane wasserzeichen filigrana watermerk водяной знак tanda air filigran 透かし 워터마크 水印 ลายน้ำ',
+  extract: 'निकालें निकालना বের করুন பிரித்தெடு వెలికితీయు نکالیں استخراج extraer extrair extraire extrahieren estrai extraheren извлечь ekstrak çıkar cikar 抽出 추출 提取 แยกออก trích xuất',
+  video: 'वीडियो ভিডিও வீடியோ వీడియో ویڈیو فيديو vídeo video vidéo video video video видео video video 動画 비디오 视频 วิดีโอ',
+  audio: 'ऑडियो অডিও ஆடியோ ఆడియో آڈیو صوت audio áudio audio audio audio audio аудио audio ses 音声 오디오 音频 เสียง âm thanh',
+  pdf: 'पीडीएफ পিডিএফ பிடிஎஃப் పిడిఎఫ్ پی ڈی ایف بي دي إف',
+  excel: 'एक्सेल এক্সেল எக்செல் ఎక్సెల్ ایکسل إكسل',
+  powerpoint: 'पावरपॉइंट পাওয়ারপয়েন্ট பவர்பாயிண்ட் పవర్‌పాయింట్ پاورپوائنٹ باوربوينت',
+};
+// Direction words: "pdf से word", "word a pdf", "word en pdf",
+// "pdf から word へ", "word转pdf" all mean source -> target.
+const YT_LANG_TO = 'से पासून मधून থেকে থেকে இலிருந்து నుండి سے من إلى الى a en à para em zu in naar ke menjadi в から 에서 转 转换成 เป็น sang thành إلى';
+const YT_LANG_PHRASES = [
+  ['हस्ताक्षर आकार', 'signature resizer'], ['signature resize', 'signature resizer'],
+  ['क्यूआर कोड', 'qr code'], ['কিউআর কোড', 'qr code'], ['க்யூஆர் குறியீடு', 'qr code'],
+  ['క్యూఆర్ కోడ్', 'qr code'], ['کیو آر کوڈ', 'qr code'], ['رمز الاستجابة السريعة', 'qr code'],
+  ['código qr', 'qr code'], ['codigo qr', 'qr code'], ['code qr', 'qr code'],
+  ['qrコード', 'qr code'], ['qr 코드', 'qr code'], ['二维码', 'qr code'],
+  ['รหัสคิวอาร์', 'qr code'], ['mã qr', 'qr code'], ['kode qr', 'qr code'],
+  ['qr kodu', 'qr code'], ['qr-код', 'qr code'], ['qr code generator', 'qr code generator'],
+  ['शब्द गिनती', 'word counter'], ['শব্দ গণনা', 'word counter'],
+  ['சொல் எண்ணிக்கை', 'word counter'], ['పదాల లెక్క', 'word counter'],
+  ['لفظ گنتی', 'word counter'], ['عداد الكلمات', 'word counter'],
+  ['contador de palabras', 'word counter'], ['compteur de mots', 'word counter'],
+  ['wortzähler', 'word counter'], ['contador de palavras', 'word counter'],
+  ['conta parole', 'word counter'], ['woorden teller', 'word counter'],
+  ['счётчик слов', 'word counter'], ['penghitung kata', 'word counter'],
+  ['kelime sayacı', 'word counter'], ['文字数カウント', 'word counter'],
+  ['단어 수', 'word counter'], ['字数统计', 'word counter'],
+  ['นับคำ', 'word counter'], ['đếm từ', 'word counter'],
+  ['उम्र कैलकुलेटर', 'age calculator'], ['বয়স ক্যালকুলেটর', 'age calculator'],
+  ['வயது கால்குலேட்டர்', 'age calculator'], ['వయస్సు కాలిక్యులేటర్', 'age calculator'],
+  ['عمر کیلکولیٹر', 'age calculator'], ['حاسبة العمر', 'age calculator'],
+  ['calculadora de edad', 'age calculator'], ['calculatrice dâge', 'age calculator'],
+  ['altersrechner', 'age calculator'], ['calculadora de idade', 'age calculator'],
+  ['calcolatrice età', 'age calculator'], ['leeftijd rekenmachine', 'age calculator'],
+  ['калькулятор возраста', 'age calculator'], ['kalkulator umur', 'age calculator'],
+  ['yaş hesap makinesi', 'age calculator'], ['年齢計算', 'age calculator'],
+  ['나이 계산기', 'age calculator'], ['年龄计算器', 'age calculator'],
+  ['เครื่องคิดเลขอายุ', 'age calculator'], ['máy tính tuổi', 'age calculator'],
+  ['फोटो छोटा', 'compress image'], ['ছবি ছোট', 'compress image'],
+  ['تصویر چھوٹی', 'compress image'], ['comprimir imagen', 'compress image'],
+  ['comprimir imagem', 'compress image'], ['compresser image', 'compress image'],
+  ['bild komprimieren', 'compress image'], ['comprimi immagine', 'compress image'],
+  ['afbeelding comprimeren', 'compress image'], ['сжать изображение', 'compress image'],
+  ['kompres gambar', 'compress image'], ['resim sıkıştır', 'compress image'],
+  ['画像圧縮', 'compress image'], ['이미지 압축', 'compress image'],
+  ['压缩图片', 'compress image'], ['บีบอัดรูปภาพ', 'compress image'],
+  ['nén ảnh', 'compress image'],
+  ['पीडीएफ जोड़ें', 'merge pdf'], ['পিডিএফ যোগ', 'merge pdf'],
+  ['pdf இணைக்க', 'merge pdf'], ['pdf కలపండి', 'merge pdf'],
+  ['پی ڈی ایف ضم', 'merge pdf'], ['دمج pdf', 'merge pdf'],
+  ['unir pdf', 'merge pdf'], ['juntar pdf', 'merge pdf'],
+  ['fusionner pdf', 'merge pdf'], ['pdf zusammenführen', 'merge pdf'],
+  ['unisci pdf', 'merge pdf'], ['pdf samenvoegen', 'merge pdf'],
+  ['объединить pdf', 'merge pdf'], ['gabungkan pdf', 'merge pdf'],
+  ['pdf birleştir', 'merge pdf'], ['pdf結合', 'merge pdf'],
+  ['pdf 병합', 'merge pdf'], ['合并pdf', 'merge pdf'],
+  ['รวม pdf', 'merge pdf'], ['gộp pdf', 'merge pdf'],
+  ['hesap makinesi', 'calculator'], ['เครื่องคิดเลข', 'calculator'],
+  ['máy tính', 'calculator'], ['kata sandi', 'password'],
+  ['mot de passe', 'password'], ['كلمة المرور', 'password'],
+  ['tanda tangan', 'signature'], ['chữ ký', 'signature'],
+  ['marca de agua', 'watermark'], ['علامة مائية', 'watermark'],
+];
+function ytScriptNorm(s) {
+  return String(s || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '') // Latin accents: âge -> age
+    .replace(/[\u0640\u064b-\u0652\u0670]/g, '') // Arabic tatweel + vowel marks
+    .replace(/[\u200c\u200d\ufeff]/g, '') // zero-width joiners
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ہ')
+    .replace(/ß/g, 'ss').replace(/æ/g, 'ae').replace(/ø/g, 'o')
+    .replace(/đ/g, 'd').replace(/ł/g, 'l').replace(/ı/g, 'i')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ') // keep vowel signs (matras)
+    .replace(/\s+/g, ' ').trim();
+}
+const YT_LANG_WORD = (() => {
+  const map = new Map();
+  for (const [en, words] of Object.entries(YT_LANG_GROUPS)) {
+    for (const w of words.split(' ')) {
+      const k = ytScriptNorm(w);
+      if (k && !k.includes(' ') && !map.has(k)) map.set(k, en);
+    }
+  }
+  for (const w of YT_LANG_TO.split(' ')) {
+    const k = ytScriptNorm(w);
+    if (k && !map.has(k)) map.set(k, 'to');
+  }
+  return map;
+})();
+const YT_LANG_PHRASE_LIST = YT_LANG_PHRASES
+  .map(([from, to]) => [ytScriptNorm(from), to])
+  .filter(([from]) => from)
+  .sort((a, b) => b[0].length - a[0].length);
+const YT_LANG_SUBSTR = [...YT_LANG_WORD.entries()]
+  .filter(([k]) => k.length >= 2 && /[^\x00-\x7f]/.test(k))
+  .sort((a, b) => b[0].length - a[0].length);
+// Translate a query in any language/script into English tool words.
+// English queries pass through unchanged (except accents folded).
+function ytTranslateQuery(query) {
+  let s = ' ' + ytScriptNorm(query) + ' ';
+  if (!s.trim()) return String(query || '');
+  for (const [from, to] of YT_LANG_PHRASE_LIST) {
+    if (s.includes(from)) s = s.split(from).join(' ' + to + ' ');
+  }
+  const out = [];
+  for (let tok of s.split(' ').filter(Boolean)) {
+    if (!YT_LANG_WORD.has(tok) && /[^\x00-\x7f]/.test(tok)) {
+      // Glued scripts (Japanese/Chinese/Thai, Korean particles):
+      // 写真圧縮 -> photo compress, pdf를 -> pdf
+      for (const [k, en] of YT_LANG_SUBSTR) {
+        if (tok.includes(k)) tok = tok.split(k).join(' ' + en + ' ');
+      }
+      for (const part of tok.split(' ').filter(Boolean)) {
+        out.push(YT_LANG_WORD.get(part) || part);
+      }
+    } else {
+      out.push(YT_LANG_WORD.get(tok) || tok);
+    }
+  }
+  return out.join(' ');
+}
+
 const YT_STOP = new Set(['to', 'into', 'the', 'a', 'an', 'online', 'free', 'converter',
   'convert', 'change', 'make', 'maker', 'tool', 'tools', 'ka', 'ki',
   'ko', 'ke', 'me', 'mein', 'hai', 'karo', 'karna', 'kar', 'kaise', 'chahiye', 'wala',
@@ -16852,6 +17024,7 @@ function ytTokenBest(qt, hay) {
 // Partial matches still score (with a penalty) so the hub can show
 // closest tools instead of a dead end.
 function ytSearchScore(query, t) {
+  query = ytTranslateQuery(query);
   const q = convNorm(query);
   if (!q) return 1;
   const hay = t.__hay || (t.__hay = ytHaystack(t));
