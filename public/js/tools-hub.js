@@ -9218,6 +9218,877 @@ for (const t of BATCH12) SLUGS[t.id] = t.page;
 PDF_TOOLS.push(
   ['Compress PDF to 2 MB', 'Shrink a PDF under 2 MB for portals.', 'tools/compress-pdf-to-2mb.html'],
   ['Compress PDF to 5 MB', 'Shrink a PDF under 5 MB for email.', 'tools/compress-pdf-to-5mb.html']);
+// ---------- batch 13 tools ----------
+// __PURE_START__
+const b13MphToKmh = (mph) => mph * 1.609344;
+const b13KmhToMph = (kmh) => kmh / 1.609344;
+const b13FToC = (f) => (f - 32) * 5 / 9;
+const b13CToF = (c) => c * 9 / 5 + 32;
+const b13FToK = (f) => (f - 32) * 5 / 9 + 273.15;
+const b13LbsToKg = (lb) => lb * 0.45359237;
+const b13KgToLbs = (kg) => kg / 0.45359237;
+function b13FeetToCm(feet, inches) {
+  const totalInches = feet * 12 + inches;
+  return { totalInches, cm: totalInches * 2.54, metres: totalInches * 0.0254 };
+}
+const b13LitreToGallon = (l) => ({ us: l / 3.785411784, imperial: l / 4.54609, ml: l * 1000 });
+const b13GallonToLitre = (g) => ({ us: g * 3.785411784, imperial: g * 4.54609 });
+const b13SqftToAcre = (sqft) => ({ acres: sqft / 43560, sqyd: sqft / 9, sqm: sqft * 0.09290304, hectares: sqft / 107639.104 });
+const b13MileToKm = (mi) => mi * 1.609344;
+const b13KmToMile = (km) => km / 1.609344;
+
+function b13BalanceTransfer(balance, currentApr, newApr, promoMonths, feePct, monthlyPayment) {
+  const simulate = (startBalance, aprForMonth) => {
+    let bal = startBalance, interest = 0, m = 0;
+    while (bal > 0.005 && m < 600) {
+      m++;
+      const i = bal * aprForMonth(m) / 1200;
+      interest += i;
+      const principal = monthlyPayment - i;
+      if (principal <= 0) return { months: Infinity, interest, stuck: true };
+      bal -= Math.min(principal, bal);
+    }
+    return { months: m, interest, stuck: bal > 0.005 };
+  };
+  const fee = balance * feePct / 100;
+  const stay = simulate(balance, () => currentApr);
+  const move = simulate(balance + fee, (m) => (m <= promoMonths ? newApr : currentApr));
+  return { fee, stayMonths: stay.months, stayInterest: stay.interest,
+    moveMonths: move.months, moveInterest: move.interest,
+    saved: stay.interest - move.interest - fee, stuck: stay.stuck || move.stuck };
+}
+function b13InvoiceDiscount(amount, discountPct, daysEarly) {
+  const discount = amount * discountPct / 100;
+  const effectiveAnnual = discountPct > 0 && discountPct < 100 && daysEarly > 0
+    ? (discountPct / (100 - discountPct)) * (365 / daysEarly) * 100 : NaN;
+  return { discount, payNow: amount - discount, effectiveAnnual };
+}
+function b13InventoryTurnover(cogs, beginning, ending) {
+  const avg = (beginning + ending) / 2;
+  const turnover = avg > 0 ? cogs / avg : NaN;
+  return { avg, turnover, days: turnover > 0 ? 365 / turnover : NaN, weeks: turnover > 0 ? 52 / turnover : NaN };
+}
+function b13GrossProfit(revenue, cogs, expenses) {
+  const gross = revenue - cogs;
+  const net = gross - expenses;
+  return { gross, grossMargin: revenue !== 0 ? gross / revenue * 100 : NaN,
+    markup: cogs !== 0 ? gross / cogs * 100 : NaN, net,
+    netMargin: revenue !== 0 ? net / revenue * 100 : NaN };
+}
+function b13ChitFund(monthly, members, commissionPct, discountPct) {
+  const pot = monthly * members;
+  const totalPaid = monthly * members;
+  const commission = pot * commissionPct / 100;
+  const discountAmount = pot * discountPct / 100;
+  const prize = pot - discountAmount - commission;
+  const dividendPerMonth = members > 0 ? discountAmount / members : 0;
+  const totalDividend = dividendPerMonth * members;
+  return { pot, durationMonths: members, totalPaid, commission, prize,
+    dividendPerMonth, totalDividend, netCost: totalPaid - prize - totalDividend };
+}
+function b13Kvp(amount, ratePct, years) {
+  const maturity = amount * Math.pow(1 + ratePct / 100, years);
+  const doublingMonths = ratePct > 0 ? Math.log(2) / Math.log(1 + ratePct / 100) * 12 : NaN;
+  return { maturity, interest: maturity - amount, doublingMonths };
+}
+function b13CarpetArea(area, mode, wallPct, loadingPct) {
+  let carpet, builtUp, superBuiltUp;
+  if (mode === 'carpet') {
+    carpet = area;
+    builtUp = carpet * (1 + wallPct / 100);
+    superBuiltUp = carpet * (1 + loadingPct / 100);
+  } else if (mode === 'builtup') {
+    builtUp = area;
+    carpet = builtUp / (1 + wallPct / 100);
+    superBuiltUp = carpet * (1 + loadingPct / 100);
+  } else {
+    superBuiltUp = area;
+    carpet = superBuiltUp / (1 + loadingPct / 100);
+    builtUp = carpet * (1 + wallPct / 100);
+  }
+  return { carpet, builtUp, superBuiltUp,
+    carpetSqm: carpet * 0.09290304, efficiency: superBuiltUp > 0 ? carpet / superBuiltUp * 100 : NaN };
+}
+function b13Foreclosure(outstanding, annualRate, remainingMonths, chargePct, gstPct) {
+  const r = annualRate / 1200;
+  const emi = remainingMonths > 0
+    ? (r === 0 ? outstanding / remainingMonths
+      : outstanding * r * Math.pow(1 + r, remainingMonths) / (Math.pow(1 + r, remainingMonths) - 1)) : 0;
+  const futureInterest = Math.max(0, emi * remainingMonths - outstanding);
+  const charge = outstanding * chargePct / 100;
+  const gst = charge * gstPct / 100;
+  return { emi, futureInterest, charge, gst, totalPayable: outstanding + charge + gst,
+    netBenefit: futureInterest - charge - gst };
+}
+function b13Cholesterol(total, hdl, ldl, triglycerides) {
+  return { totalHdl: hdl > 0 ? total / hdl : NaN, ldlHdl: hdl > 0 ? ldl / hdl : NaN,
+    tgHdl: hdl > 0 ? triglycerides / hdl : NaN, nonHdl: total - hdl,
+    estimatedLdl: total - hdl - triglycerides / 5 };
+}
+const b13FastingEnd = (startMs, hours) => startMs + hours * 3600000;
+function b13FastingStage(elapsedHours) {
+  if (elapsedHours < 4) return 'Digesting your last meal; blood sugar is settling.';
+  if (elapsedHours < 12) return 'Blood sugar and insulin are falling; the body is switching to stored fuel.';
+  if (elapsedHours < 18) return 'Fat burning is increasing and ketones start to rise for many people.';
+  if (elapsedHours < 24) return 'Ketones are usually higher and autophagy may increase — this varies a lot by person.';
+  return 'A long fast. Break it gently, hydrate, and stop if you feel unwell.';
+}
+function b13ParseQuiz(text) {
+  const quiz = [], errors = [];
+  String(text).split(/\r?\n/).forEach((line, idx) => {
+    const t = line.trim();
+    if (!t) return;
+    const parts = t.split('|').map((s) => s.trim());
+    if (parts.length < 3 || !parts[0] || !parts[1]) {
+      errors.push('Line ' + (idx + 1) + ' needs: Question | Correct answer | Wrong answer');
+      return;
+    }
+    quiz.push({ question: parts[0], correct: parts[1], options: parts.slice(1) });
+  });
+  return { quiz, errors };
+}
+function b13ScoreQuiz(quiz, answers) {
+  let score = 0;
+  const results = quiz.map((q, i) => {
+    const ok = answers[i] === q.correct;
+    if (ok) score++;
+    return { question: q.question, correct: q.correct, given: answers[i] || '', ok };
+  });
+  return { score, total: quiz.length, pct: quiz.length ? score / quiz.length * 100 : 0, results };
+}
+function b13RevisionPlan(topics, startMs, intervals) {
+  const gaps = intervals && intervals.length ? intervals : [1, 3, 7, 14, 30];
+  const entries = [];
+  topics.map((t) => String(t).trim()).filter(Boolean).forEach((topic, i) => {
+    const learnMs = startMs + i * 86400000;
+    entries.push({ topic, label: 'Learn', dateMs: learnMs });
+    gaps.forEach((g) => entries.push({ topic, label: 'Revise +' + g + 'd', dateMs: learnMs + g * 86400000 }));
+  });
+  return entries.sort((a, b) => a.dateMs - b.dateMs || a.topic.localeCompare(b.topic));
+}
+function b13MakeBios(name, role, interests, tone) {
+  const n = (name || 'Your Name').trim(), r = (role || 'creator').trim();
+  const list = String(interests || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const joined = list.length ? list.join(' · ') : 'learning every day';
+  const first = list[0] || 'new ideas';
+  const byTone = {
+    professional: [
+      n + ' | ' + r + '. Focused on ' + joined + '. Open to collaborations.',
+      r + ' helping people with ' + first + '. Based on honest work and steady progress.',
+      n + ' — ' + r + '. ' + joined + '. Let us connect.',
+    ],
+    friendly: [
+      'Hi, I am ' + n + '! ' + r + ' by day, ' + first + ' fan always. Say hello 👋',
+      n + ' here — into ' + joined + '. Sharing the journey, one post at a time.',
+      'Just ' + n + ', a ' + r + ' who loves ' + joined + '.',
+    ],
+    short: [
+      n + ' | ' + r,
+      r + ' · ' + joined,
+      n + ' — ' + first + ' first.',
+    ],
+  };
+  return (byTone[tone] || byTone.professional).concat(
+    [n + ' | ' + r + ' | ' + joined]);
+}
+function b13FormatLyrics(text, stripTags, capitalise) {
+  let lines = String(text).replace(/\r\n/g, '\n').split('\n')
+    .map((l) => l.replace(/[ \t]+/g, ' ').trim());
+  if (stripTags) lines = lines.filter((l) => !/^\[[^\]]*\]$/.test(l) && !/^\([^)]*\)$/.test(l));
+  if (capitalise) lines = lines.map((l) => l ? l.charAt(0).toUpperCase() + l.slice(1) : l);
+  const out = [];
+  for (const l of lines) {
+    if (!l && (out.length === 0 || out[out.length - 1] === '')) continue;
+    out.push(l);
+  }
+  while (out.length && out[out.length - 1] === '') out.pop();
+  const cleaned = out.join('\n');
+  return { text: cleaned, lines: out.filter(Boolean).length,
+    words: cleaned ? cleaned.split(/\s+/).filter(Boolean).length : 0 };
+}
+const b13Luhn = (digits) => {
+  let sum = 0, dbl = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let d = digits.charCodeAt(i) - 48;
+    if (d < 0 || d > 9) return false;
+    if (dbl) { d *= 2; if (d > 9) d -= 9; }
+    sum += d; dbl = !dbl;
+  }
+  return digits.length > 0 && sum % 10 === 0;
+};
+function b13CreditCard(input) {
+  const s = String(input).replace(/[\s-]/g, '');
+  const formatted = s.replace(/(.{4})/g, '$1 ').trim();
+  if (!/^\d{13,19}$/.test(s)) return { valid: false, formatted, brand: 'Unknown', reason: 'A card number is 13–19 digits. Check for missing or extra digits.' };
+  let brand = 'Unknown';
+  if (/^4/.test(s)) brand = 'Visa';
+  else if (/^(5[1-5]|2[2-7])/.test(s)) brand = 'Mastercard';
+  else if (/^3[47]/.test(s)) brand = 'American Express';
+  else if (/^(60|65|81|82|508)/.test(s)) brand = 'RuPay';
+  else if (/^(6011|65|64[4-9])/.test(s)) brand = 'Discover';
+  else if (/^3[0689]/.test(s)) brand = 'Diners Club';
+  else if (/^35/.test(s)) brand = 'JCB';
+  const valid = b13Luhn(s);
+  return { valid, formatted, brand, last4: s.slice(-4),
+    reason: valid ? 'Luhn checksum passes and the prefix matches ' + brand + '. This checks format only — it cannot confirm the card exists, is active, or has funds.'
+      : 'Luhn checksum fails, so a digit is mistyped or the number is not a real card number format.' };
+}
+function b13Imei(input) {
+  const s = String(input).replace(/[\s-]/g, '');
+  if (!/^\d{15}$/.test(s)) return { valid: false, reason: 'An IMEI is exactly 15 digits. Dial *#06# on the phone to see it.' };
+  const valid = b13Luhn(s);
+  return { valid, tac: s.slice(0, 8), serial: s.slice(8, 14), checkDigit: s[14],
+    reason: valid ? 'Luhn checksum passes. TAC ' + s.slice(0, 8) + ' identifies the device model range. This cannot confirm the phone is genuine, unlocked or not blacklisted.'
+      : 'Luhn checksum fails — one or more digits are mistyped.' };
+}
+function b13Issn(input) {
+  const s = String(input).replace(/[\s-]/g, '').toUpperCase();
+  if (!/^\d{7}[\dX]$/.test(s)) return { valid: false, reason: 'An ISSN is 8 characters: 7 digits plus a check digit (0–9 or X), usually written 1234-5678.' };
+  let sum = 0;
+  for (let i = 0; i < 7; i++) sum += (s.charCodeAt(i) - 48) * (8 - i);
+  const check = (11 - (sum % 11)) % 11;
+  const expected = check === 10 ? 'X' : String(check);
+  const valid = s[7] === expected;
+  return { valid, formatted: s.slice(0, 4) + '-' + s.slice(4), expected,
+    reason: valid ? 'Check digit is correct.' : 'Check digit should be ' + expected + ', not ' + s[7] + '.' };
+}
+function b13Swift(input) {
+  const s = String(input).replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(s)) {
+    return { valid: false, reason: 'A SWIFT/BIC code is 8 or 11 characters: 4-letter bank, 2-letter country, 2-character location, optional 3-character branch. Example: SBININBBXXX.' };
+  }
+  return { valid: true, bank: s.slice(0, 4), country: s.slice(4, 6), location: s.slice(6, 8),
+    branch: s.length === 11 ? s.slice(8) : '(head office)',
+    reason: 'Format is valid. This cannot confirm the bank or branch exists — confirm the code with the receiving bank before sending money.' };
+}
+function b13Subnet(ip, cidr) {
+  const parts = String(ip).trim().split('.');
+  if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p) || +p > 255)) {
+    return { error: 'Enter a valid IPv4 address, for example 192.168.1.10.' };
+  }
+  if (!Number.isInteger(cidr) || cidr < 0 || cidr > 32) return { error: 'CIDR prefix must be a whole number from 0 to 32.' };
+  const addr = parts.reduce((a, p) => ((a << 8) | (+p)) >>> 0, 0);
+  const mask = cidr === 0 ? 0 : (0xFFFFFFFF << (32 - cidr)) >>> 0;
+  const network = (addr & mask) >>> 0;
+  const broadcast = (network | (~mask >>> 0)) >>> 0;
+  const toIp = (n) => [24, 16, 8, 0].map((sh) => (n >>> sh) & 255).join('.');
+  const total = Math.pow(2, 32 - cidr);
+  const usable = cidr >= 31 ? total : total - 2;
+  const first = cidr >= 31 ? network : network + 1;
+  const last = cidr >= 31 ? broadcast : broadcast - 1;
+  const priv = /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+  return { network: toIp(network), broadcast: toIp(broadcast), mask: toIp(mask),
+    wildcard: toIp(~mask >>> 0), total, usable, firstHost: toIp(first >>> 0), lastHost: toIp(last >>> 0),
+    isPrivate: priv, cidr };
+}
+function b13FormatMac(bytes, format) {
+  const hex = bytes.map((b) => (b & 255).toString(16).padStart(2, '0').toUpperCase());
+  if (format === 'hyphen') return hex.join('-');
+  if (format === 'dot') return hex[0] + hex[1] + '.' + hex[2] + hex[3] + '.' + hex[4] + hex[5];
+  if (format === 'plain') return hex.join('');
+  return hex.join(':');
+}
+const B13_CRC_TABLE = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c;
+  }
+  return table;
+})();
+function b13Crc32(bytes) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) crc = B13_CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+  return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, '0').toUpperCase();
+}
+function b13Mla(o) {
+  const author = (o.author || '').trim().replace(/\.$/, '');
+  const title = (o.title || '').trim().replace(/\.$/, '');
+  const container = (o.container || '').trim().replace(/\.$/, '');
+  const publisher = (o.publisher || '').trim().replace(/\.$/, '');
+  const year = (o.year || '').trim();
+  const pages = (o.pages || '').trim();
+  const url = (o.url || '').trim().replace(/^https?:\/\//, '');
+  const head = (author ? author + '. ' : '');
+  if (o.type === 'journal') {
+    let s = head + '"' + title + '." *' + container + '*';
+    if (o.volume) s += ', vol. ' + o.volume;
+    if (o.issue) s += ', no. ' + o.issue;
+    if (year) s += ', ' + year;
+    if (pages) s += ', pp. ' + pages;
+    if (url) s += ', ' + url;
+    return s + '.';
+  }
+  if (o.type === 'website') {
+    let s = head + '"' + title + '." *' + container + '*';
+    if (year) s += ', ' + year;
+    if (url) s += ', ' + url;
+    return s + '.';
+  }
+  let s = head + '*' + title + '*.';
+  if (publisher) s += ' ' + publisher + (year ? ', ' + year : '') + '.';
+  else if (year) s += ' ' + year + '.';
+  return s;
+}
+function b13ParseExif(buffer) {
+  const view = new DataView(buffer);
+  if (buffer.byteLength < 4 || view.getUint16(0) !== 0xFFD8) {
+    return { error: 'This is not a JPEG file. EXIF data in this tool is read from JPEG photos; PNG and WebP usually carry little or no EXIF.' };
+  }
+  let offset = 2;
+  while (offset + 4 <= buffer.byteLength) {
+    const marker = view.getUint16(offset);
+    const length = view.getUint16(offset + 2);
+    if (marker === 0xFFE1 && offset + 10 <= buffer.byteLength &&
+        view.getUint32(offset + 4) === 0x45786966) {
+      return b13ReadTiff(buffer, offset + 10);
+    }
+    if ((marker & 0xFF00) !== 0xFF00 || length < 2) break;
+    offset += 2 + length;
+  }
+  return { fields: {}, note: 'No EXIF block found — this JPEG has no camera metadata (it may already have been stripped, or it is a screenshot or edited image).' };
+}
+function b13ReadTiff(buffer, tiffStart) {
+  const view = new DataView(buffer);
+  const little = view.getUint16(tiffStart) === 0x4949;
+  const u16 = (o) => view.getUint16(o, little);
+  const u32 = (o) => view.getUint32(o, little);
+  const fields = {};
+  const typeSize = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+  const readValue = (entry) => {
+    const type = u16(entry + 2), count = u32(entry + 4);
+    const size = (typeSize[type] || 1) * count;
+    const at = size <= 4 ? entry + 8 : tiffStart + u32(entry + 8);
+    if (at + size > buffer.byteLength) return null;
+    if (type === 2) {
+      let s = '';
+      for (let i = 0; i < count - 1; i++) s += String.fromCharCode(view.getUint8(at + i));
+      return s.trim();
+    }
+    const nums = [];
+    for (let i = 0; i < count; i++) {
+      if (type === 3) nums.push(u16(at + i * 2));
+      else if (type === 4) nums.push(u32(at + i * 4));
+      else if (type === 5) { const d = u32(at + i * 8 + 4); nums.push(d ? u32(at + i * 8) / d : 0); }
+      else if (type === 10) { const d = view.getInt32(at + i * 8 + 4, little); nums.push(d ? view.getInt32(at + i * 8, little) / d : 0); }
+      else if (type === 9) nums.push(view.getInt32(at + i * 4, little));
+      else nums.push(view.getUint8(at + i));
+    }
+    return count === 1 ? nums[0] : nums;
+  };
+  const names = { 0x010F: 'Camera make', 0x0110: 'Camera model', 0x0112: 'Orientation',
+    0x0132: 'Date/time (file)', 0x013B: 'Artist', 0x0100: 'Image width (EXIF)',
+    0x0101: 'Image height (EXIF)', 0x829A: 'Exposure time (s)', 0x829D: 'F-number',
+    0x8827: 'ISO', 0x9003: 'Date/time taken', 0x920A: 'Focal length (mm)',
+    0xA002: 'Pixel width', 0xA003: 'Pixel height', 0xA405: 'Focal length (35mm eq.)' };
+  let gps = null;
+  const walk = (dirOffset, depth, inGps) => {
+    if (depth > 3 || dirOffset <= 0) return;
+    const at = tiffStart + dirOffset;
+    if (at + 2 > buffer.byteLength) return;
+    const count = u16(at);
+    for (let i = 0; i < count; i++) {
+      const entry = at + 2 + i * 12;
+      if (entry + 12 > buffer.byteLength) break;
+      const tag = u16(entry);
+      if (tag === 0x8769 || tag === 0x8825) {
+        if (tag === 0x8825) gps = {};
+        walk(u32(entry + 8), depth + 1, tag === 0x8825);
+        continue;
+      }
+      const value = readValue(entry);
+      if (value == null || value === '') continue;
+      if (inGps && gps && [1, 2, 3, 4, 6].includes(tag)) { gps[tag] = value; continue; }
+      if (names[tag]) fields[names[tag]] = Array.isArray(value) ? value.join(', ') : value;
+    }
+  };
+  try { walk(u32(tiffStart + 4), 0); } catch (e) { return { fields, note: 'EXIF block was partly unreadable: ' + e.message }; }
+  if (gps && Array.isArray(gps[2]) && Array.isArray(gps[4])) {
+    const dec = (a) => a[0] + a[1] / 60 + a[2] / 3600;
+    let lat = dec(gps[2]), lon = dec(gps[4]);
+    if (gps[1] === 'S') lat = -lat;
+    if (gps[3] === 'W') lon = -lon;
+    fields['GPS location'] = lat.toFixed(6) + ', ' + lon.toFixed(6);
+  }
+  return { fields, note: Object.keys(fields).length ? '' : 'EXIF block present but no readable camera fields were found.' };
+}
+// __PURE_END__
+
+const b13Num = (b, label, value, step) => b5Field(b, label, { type: 'number', value: String(value), step: step || 'any' });
+const b13Text = (b, label, value, placeholder) => b5Field(b, label, { type: 'text', value: value || '', placeholder: placeholder || '' });
+const b13Calc = (b, fields, render) => { const out = b8Out(b); b6Listen(fields, () => render(out)); render(out); return out; };
+const b13Area = (b, label, rows, placeholder, value) => {
+  const t = el('textarea', { rows: String(rows || 6), placeholder: placeholder || '' });
+  if (value) t.value = value;
+  b.append(el('label', {}, label), t);
+  return t;
+};
+
+const BATCH13 = [
+  { id: 'mph-to-kmh-converter', cat: 'Calculators', name: 'MPH to KM/H Converter', desc: 'Convert miles per hour to kilometres per hour and back.', page: 'mph-to-kmh-converter', run: (b) => {
+      const mph = b13Num(b, 'Speed (mph)', 60);
+      const kmh = b13Num(b, 'Or speed in km/h — converted back to mph', 100);
+      b13Calc(b, [mph, kmh], (out) => {
+        out.textContent = b6Fmt(num(mph.value)) + ' mph = ' + b13MphToKmh(num(mph.value)).toFixed(2) + ' km/h\n' +
+          b6Fmt(num(kmh.value)) + ' km/h = ' + b13KmhToMph(num(kmh.value)).toFixed(2) + ' mph\n\n' +
+          '1 mph = 1.609344 km/h exactly. Common limits: 30 mph = 48 km/h · 60 mph = 97 km/h · 70 mph = 113 km/h.';
+      });
+    } },
+  { id: 'fahrenheit-to-celsius-converter', cat: 'Calculators', name: 'Fahrenheit to Celsius Converter', desc: 'Convert °F to °C and Kelvin, with fever and weather references.', page: 'fahrenheit-to-celsius-converter', run: (b) => {
+      const f = b13Num(b, 'Temperature (°F)', 98.6);
+      const c = b13Num(b, 'Or temperature in °C — converted back to °F', 37);
+      b13Calc(b, [f, c], (out) => {
+        out.textContent = b6Fmt(num(f.value)) + '°F = ' + b13FToC(num(f.value)).toFixed(2) + '°C (' + b13FToK(num(f.value)).toFixed(2) + ' K)\n' +
+          b6Fmt(num(c.value)) + '°C = ' + b13CToF(num(c.value)).toFixed(2) + '°F\n\n' +
+          'References: 32°F = 0°C freezing · 68°F = 20°C room · 98.6°F = 37°C body · 100.4°F = 38°C fever threshold · 212°F = 100°C boiling.\nFormula: °C = (°F − 32) × 5/9.';
+      });
+    } },
+  { id: 'lbs-to-kg-converter', cat: 'Calculators', name: 'LBS to KG Converter', desc: 'Convert pounds to kilograms and stone, and back.', page: 'lbs-to-kg-converter', run: (b) => {
+      const lb = b13Num(b, 'Weight (lb)', 154);
+      const kg = b13Num(b, 'Or weight in kg — converted back to lb', 70);
+      b13Calc(b, [lb, kg], (out) => {
+        const kilos = b13LbsToKg(num(lb.value));
+        out.textContent = b6Fmt(num(lb.value)) + ' lb = ' + kilos.toFixed(2) + ' kg (' + Math.floor(num(lb.value) / 14) + ' stone ' + (num(lb.value) % 14).toFixed(1) + ' lb)\n' +
+          b6Fmt(num(kg.value)) + ' kg = ' + b13KgToLbs(num(kg.value)).toFixed(2) + ' lb\n\n1 lb = 0.45359237 kg exactly.';
+      });
+    } },
+  { id: 'feet-to-cm-converter', cat: 'Calculators', name: 'Feet to CM Converter', desc: 'Convert feet and inches to centimetres and metres.', page: 'feet-to-cm-converter', run: (b) => {
+      const feet = b13Num(b, 'Feet', 5);
+      const inches = b13Num(b, 'Inches', 7);
+      const cmIn = b13Num(b, 'Or length in cm — converted back to feet + inches', 170);
+      b13Calc(b, [feet, inches, cmIn], (out) => {
+        const r = b13FeetToCm(num(feet.value), num(inches.value));
+        const totalIn = num(cmIn.value) / 2.54;
+        out.textContent = b6Fmt(num(feet.value), 0) + ' ft ' + b6Fmt(num(inches.value)) + ' in = ' + r.cm.toFixed(2) + ' cm (' + r.metres.toFixed(3) + ' m, ' + r.totalInches.toFixed(1) + ' inches total)\n' +
+          b6Fmt(num(cmIn.value)) + ' cm = ' + Math.floor(totalIn / 12) + ' ft ' + (totalIn % 12).toFixed(1) + ' in\n\n1 foot = 30.48 cm exactly; 1 inch = 2.54 cm exactly.';
+      });
+    } },
+  { id: 'litre-to-gallon-converter', cat: 'Calculators', name: 'Litre to Gallon Converter', desc: 'Litres to US and imperial gallons, and back.', page: 'litre-to-gallon-converter', run: (b) => {
+      const l = b13Num(b, 'Volume (litres)', 10);
+      const g = b13Num(b, 'Or volume in gallons — converted back to litres', 5);
+      b13Calc(b, [l, g], (out) => {
+        const r = b13LitreToGallon(num(l.value)), back = b13GallonToLitre(num(g.value));
+        out.textContent = b6Fmt(num(l.value)) + ' litres = ' + r.us.toFixed(3) + ' US gallons = ' + r.imperial.toFixed(3) + ' imperial gallons (' + b6Fmt(r.ml, 0) + ' ml)\n' +
+          b6Fmt(num(g.value)) + ' US gallons = ' + back.us.toFixed(2) + ' litres · ' + b6Fmt(num(g.value)) + ' imperial gallons = ' + back.imperial.toFixed(2) + ' litres\n\n' +
+          'US and imperial gallons differ: 1 US gallon = 3.785 L, 1 imperial gallon = 4.546 L. Fuel in the US uses US gallons; older UK figures use imperial.';
+      });
+    } },
+  { id: 'square-feet-to-acre-converter', cat: 'Calculators', name: 'Square Feet to Acre Converter', desc: 'Square feet to acres, gaj, hectares and square metres.', page: 'square-feet-to-acre-converter', run: (b) => {
+      const sqft = b13Num(b, 'Area (square feet)', 21780);
+      const acres = b13Num(b, 'Or area in acres — converted back to square feet', 0.5);
+      b13Calc(b, [sqft, acres], (out) => {
+        const r = b13SqftToAcre(num(sqft.value));
+        out.textContent = b6Fmt(num(sqft.value), 0) + ' sq ft =\n• ' + r.acres.toFixed(4) + ' acres\n• ' + b6Fmt(r.sqyd, 1) + ' square yards (gaj)\n• ' +
+          b6Fmt(r.sqm, 1) + ' square metres\n• ' + r.hectares.toFixed(4) + ' hectares\n\n' +
+          b6Fmt(num(acres.value)) + ' acre(s) = ' + b6Fmt(num(acres.value) * 43560, 0) + ' sq ft. 1 acre = 43,560 sq ft exactly.';
+      });
+    } },
+  { id: 'mile-to-km-converter', cat: 'Calculators', name: 'Mile to KM Converter', desc: 'Convert miles to kilometres and back, with pace help.', page: 'mile-to-km-converter', run: (b) => {
+      const mi = b13Num(b, 'Distance (miles)', 5);
+      const km = b13Num(b, 'Or distance in km — converted back to miles', 10);
+      b13Calc(b, [mi, km], (out) => {
+        out.textContent = b6Fmt(num(mi.value)) + ' miles = ' + b13MileToKm(num(mi.value)).toFixed(3) + ' km (' + b6Fmt(b13MileToKm(num(mi.value)) * 1000, 0) + ' metres)\n' +
+          b6Fmt(num(km.value)) + ' km = ' + b13KmToMile(num(km.value)).toFixed(3) + ' miles\n\n' +
+          'Race distances: 5K = 3.11 miles · 10K = 6.21 miles · half marathon 21.1 km = 13.1 miles · marathon 42.2 km = 26.2 miles.\n1 mile = 1.609344 km exactly.';
+      });
+    } },
+  { id: 'balance-transfer-savings-calculator', cat: 'Calculators', name: 'Balance Transfer Savings Calculator', desc: 'See if moving a card balance to a lower rate really saves money.', page: 'balance-transfer-savings-calculator', run: (b) => {
+      const bal = b13Num(b, 'Card balance to transfer (₹)', 100000);
+      const cur = b13Num(b, 'Current card APR (% per year)', 42);
+      const promo = b13Num(b, 'New card offer APR (% per year)', 0);
+      const months = b13Num(b, 'Offer period (months)', 6);
+      const fee = b13Num(b, 'Transfer fee (% of balance)', 2);
+      const pay = b13Num(b, 'You will pay every month (₹)', 10000);
+      b13Calc(b, [bal, cur, promo, months, fee, pay], (out) => {
+        const r = b13BalanceTransfer(num(bal.value), num(cur.value), num(promo.value),
+          Math.max(0, Math.round(num(months.value))), num(fee.value), num(pay.value));
+        out.textContent = r.stuck
+          ? '✗ That monthly payment does not cover the interest, so the balance would not clear. Increase the monthly payment and try again.'
+          : 'Staying put: clear in ' + r.stayMonths + ' months, interest ' + b6Money(r.stayInterest) +
+            '\nTransferring: fee ' + b6Money(r.fee) + ', clear in ' + r.moveMonths + ' months, interest ' + b6Money(r.moveInterest) +
+            '\n\n' + (r.saved > 0 ? 'You save about ' + b6Money(r.saved) + ' by transferring.' : 'Transferring costs about ' + b6Money(-r.saved) + ' more — the fee and short offer period eat the benefit.') +
+            '\nAssumes no new spending on either card, the same monthly payment, and the rate returning to your current APR after the offer. Check the offer terms, including what happens if a payment is late.';
+      });
+    } },
+  { id: 'invoice-discount-calculator', cat: 'Business', name: 'Invoice Discount Calculator', desc: 'Early-payment discount value and its true annualised rate.', page: 'invoice-discount-calculator', run: (b) => {
+      const amt = b13Num(b, 'Invoice amount (₹)', 100000);
+      const pct = b13Num(b, 'Discount for early payment (%)', 2);
+      const days = b13Num(b, 'Days paid early', 20);
+      b13Calc(b, [amt, pct, days], (out) => {
+        const r = b13InvoiceDiscount(num(amt.value), num(pct.value), num(days.value));
+        out.textContent = 'Discount: ' + b6Money(r.discount) + '\nPay now: ' + b6Money(r.payNow) + ' instead of ' + b6Money(num(amt.value)) +
+          '\nEffective annualised rate of taking it: ' + (isFinite(r.effectiveAnnual) ? r.effectiveAnnual.toFixed(1) + '%' : '—') +
+          '\n\nTerms like "2/10 net 30" mean 2% off if paid in 10 days instead of 30 — here that is 20 days early. If the annualised rate beats your borrowing cost, paying early usually wins.';
+      });
+    } },
+  { id: 'inventory-turnover-calculator', cat: 'Business', name: 'Inventory Turnover Calculator', desc: 'Stock turnover ratio and days of inventory on hand.', page: 'inventory-turnover-calculator', run: (b) => {
+      const cogs = b13Num(b, 'Cost of goods sold, per year (₹)', 2400000);
+      const beg = b13Num(b, 'Opening inventory (₹)', 350000);
+      const end = b13Num(b, 'Closing inventory (₹)', 450000);
+      b13Calc(b, [cogs, beg, end], (out) => {
+        const r = b13InventoryTurnover(num(cogs.value), num(beg.value), num(end.value));
+        out.textContent = 'Average inventory: ' + b6Money(r.avg) +
+          '\nInventory turnover: ' + (isFinite(r.turnover) ? r.turnover.toFixed(2) + ' times per year' : '—') +
+          '\nDays inventory on hand: ' + (isFinite(r.days) ? r.days.toFixed(0) + ' days (' + r.weeks.toFixed(1) + ' weeks)' : '—') +
+          '\n\nHigher turnover means stock moves faster and less cash sits on shelves — but too high can mean frequent stock-outs. Compare with businesses in the same trade, not across industries.';
+      });
+    } },
+  { id: 'gross-profit-calculator', cat: 'Business', name: 'Gross Profit Calculator', desc: 'Gross and net profit, margins and markup from sales and costs.', page: 'gross-profit-calculator', run: (b) => {
+      const rev = b13Num(b, 'Revenue / sales (₹)', 500000);
+      const cogs = b13Num(b, 'Cost of goods sold (₹)', 320000);
+      const exp = b13Num(b, 'Other expenses — rent, salaries, ads (₹)', 90000);
+      b13Calc(b, [rev, cogs, exp], (out) => {
+        const r = b13GrossProfit(num(rev.value), num(cogs.value), num(exp.value));
+        out.textContent = 'Gross profit: ' + b6Money(r.gross) + ' (' + r.grossMargin.toFixed(1) + '% gross margin, ' + r.markup.toFixed(1) + '% markup on cost)' +
+          '\nNet profit after expenses: ' + b6Money(r.net) + ' (' + r.netMargin.toFixed(1) + '% net margin)' +
+          '\n\nMargin is profit as a share of the selling price; markup is profit as a share of cost. A 50% markup is a 33.3% margin — mixing them up is a common pricing mistake.';
+      });
+    } },
+  { id: 'chit-fund-calculator', cat: 'Calculators', name: 'Chit Fund Calculator', desc: 'Estimate chit pot, prize, dividend and the true cost of a chit.', page: 'chit-fund-calculator', run: (b) => {
+      const monthly = b13Num(b, 'Monthly instalment (₹)', 5000);
+      const members = b13Num(b, 'Number of members (= months)', 20);
+      const commission = b13Num(b, 'Foreman commission (% of pot)', 5);
+      const discount = b13Num(b, 'Typical winning discount at auction (%)', 15);
+      b13Calc(b, [monthly, members, commission, discount], (out) => {
+        const r = b13ChitFund(num(monthly.value), Math.max(1, Math.round(num(members.value))), num(commission.value), num(discount.value));
+        out.textContent = 'Chit pot (value): ' + b6Money(r.pot) + ' over ' + r.durationMonths + ' months' +
+          '\nYou pay in total: ' + b6Money(r.totalPaid) +
+          '\nPrize if you win at a ' + b6Fmt(num(discount.value)) + '% discount: about ' + b6Money(r.prize) +
+          '\nDividend back to you: about ' + b6Money(r.dividendPerMonth) + ' per month (' + b6Money(r.totalDividend) + ' total, if discounts stay similar)' +
+          '\nEstimated net cost of the chit: ' + b6Money(r.netCost) +
+          '\n\nThis is a simplified estimate: real dividends change every auction, and winning early is like a loan while winning late is like saving. Only join registered chits and check the foreman’s licence.';
+      });
+    } },
+  { id: 'kvp-calculator', cat: 'Calculators', name: 'KVP Calculator', desc: 'Kisan Vikas Patra maturity and doubling time at your rate.', page: 'kvp-calculator', run: (b) => {
+      const amt = b13Num(b, 'Investment amount (₹)', 100000);
+      const rate = b13Num(b, 'Interest rate (% per year) — verify current rate', 7.5);
+      const years = b13Num(b, 'Years invested', 9.58);
+      b13Calc(b, [amt, rate, years], (out) => {
+        const r = b13Kvp(num(amt.value), num(rate.value), num(years.value));
+        out.textContent = 'Maturity value: ' + b6Money(r.maturity) + '\nInterest earned: ' + b6Money(r.interest) +
+          '\nMoney doubles in about ' + (isFinite(r.doublingMonths) ? Math.round(r.doublingMonths) + ' months (' + (r.doublingMonths / 12).toFixed(1) + ' years)' : '—') + ' at this rate.' +
+          '\n\nKVP rates and the doubling period are set by the government and change over time — the rate is pre-filled only as an example. Verify the current rate and lock-in at the post office before investing. Interest is taxable.';
+      });
+    } },
+  { id: 'carpet-area-calculator', cat: 'Calculators', name: 'Carpet Area Calculator', desc: 'Convert carpet, built-up and super built-up area with loading.', page: 'carpet-area-calculator', run: (b) => {
+      const area = b13Num(b, 'Area you know (sq ft)', 1000);
+      const mode = b5Select(b, 'That area is', [['super', 'Super built-up area'], ['carpet', 'Carpet area'], ['builtup', 'Built-up area']], 'super');
+      const wall = b13Num(b, 'Walls add (% over carpet)', 10);
+      const loading = b13Num(b, 'Loading factor (% over carpet)', 30);
+      b13Calc(b, [area, mode, wall, loading], (out) => {
+        const r = b13CarpetArea(num(area.value), mode.value, num(wall.value), num(loading.value));
+        out.textContent = 'Carpet area (usable inside): ' + b6Fmt(r.carpet, 0) + ' sq ft (' + r.carpetSqm.toFixed(1) + ' sq m)' +
+          '\nBuilt-up area (carpet + walls): ' + b6Fmt(r.builtUp, 0) + ' sq ft' +
+          '\nSuper built-up area (with common areas): ' + b6Fmt(r.superBuiltUp, 0) + ' sq ft' +
+          '\nCarpet efficiency: ' + r.efficiency.toFixed(0) + '% of super built-up' +
+          '\n\nBuilders quote different bases, so compare flats on carpet area and price per carpet sq ft. Under RERA, agreements state carpet area — check that figure, not the brochure size.';
+      });
+    } },
+  { id: 'loan-foreclosure-calculator', cat: 'Calculators', name: 'Loan Foreclosure Calculator', desc: 'Foreclosure charges, GST and interest saved by closing early.', page: 'loan-foreclosure-calculator', run: (b) => {
+      const outAmt = b13Num(b, 'Outstanding principal (₹)', 1500000);
+      const rate = b13Num(b, 'Interest rate (% per year)', 9);
+      const months = b13Num(b, 'Remaining tenure (months)', 84);
+      const charge = b13Num(b, 'Foreclosure charge (% of outstanding)', 2);
+      const gst = b13Num(b, 'GST on charge (%)', 18);
+      b13Calc(b, [outAmt, rate, months, charge, gst], (out) => {
+        const r = b13Foreclosure(num(outAmt.value), num(rate.value), Math.max(0, Math.round(num(months.value))), num(charge.value), num(gst.value));
+        out.textContent = 'Current EMI: about ' + b6Money(r.emi) +
+          '\nInterest you would still pay: ' + b6Money(r.futureInterest) +
+          '\nForeclosure charge: ' + b6Money(r.charge) + ' + GST ' + b6Money(r.gst) +
+          '\nTotal to close the loan today: ' + b6Money(r.totalPayable) +
+          '\n\n' + (r.netBenefit > 0 ? 'Closing now saves about ' + b6Money(r.netBenefit) + ' versus paying to the end, before counting what the lump sum could earn elsewhere.'
+            : 'Charges outweigh the remaining interest by about ' + b6Money(-r.netBenefit) + ' — foreclosing now may not pay.') +
+          '\nFloating-rate home loans to individuals usually have no foreclosure charge in India; fixed-rate and business loans often do. Confirm your exact charge and any part-payment rules with the lender.';
+      });
+    } },
+  { id: 'cholesterol-ratio-calculator', cat: 'Calculators', name: 'Cholesterol Ratio Calculator', desc: 'Total/HDL, LDL/HDL and non-HDL from a lipid profile.', page: 'cholesterol-ratio-calculator', run: (b) => {
+      const total = b13Num(b, 'Total cholesterol (mg/dL)', 200);
+      const hdl = b13Num(b, 'HDL — good cholesterol (mg/dL)', 45);
+      const ldl = b13Num(b, 'LDL — bad cholesterol (mg/dL)', 125);
+      const tg = b13Num(b, 'Triglycerides (mg/dL)', 150);
+      b13Calc(b, [total, hdl, ldl, tg], (out) => {
+        const r = b13Cholesterol(num(total.value), num(hdl.value), num(ldl.value), num(tg.value));
+        const band = (v, good, border) => v < good ? 'generally favourable' : v < border ? 'borderline' : 'higher risk range';
+        out.textContent = 'Total / HDL ratio: ' + r.totalHdl.toFixed(2) + ' (' + band(r.totalHdl, 3.5, 5) + '; under 3.5 is often cited as favourable)' +
+          '\nLDL / HDL ratio: ' + r.ldlHdl.toFixed(2) + ' (' + band(r.ldlHdl, 2.5, 3.5) + ')' +
+          '\nTriglycerides / HDL ratio: ' + r.tgHdl.toFixed(2) +
+          '\nNon-HDL cholesterol: ' + r.nonHdl.toFixed(0) + ' mg/dL (under 130 is a common target)' +
+          '\n\nRatios add context but do not diagnose anything. Targets depend on age, diabetes, blood pressure and family history — discuss your report with a doctor, especially before changing any medicine.';
+      });
+    } },
+  { id: 'intermittent-fasting-timer', cat: 'Productivity', name: 'Intermittent Fasting Timer', desc: 'Track a 16:8 or custom fast with end time and progress.', page: 'intermittent-fasting-timer', run: (b) => {
+      const plan = b5Select(b, 'Plan', [['16', '16:8 — fast 16 hours'], ['14', '14:10 — fast 14 hours'], ['18', '18:6 — fast 18 hours'], ['20', '20:4 — fast 20 hours'], ['24', '24 hours (OMAD-style)']], '16');
+      const start = b5Field(b, 'Fast started at', { type: 'datetime-local' });
+      const out = b8Out(b);
+      let timer = null;
+      const fmtDT = (ms) => new Date(ms).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      const render = () => {
+        const startMs = start.value ? new Date(start.value).getTime() : NaN;
+        if (!isFinite(startMs)) { out.textContent = 'Pick when your fast started, or press "Start now". Water, black tea and black coffee are usually allowed during a fast.'; return; }
+        const hours = +plan.value, endMs = b13FastingEnd(startMs, hours), now = Date.now();
+        const elapsedH = (now - startMs) / 3600000;
+        const pct = Math.max(0, Math.min(100, elapsedH / hours * 100));
+        const leftMs = endMs - now;
+        const left = leftMs > 0 ? Math.floor(leftMs / 3600000) + 'h ' + Math.floor(leftMs % 3600000 / 60000) + 'm left' : 'Fast complete — eating window open 🎉';
+        out.textContent = 'Started: ' + fmtDT(startMs) + '\nEnds: ' + fmtDT(endMs) +
+          '\nProgress: ' + pct.toFixed(0) + '% (' + Math.max(0, elapsedH).toFixed(1) + ' of ' + hours + ' hours) — ' + left +
+          '\n\n' + b13FastingStage(Math.max(0, elapsedH)) +
+          '\nFasting is not for everyone — skip it if you are pregnant, underweight, diabetic on medication, or feel dizzy or unwell, and ask a doctor if unsure.';
+      };
+      const startNow = el('button', { class: 'primary', type: 'button', onclick: () => {
+        const now = new Date();
+        start.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        try { localStorage.setItem('yourtool_fast_start', start.value); localStorage.setItem('yourtool_fast_plan', plan.value); } catch (e) {}
+        render();
+      } }, 'Start now');
+      b.append(startNow);
+      try {
+        const saved = localStorage.getItem('yourtool_fast_start');
+        const savedPlan = localStorage.getItem('yourtool_fast_plan');
+        if (saved) start.value = saved;
+        if (savedPlan) plan.value = savedPlan;
+      } catch (e) {}
+      b6Listen([plan, start], () => {
+        try { localStorage.setItem('yourtool_fast_start', start.value); localStorage.setItem('yourtool_fast_plan', plan.value); } catch (e) {}
+        render();
+      });
+      render();
+      timer = setInterval(render, 60000);
+      const obs = new MutationObserver(() => { if (!document.body.contains(out)) { clearInterval(timer); obs.disconnect(); } });
+      obs.observe(document.body, { childList: true, subtree: true });
+    } },
+  { id: 'quiz-maker', cat: 'Education', name: 'Quiz Maker', desc: 'Turn questions into a self-checking quiz you can take here.', page: 'quiz-maker', run: (b) => {
+      const input = b13Area(b, 'One question per line: Question | Correct answer | Wrong answer | Wrong answer', 7,
+        'Capital of France? | Paris | London | Berlin', 'Capital of France? | Paris | London | Berlin\nWater formula? | H2O | CO2 | O2\nLargest planet? | Jupiter | Saturn | Mars');
+      const area = el('div');
+      const out = b8Out(b);
+      const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      let current = [];
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        const { quiz, errors } = b13ParseQuiz(input.value);
+        current = quiz;
+        area.textContent = '';
+        if (errors.length) { out.textContent = '✗ ' + errors.join('\n'); return; }
+        if (!quiz.length) { out.textContent = 'Add at least one question line first.'; return; }
+        quiz.forEach((q, qi) => {
+          area.append(el('p', {}, (qi + 1) + '. ' + q.question));
+          shuffle(q.options).forEach((opt) => {
+            const radio = el('input', { type: 'radio', name: 'b13q' + qi, value: opt });
+            const lab = el('label', {});
+            lab.append(radio, document.createTextNode(' ' + opt));
+            area.append(lab);
+          });
+        });
+        out.textContent = quiz.length + ' question(s) ready. Pick answers, then check your score.';
+      } }, 'Create quiz'), area, el('button', { class: 'primary', type: 'button', onclick: () => {
+        if (!current.length) { out.textContent = 'Create the quiz first.'; return; }
+        const answers = current.map((q, qi) => {
+          const picked = area.querySelector('input[name="b13q' + qi + '"]:checked');
+          return picked ? picked.value : '';
+        });
+        const r = b13ScoreQuiz(current, answers);
+        out.textContent = 'Score: ' + r.score + ' / ' + r.total + ' (' + r.pct.toFixed(0) + '%)\n' +
+          r.results.map((x, i) => (x.ok ? '✓ ' : '✗ ') + (i + 1) + '. ' + x.question + (x.ok ? '' : ' — correct answer: ' + x.correct + (x.given ? ' (you picked ' + x.given + ')' : ' (not answered)'))).join('\n');
+      } }, 'Check score'), out);
+    } },
+  { id: 'revision-planner', cat: 'Education', name: 'Revision Planner', desc: 'Spaced-repetition revision dates for your topics.', page: 'revision-planner', run: (b) => {
+      const topics = b13Area(b, 'Topics, one per line (one learned per day, in order)', 6, 'Thermodynamics\nOptics\nOrganic reactions', 'Thermodynamics\nOptics\nOrganic reactions');
+      const start = b5Field(b, 'Start learning on', { type: 'date' });
+      start.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const out = b8Out(b);
+      const render = () => {
+        const list = topics.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        if (!list.length || !start.value) { out.textContent = 'Add topics and a start date.'; return; }
+        const entries = b13RevisionPlan(list, new Date(start.value + 'T00:00:00').getTime());
+        const fmt = (ms) => new Date(ms).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+        out.textContent = entries.map((e) => fmt(e.dateMs) + ' — ' + e.label + ': ' + e.topic).join('\n') +
+          '\n\nEach topic is revised 1, 3, 7, 14 and 30 days after learning it — short reviews at growing gaps beat one long re-read. Tick them off in your notebook or calendar.';
+      };
+      b6Listen([topics, start], render);
+      render();
+    } },
+  { id: 'bio-generator', cat: 'Creator', name: 'Bio Generator', desc: 'Instagram and profile bio ideas from your name and interests.', page: 'bio-generator', run: (b) => {
+      const name = b13Text(b, 'Your name', '', 'Aarav Sharma');
+      const role = b13Text(b, 'What you do', '', 'student, singer, photographer…');
+      const interests = b13Text(b, 'Interests, comma separated', '', 'music, travel, coding');
+      const tone = b5Select(b, 'Tone', [['professional', 'Professional'], ['friendly', 'Friendly'], ['short', 'Short & simple']], 'friendly');
+      const out = b8Out(b);
+      const render = () => {
+        const bios = b13MakeBios(name.value, role.value, interests.value, tone.value);
+        out.textContent = bios.map((x, i) => (i + 1) + '. ' + x + '  (' + x.length + ' characters)').join('\n\n') +
+          '\n\nInstagram bios allow 150 characters. Edit any line to sound like you — a specific detail beats a generic quote.';
+      };
+      b6Listen([name, role, interests, tone], render);
+      b.append(copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'lyrics-formatter', cat: 'Creator', name: 'Lyrics Formatter', desc: 'Clean pasted lyrics: spacing, section tags and capitalisation.', page: 'lyrics-formatter', run: (b) => {
+      const input = b13Area(b, 'Paste your lyrics', 10, '[Verse 1]\nline one…', '[Verse 1]\n  walking   through the rain\nand thinking of you\n\n\n[Chorus]\nwe will find our way home');
+      const tags = b5Select(b, 'Section tags like [Chorus]', [['keep', 'Keep them'], ['strip', 'Remove them']], 'keep');
+      const caps = b5Select(b, 'Capitalise first letter of each line', [['yes', 'Yes'], ['no', 'No, keep as typed']], 'yes');
+      const out = b8Out(b);
+      const render = () => {
+        const r = b13FormatLyrics(input.value, tags.value === 'strip', caps.value === 'yes');
+        out.textContent = r.text + '\n\n— ' + r.lines + ' lines, ' + r.words + ' words.';
+      };
+      b6Listen([input, tags, caps], render);
+      b.append(copyBtn(() => b13FormatLyrics(input.value, tags.value === 'strip', caps.value === 'yes').text));
+      render();
+    } },
+  { id: 'credit-card-validator', cat: 'Business', name: 'Credit Card Validator', desc: 'Check a card number format and brand with the Luhn test.', page: 'credit-card-validator', run: (b) => {
+      const input = b13Text(b, 'Card number (checked locally, never sent)', '', '4111 1111 1111 1111');
+      b13Calc(b, [input], (out) => {
+        if (!input.value.trim()) { out.textContent = 'Type a card number to check its format. Try the test number 4111 1111 1111 1111. Nothing leaves your device — but still, never share a real card number with any website you do not trust.'; return; }
+        const r = b13CreditCard(input.value);
+        out.textContent = (r.valid ? '✓ Format valid' : '✗ Format invalid') + '\nNumber: ' + r.formatted + '\nBrand: ' + r.brand + '\n\n' + r.reason;
+      });
+    } },
+  { id: 'imei-validator', cat: 'Developer', name: 'IMEI Validator', desc: 'Verify a 15-digit IMEI checksum and read its TAC code.', page: 'imei-validator', run: (b) => {
+      const input = b13Text(b, 'IMEI number', '', '490154203237518');
+      b13Calc(b, [input], (out) => {
+        if (!input.value.trim()) { out.textContent = 'Type the 15-digit IMEI (dial *#06# on the phone). It is checked on your device only.'; return; }
+        const r = b13Imei(input.value);
+        out.textContent = (r.valid ? '✓ Valid IMEI format' : '✗ Invalid') + '\n\n' + r.reason +
+          (r.valid ? '\nSerial part: ' + r.serial + ' · Check digit: ' + r.checkDigit : '');
+      });
+    } },
+  { id: 'issn-validator', cat: 'Education', name: 'ISSN Validator', desc: 'Check a journal ISSN and its check digit.', page: 'issn-validator', run: (b) => {
+      const input = b13Text(b, 'ISSN', '2049-3630', '1234-5678');
+      b13Calc(b, [input], (out) => {
+        if (!input.value.trim()) { out.textContent = 'Type an ISSN, for example 2049-3630.'; return; }
+        const r = b13Issn(input.value);
+        out.textContent = (r.valid ? '✓ Valid ISSN: ' + r.formatted : '✗ Invalid ISSN') + '\n\n' + r.reason +
+          '\nAn ISSN identifies a journal or serial publication; books use ISBN instead.';
+      });
+    } },
+  { id: 'swift-code-validator', cat: 'Business', name: 'SWIFT Code Validator', desc: 'Check a SWIFT/BIC code format and split bank, country, branch.', page: 'swift-code-validator', run: (b) => {
+      const input = b13Text(b, 'SWIFT / BIC code', 'SBININBBXXX', 'HDFCINBBXXX');
+      b13Calc(b, [input], (out) => {
+        if (!input.value.trim()) { out.textContent = 'Type an 8 or 11 character SWIFT/BIC code.'; return; }
+        const r = b13Swift(input.value);
+        out.textContent = r.valid
+          ? '✓ Valid format\nBank code: ' + r.bank + '\nCountry: ' + r.country + '\nLocation: ' + r.location + '\nBranch: ' + r.branch + '\n\n' + r.reason
+          : '✗ Invalid\n\n' + r.reason;
+      });
+    } },
+  { id: 'subnet-calculator', cat: 'Developer', name: 'Subnet Calculator', desc: 'Network, broadcast, mask and host range from IP and CIDR.', page: 'subnet-calculator', run: (b) => {
+      const ip = b13Text(b, 'IPv4 address', '192.168.1.10');
+      const cidr = b13Num(b, 'CIDR prefix (0–32)', 24, '1');
+      b13Calc(b, [ip, cidr], (out) => {
+        const r = b13Subnet(ip.value, Math.round(num(cidr.value)));
+        out.textContent = r.error ? '✗ ' + r.error :
+          'Network address: ' + r.network + '/' + r.cidr +
+          '\nSubnet mask: ' + r.mask + '\nWildcard mask: ' + r.wildcard +
+          '\nBroadcast address: ' + r.broadcast +
+          '\nUsable hosts: ' + r.firstHost + ' – ' + r.lastHost +
+          '\nTotal addresses: ' + b6Fmt(r.total, 0) + ' · Usable: ' + b6Fmt(r.usable, 0) +
+          '\nAddress type: ' + (r.isPrivate ? 'Private (RFC 1918) — used inside home/office networks' : 'Public range') +
+          (r.cidr >= 31 ? '\n/31 and /32 are special: no separate network/broadcast reservation.' : '');
+      });
+    } },
+  { id: 'mac-address-generator', cat: 'Developer', name: 'MAC Address Generator', desc: 'Generate random locally-administered MAC addresses.', page: 'mac-address-generator', run: (b) => {
+      const count = b13Num(b, 'How many', 5, '1');
+      const format = b5Select(b, 'Format', [['colon', 'AA:BB:CC:DD:EE:FF'], ['hyphen', 'AA-BB-CC-DD-EE-FF'], ['dot', 'AABB.CCDD.EEFF'], ['plain', 'AABBCCDDEEFF']], 'colon');
+      const out = b8Out(b);
+      const gen = () => {
+        const n = Math.max(1, Math.min(100, Math.round(num(count.value, 5))));
+        const lines = [];
+        for (let i = 0; i < n; i++) {
+          const bytes = new Uint8Array(6);
+          crypto.getRandomValues(bytes);
+          bytes[0] = (bytes[0] & 0xFC) | 0x02;
+          lines.push(b13FormatMac(Array.from(bytes), format.value));
+        }
+        out.textContent = lines.join('\n') +
+          '\n\nThese are locally-administered unicast addresses (the x2/x6/xA/xE second digit), safe for lab VMs and testing. Do not clone a real device’s MAC on a network you do not manage.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate'), copyBtn(() => out.textContent.split('\n\n')[0]), out);
+      gen();
+    } },
+  { id: 'crc32-calculator', cat: 'Developer', name: 'CRC32 Calculator', desc: 'CRC32 checksum of text or a file, computed locally.', page: 'crc32-calculator', run: (b) => {
+      const input = b13Area(b, 'Text', 4, 'Type or paste text…', '123456789');
+      const file = el('input', { type: 'file' });
+      b.append(el('label', {}, 'Or pick a file (read on your device only)'), file);
+      const out = b8Out(b);
+      const renderText = () => {
+        const bytes = new TextEncoder().encode(input.value);
+        out.textContent = 'CRC32: ' + b13Crc32(bytes) + '\nBytes: ' + bytes.length +
+          '\n\nCRC32 detects accidental corruption; it is not a security hash. For tamper-proof checks use SHA-256.';
+      };
+      b6Listen([input], renderText);
+      file.addEventListener('change', async () => {
+        const f = file.files && file.files[0];
+        if (!f) return;
+        out.textContent = 'Reading ' + f.name + '…';
+        try {
+          const buf = new Uint8Array(await f.arrayBuffer());
+          out.textContent = 'File: ' + f.name + '\nSize: ' + b6Fmt(f.size, 0) + ' bytes\nCRC32: ' + b13Crc32(buf);
+        } catch (e) { out.textContent = 'Could not read that file: ' + e.message; }
+      });
+      renderText();
+    } },
+  { id: 'mla-citation-generator', cat: 'Education', name: 'MLA Citation Generator', desc: 'MLA 9th edition citations for books, journals and websites.', page: 'mla-citation-generator', run: (b) => {
+      const type = b5Select(b, 'Source type', [['book', 'Book'], ['journal', 'Journal article'], ['website', 'Website']], 'journal');
+      const author = b13Text(b, 'Author (Last name, First name)', 'Sharma, Ritu');
+      const title = b13Text(b, 'Title of article / chapter / page', 'Effects of Sleep on Memory');
+      const container = b13Text(b, 'Journal / website name (or leave blank for a book)', 'Journal of Learning Research');
+      const publisher = b13Text(b, 'Publisher (books only)', '');
+      const volume = b13Text(b, 'Volume (journals)', '12');
+      const issue = b13Text(b, 'Issue (journals)', '3');
+      const year = b13Text(b, 'Year', '2024');
+      const pages = b13Text(b, 'Pages', '45-61');
+      const url = b13Text(b, 'DOI or URL (optional)', '');
+      const out = b8Out(b);
+      const render = () => {
+        out.textContent = b13Mla({ type: type.value, author: author.value, title: title.value,
+          container: container.value, publisher: publisher.value, volume: volume.value,
+          issue: issue.value, year: year.value, pages: pages.value, url: url.value }) +
+          '\n\nAsterisks mark italics — italicise those parts in your document. MLA uses title case for titles and lists up to two authors in full; for three or more, use the first author plus "et al." Always match your teacher’s style guide.';
+      };
+      b6Listen([type, author, title, container, publisher, volume, issue, year, pages, url], render);
+      b.append(copyBtn(() => out.textContent.split('\n\n')[0]), out);
+      render();
+    } },
+  { id: 'exif-viewer', cat: 'Images', name: 'EXIF Viewer', desc: 'See camera, date and GPS metadata hidden in a JPEG photo.', page: 'exif-viewer', run: (b) => {
+      const f = b5ImageInput(b, 'JPEG photo');
+      const out = el('output', {}, 'Pick a JPEG photo. Its metadata is read on your device — nothing is uploaded. Photos shared from phones often contain GPS location, so check before posting publicly.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      let lastFile = null;
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const file = f.files && f.files[0];
+        if (!file) { out.textContent = 'Please pick a JPEG photo first.'; return; }
+        lastFile = file;
+        try {
+          const buf = await file.arrayBuffer();
+          const r = b13ParseExif(buf);
+          let dims = '';
+          try { const bmp = await createImageBitmap(file); dims = '\nDimensions: ' + bmp.width + ' × ' + bmp.height + ' px'; } catch (e) {}
+          if (r.error) { out.textContent = '✗ ' + r.error + '\nFile: ' + file.name + ' (' + b6Fmt(file.size / 1024, 0) + ' KB)' + dims; return; }
+          const lines = Object.entries(r.fields).map(([k, v]) => k + ': ' + v);
+          out.textContent = 'File: ' + file.name + ' (' + b6Fmt(file.size / 1024, 0) + ' KB)' + dims +
+            (lines.length ? '\n\n' + lines.join('\n') : '') + (r.note ? '\n\n' + r.note : '') +
+            (r.fields['GPS location'] ? '\n\n⚠ This photo contains GPS coordinates. Use the button below to download a copy with metadata removed before sharing it publicly.' : '');
+        } catch (e) { out.textContent = 'Could not read that file: ' + e.message; }
+      } }, 'View EXIF data'), el('button', { type: 'button', onclick: async () => {
+        const file = (f.files && f.files[0]) || lastFile;
+        if (!file) { out.textContent = 'Pick a photo first.'; return; }
+        try {
+          const bmp = await createImageBitmap(file);
+          const canvas = b5Canvas(bmp.width, bmp.height);
+          canvas.getContext('2d').drawImage(bmp, 0, 0);
+          canvas.toBlob((blob) => {
+            if (!blob) { out.textContent = 'Could not create the cleaned copy.'; return; }
+            download(blob, b5Base(file.name) + '-no-exif.jpg');
+            img.src = URL.createObjectURL(blob);
+            out.textContent = 'Done — a copy without EXIF metadata has downloaded. Re-encoding also removes GPS, camera and date details.';
+          }, 'image/jpeg', 0.92);
+        } catch (e) { out.textContent = 'Could not process that image: ' + e.message; }
+      } }, 'Download copy without EXIF'), out, img);
+    } },
+];
+TOOLS.push(...BATCH13);
+for (const t of BATCH13) SLUGS[t.id] = t.page;
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {

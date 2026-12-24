@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subnet Calculator — Network, Broadcast and Host Range | YourTool</title>
+  <meta name="description" content="Calculate network address, broadcast address, subnet mask, wildcard mask and usable host range from an IPv4 address and CIDR.">
+  <script>
+  try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  </script>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/tools-hub.css">
+  <link rel="manifest" href="../manifest.json">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+
+  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/subnet-calculator.html">
+  <meta property="og:title" content="Subnet Calculator — Network, Broadcast and Host Range | YourTool">
+  <meta property="og:description" content="Calculate network address, broadcast address, subnet mask, wildcard mask and usable host range from an IPv4 address and CIDR.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/subnet-calculator.html">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Subnet Calculator — Network, Broadcast and Host Range | YourTool", "description": "Calculate network address, broadcast address, subnet mask, wildcard mask and usable host range from an IPv4 address and CIDR.", "url": "https://gopalesprit6-bit.github.io/yourtool/public/tools/subnet-calculator.html", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Web", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "provider": {"@type": "Organization", "name": "Gopal Kumar"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://gopalesprit6-bit.github.io/yourtool/public/"}, {"@type": "ListItem", "position": 2, "name": "Tools Hub", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html"}, {"@type": "ListItem", "position": 3, "name": "Subnet Calculator", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools/subnet-calculator.html"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What does /24 mean?", "acceptedAnswer": {"@type": "Answer", "text": "The first 24 bits are the network part, leaving 8 bits for hosts: 256 addresses, 254 usable, mask 255.255.255.0."}}, {"@type": "Question", "name": "Why are 2 addresses not usable?", "acceptedAnswer": {"@type": "Answer", "text": "The first address names the network itself and the last is the broadcast address, so hosts use the range in between. /31 and /32 are special cases."}}, {"@type": "Question", "name": "Which addresses are private?", "acceptedAnswer": {"@type": "Answer", "text": "10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16 are reserved for private networks like your home Wi-Fi."}}]}]}</script>
+</head>
+<body data-tool="subnet-calculator">
+<header class="site-header">
+  <a class="logo" href="../index.html">YourTool</a>
+  <nav>
+    <a href="../index.html" data-i18n="nav.home">Home</a>
+    <a href="../tools-hub.html">Tools Hub</a>
+    <a href="../tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="../tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="../tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="../tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="../about.html" data-i18n="nav.about">About</a>
+  </nav>
+</header>
+  <main>
+    <p class="hint"><a href="../tools-hub.html">Tools Hub</a> / Developer</p>
+    <h1>Subnet Calculator</h1>
+    <p class="lede">CIDR maths without the binary headache.</p>
+    <section class="tool-panel" id="tool-panel">
+      <div id="panel-body"></div>
+    </section>
+    <section class="how-it-works">
+      <h2 data-i18n="common.howItWorks">How it works</h2>
+      <ol>
+        <li>Enter an IPv4 address.</li>
+        <li>Enter the CIDR prefix, such as 24.</li>
+        <li>Read network, broadcast, mask and host range.</li>
+      </ol>
+    </section>
+    <section class="how-it-works">
+      <h2>When it helps</h2>
+      <p>Networking students, home-lab and office network setup, router configuration, and interview preparation.</p>
+      <h2>Common questions</h2>
+      <h3>What does /24 mean?</h3>
+      <p>The first 24 bits are the network part, leaving 8 bits for hosts: 256 addresses, 254 usable, mask 255.255.255.0.</p>
+      <h3>Why are 2 addresses not usable?</h3>
+      <p>The first address names the network itself and the last is the broadcast address, so hosts use the range in between. /31 and /32 are special cases.</p>
+      <h3>Which addresses are private?</h3>
+      <p>10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16 are reserved for private networks like your home Wi-Fi.</p>
+    </section>
+    <section class="how-it-works">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="download-time-calculator.html">Download Time Calculator</a></li>
+        <li><a href="mac-address-generator.html">MAC Address Generator</a></li>
+        <li><a href="uuid-generator.html">UUID Generator</a></li>
+        <li><a href="../tools-hub.html">All tools</a></li>
+      </ul>
+    </section>
+    <section class="how-it-works">
+      <h2>Open-source credits</h2>
+      <p>This tool uses only your browser’s built-in features — no third-party library is loaded.</p>
+    </section>
+    <p class="privacy-note" data-i18n="common.privacyBrowser">Your files never leave your device. Everything on this page runs in your browser — nothing is uploaded, and closing the tab deletes your files from memory.</p>
+  </main>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <a class="logo" href="../index.html">Your<span>Tool</span></a>
+      <p data-i18n="footer.tagline">Free tools that run in your browser. Your files stay on your device.</p>
+    </div>
+    <nav class="footer-col" aria-label="Tools">
+      <h3 data-i18n="footer.tools">Tools</h3>
+      <ul>
+        <li><a href="../tools/merge.html" data-i18n="tool.merge.title">Merge PDF</a></li>
+        <li><a href="../tools/compress.html" data-i18n="tool.compress.title">Compress PDF</a></li>
+        <li><a href="../tools/split.html" data-i18n="nav.split">Split</a></li>
+        <li><a href="../tools-hub.html" data-i18n="footer.allTools">All tools</a></li>
+      </ul>
+    </nav>
+    <nav class="footer-col" aria-label="YourTool">
+      <h3>YourTool</h3>
+      <ul>
+        <li><a href="../about.html" data-i18n="nav.about">About</a></li>
+        <li><a href="../contact.html" data-i18n="footer.contact">Contact</a></li>
+        <li><a href="../privacy.html" data-i18n="footer.privacy">Privacy</a></li>
+        <li><a href="../terms.html" data-i18n="footer.terms">Terms</a></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="footer-bottom">
+    <span>© 2026 Gopal Kumar</span>
+    <span data-i18n="footer.noAccount">No account needed. Nothing is uploaded.</span>
+  </div>
+</footer>
+  <script type="module" src="../js/tools-hub.js"></script>
+<script type="module" src="../js/site.js"></script>
+</body>
+</html>
