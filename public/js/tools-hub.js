@@ -6323,209 +6323,1866 @@ const EDITORS = [
           out.textContent = 'Could not open this file: ' + (e && e.message ? e.message : 'it may be damaged, password-protected, or not really a .' + ext + ' file.');
         }
       };
+      if ('launchQueue' in window) { window.launchQueue.setConsumer(async (params) => { if (params && params.files && params.files.length) { try { open(await params.files[0].getFile()); } catch (e) { out.textContent = 'Could not open the file passed by your device: ' + e.message; } } }); }
       edDrop(b, '', 'Drag and drop any supported file here — PDF, Word, Excel, PowerPoint, EPUB, ZIP, text, image, audio or video.', open);
       b.append(out, box);
     } },
-  { id: 'pdf-editor', cat: 'Editors & Viewers', name: 'PDF Editor', desc: 'Annotate a PDF: draw, highlight, add text, shapes and a signature, then save.', page: 'pdf-editor', run: (b) => {
-      const out = b8Out(b); out.textContent = 'Open a PDF, pick a tool, then draw or click on the page. Your edits are saved into a new PDF.';
-      const toolSel = b5Select(b, 'Tool', [['pen', 'Pen (draw / annotate)'], ['highlight', 'Highlighter'], ['rect', 'Rectangle'], ['text', 'Add text (click to place)'], ['signature', 'Signature (draw)']]);
-      const color = b5Field(b, 'Colour', { type: 'color', value: '#d32f2f' });
-      const textIn = b5Field(b, 'Text to place', { type: 'text', placeholder: 'e.g. Approved — Gopal' });
-      const wrap = el('div'); wrap.style.position = 'relative'; wrap.style.display = 'inline-block'; wrap.style.maxWidth = '100%';
-      const pageCanvas = el('canvas'); pageCanvas.style.maxWidth = '100%'; pageCanvas.style.height = 'auto'; pageCanvas.style.background = '#fff'; pageCanvas.style.display = 'block';
-      const overlay = el('canvas'); overlay.style.position = 'absolute'; overlay.style.left = '0'; overlay.style.top = '0';
-      overlay.style.width = '100%'; overlay.style.height = '100%'; overlay.style.touchAction = 'none'; overlay.style.cursor = 'crosshair';
-      wrap.append(pageCanvas, overlay);
-      let pdf = null, file = null, pageNo = 1, marks = {}, drawing = null;
+{ id: 'pdf-editor', cat: 'Editors & Viewers', name: 'PDF Editor', desc: 'Annotate, sign, fill forms and reorder pages in a PDF, then save — all on your device.', page: 'pdf-editor', run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'Open a PDF, pick a tool, then draw or click on the page. Everything happens on this device — your file is never uploaded.';
+      // ---- state -------------------------------------------------------
+      // pages[] is the working page list. Each entry: src = index into the
+      // original file (-1 = blank page added here), w/h = unrotated page
+      // size in points, ox/oy = crop-box origin, origRot = rotation stored
+      // in the file, rot = extra rotation added here, crop = normalised
+      // {x,y,w,h} in displayed orientation or null, marks = edits.
+      // Mark coordinates are normalised (0..1) in displayed orientation
+      // (x right, y down from the top-left of the page as you see it), so
+      // they survive zooming; mapPt() converts them back to PDF points.
+      let pdf = null, file = null, origBytes = null, passwordUsed = false;
+      let pages = [], cur = 0, tool = 'pen', zoom = 1, selected = -1;
+      let drawing = null, dragMove = null, pendingImage = null, pendingCrop = null;
+      let hist = [], redoStack = [], libCache = null, thumbEls = [];
+      let renderToken = 0, thumbToken = 0;
+      const formVals = {};
+      const imgCache = {};
+      const clamp01 = (v) => Math.min(1, Math.max(0, v));
+      const clone = (o) => JSON.parse(JSON.stringify(o));
+      const totalRot = (e) => (((e.origRot || 0) + (e.rot || 0)) % 360 + 360) % 360;
+      const dispDims = (e) => (totalRot(e) % 180 ? { DW: e.h, DH: e.w } : { DW: e.w, DH: e.h });
+      // Displayed normalised point -> PDF point (origin bottom-left,
+      // unrotated page space), for every multiple-of-90 rotation.
+      const mapPt = (e, dx, dy) => {
+        const R = totalRot(e); let px, py;
+        if (R === 90) { px = dy * e.w; py = dx * e.h; }
+        else if (R === 180) { px = (1 - dx) * e.w; py = dy * e.h; }
+        else if (R === 270) { px = (1 - dy) * e.w; py = (1 - dx) * e.h; }
+        else { px = dx * e.w; py = (1 - dy) * e.h; }
+        return [(e.ox || 0) + px, (e.oy || 0) + py];
+      };
+      const rectPdf = (e, x, y, w, h) => {
+        const a = mapPt(e, x, y), c = mapPt(e, x + w, y + h);
+        return { x: Math.min(a[0], c[0]), y: Math.min(a[1], c[1]), width: Math.abs(c[0] - a[0]), height: Math.abs(c[1] - a[1]) };
+      };
+      const normRect = (m) => ({
+        x: Math.min(m.x, m.x + m.w), y: Math.min(m.y, m.y + m.h),
+        w: Math.abs(m.w), h: Math.abs(m.h),
+      });
+      // Standard PDF fonts only cover Latin-1-ish text; map common
+      // punctuation and replace anything else honestly with '?'.
+      const sanitize = (s) => String(s == null ? '' : s)
+        .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+        .replace(/[–—]/g, '-').replace(/•/g, '-').replace(/…/g, '...')
+        .replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?');
+      const wrapLines = (text, maxChars) => {
+        const lines = [];
+        for (const para of String(text).split('\n')) {
+          let line = '';
+          for (const word of para.split(/\s+/).filter(Boolean)) {
+            if (line && (line + ' ' + word).length > maxChars) { lines.push(line); line = word; }
+            else line = line ? line + ' ' + word : word;
+          }
+          lines.push(line);
+        }
+        return lines.length ? lines : [''];
+      };
+      const bboxOf = (m, e) => {
+        const { DW, DH } = dispDims(e);
+        if (m.points) {
+          const xs = m.points.map((p) => p[0]), ys = m.points.map((p) => p[1]);
+          return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+        }
+        if (m.type === 'text') {
+          const lines = String(m.text).split('\n');
+          return { x: m.x, y: m.y - m.size / DH, w: Math.max(...lines.map((l) => l.length)) * m.size * 0.55 / DW, h: lines.length * m.size * 1.3 / DH };
+        }
+        const r = normRect(m);
+        if (m.type === 'line' || m.type === 'arrow' || m.type === 'underline') {
+          r.w = Math.max(r.w, 0.01); r.h = Math.max(r.h, 0.01);
+        }
+        return r;
+      };
+      const hitMark = (m, e, x, y) => {
+        if (m.points) return m.points.some((p) => Math.hypot(p[0] - x, p[1] - y) < 0.025);
+        const r = bboxOf(m, e), pad = 0.012;
+        return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+      };
+      const translateMark = (m, dx, dy) => {
+        if (m.points) m.points = m.points.map((p) => [clamp01(p[0] + dx), clamp01(p[1] + dy)]);
+        else { m.x = clamp01(m.x + dx); m.y = clamp01(m.y + dy); }
+      };
+      const loadLib = async () => {
+        if (!libCache) libCache = await import('https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.esm.js');
+        return libCache;
+      };
+      // ---- layout ------------------------------------------------------
+      const heading = (text) => { const h = el('h3', {}, text); h.style.margin = '1rem 0 .4rem'; b.append(h); return h; };
+      const note = (text) => { const p = el('p', {}, text); p.style.opacity = '.85'; b.append(p); return p; };
+      const saveMsg = el('output');
+      const setStatus = (msg) => { out.textContent = msg; saveMsg.textContent = msg; };
+      const needPdf = () => { if (!pages.length) { setStatus('Open a PDF first.'); return false; } return true; };
+
+      heading('1. Open a PDF');
+      note('Password-protected PDFs: if the file asks for a password, you will be prompted for it here and it is used only on this device to open the file. See “Passwords” below for what saving can and cannot do.');
+      const dropBox = el('div'); b.append(dropBox);
+
+      heading('2. Tools');
+      const TOOLS = [
+        ['select', 'Select / move'], ['pen', 'Pen'], ['highlight', 'Highlighter'],
+        ['underline', 'Underline'], ['rect', 'Rectangle'], ['ellipse', 'Ellipse'],
+        ['line', 'Line'], ['arrow', 'Arrow'], ['text', 'Text'], ['note', 'Sticky note'],
+        ['stamp', 'Stamp'], ['cover', 'Cover-up'], ['eraser', 'Eraser'], ['crop', 'Crop box'],
+      ];
+      const toolBtns = {};
+      const setTool = (t) => {
+        tool = t;
+        for (const [k, btn] of Object.entries(toolBtns)) {
+          btn.style.fontWeight = k === t ? '700' : '';
+          btn.style.outline = k === t ? '2px solid currentColor' : '';
+        }
+        overlay.style.cursor = t === 'select' ? 'move' : t === 'eraser' ? 'cell' : 'crosshair';
+      };
+      edRow(b, ...TOOLS.map(([t, label]) => {
+        const btn = edBtn(label, () => setTool(t));
+        toolBtns[t] = btn;
+        return btn;
+      }));
+      const optBox = el('div'); b.append(optBox);
+      const color = b5Field(optBox, 'Colour', { type: 'color', value: '#d32f2f' });
+      const stroke = b5Field(optBox, 'Stroke width (points)', { type: 'range', min: '1', max: '10', value: '2' });
+      const fontSize = b5Field(optBox, 'Text / note font size (points)', { type: 'number', min: '6', max: '96', value: '16' });
+      const boldBox = el('input', { type: 'checkbox' });
+      const boldLabel = el('label', {}, ' Bold text');
+      boldLabel.prepend ? boldLabel.prepend(boldBox) : boldLabel.append(boldBox);
+      optBox.append(boldLabel);
+      const textIn = b5Field(optBox, 'Text for the Text / Sticky note tool (then click the page)', { type: 'text', placeholder: 'e.g. Approved — checked on 24 Dec' });
+      const stampSel = b5Select(optBox, 'Stamp (then click the page)', [
+        ['APPROVED', 'Approved'], ['PAID', 'Paid'], ['DRAFT', 'Draft'],
+        ['RECEIVED', 'Received'], ['DATE', 'Today\u2019s date'],
+      ]);
+      note('Cover-up paints a white box over content. It hides what is underneath visually but does NOT remove the underlying text or image from the file — anyone can still extract it. Do not use it to redact secrets. Existing text in a PDF cannot be retyped here (that needs the original fonts and layout); to change wording, cover the old text and write the new text over it with the Text tool.');
+
+      heading('Signature and images');
+      note('Draw a signature, or upload a signature / image file, then click the page where it should go. Images are placed at about a third of the page width; use Select to move one, or delete and place again to resize.');
+      const pad = el('canvas', { width: 520, height: 180 });
+      pad.style.maxWidth = '100%'; pad.style.height = 'auto'; pad.style.background = '#fff';
+      pad.style.border = '1px solid currentColor'; pad.style.borderRadius = '8px'; pad.style.touchAction = 'none';
+      const padCtx = pad.getContext('2d');
+      let padDrawn = false, padLast = null;
+      const padClear = () => { padCtx.fillStyle = '#fff'; padCtx.fillRect(0, 0, pad.width, pad.height); padDrawn = false; };
+      padClear();
+      const padPos = (ev) => {
+        const r = pad.getBoundingClientRect();
+        return [(ev.clientX - r.left) / r.width * pad.width, (ev.clientY - r.top) / r.height * pad.height];
+      };
+      pad.addEventListener('pointerdown', (ev) => { pad.setPointerCapture(ev.pointerId); padLast = padPos(ev); padDrawn = true; });
+      pad.addEventListener('pointermove', (ev) => {
+        if (!padLast) return;
+        const p = padPos(ev);
+        padCtx.strokeStyle = '#123a8f'; padCtx.lineWidth = 2.5; padCtx.lineCap = 'round';
+        padCtx.beginPath(); padCtx.moveTo(padLast[0], padLast[1]); padCtx.lineTo(p[0], p[1]); padCtx.stroke();
+        padLast = p;
+      });
+      const padEnd = () => { padLast = null; };
+      pad.addEventListener('pointerup', padEnd);
+      pad.addEventListener('pointercancel', padEnd);
+      b.append(pad);
+      const armImage = (dataUrl, aspect, kind) => {
+        pendingImage = { dataUrl, aspect: aspect || 1, kind };
+        setTool('place-image');
+        setStatus('Now click the page where the ' + kind + ' should go.');
+      };
+      const fileToImage = async (f, kind) => {
+        try {
+          if (typeof createImageBitmap === 'function') {
+            const bmp = await createImageBitmap(f);
+            const c = el('canvas', { width: bmp.width, height: bmp.height });
+            c.getContext('2d').drawImage(bmp, 0, 0);
+            armImage(c.toDataURL('image/png'), bmp.width / bmp.height, kind);
+          } else {
+            const reader = new FileReader();
+            reader.onload = () => armImage(String(reader.result), 1, kind);
+            reader.readAsDataURL(f);
+          }
+        } catch (e) { setStatus('Could not read that image: ' + e.message); }
+      };
+      const sigUpload = el('input', { type: 'file', accept: 'image/*' });
+      sigUpload.addEventListener('change', () => { if (sigUpload.files[0]) fileToImage(sigUpload.files[0], 'signature'); });
+      const imgUpload = el('input', { type: 'file', accept: 'image/*' });
+      imgUpload.addEventListener('change', () => { if (imgUpload.files[0]) fileToImage(imgUpload.files[0], 'image'); });
+      edRow(b,
+        edBtn('Use drawn signature', () => {
+          if (!padDrawn) { setStatus('Draw your signature in the box first.'); return; }
+          armImage(pad.toDataURL('image/png'), pad.width / pad.height, 'signature');
+        }),
+        edBtn('Clear signature pad', padClear));
+      b.append(el('label', {}, 'Or upload a signature image'), sigUpload,
+        el('label', {}, 'Insert an image'), imgUpload);
+
+      heading('3. Page');
       const pageLabel = el('p', {}, 'No PDF open yet.');
+      const strip = el('div');
+      strip.style.display = 'flex'; strip.style.gap = '.5rem'; strip.style.overflowX = 'auto';
+      strip.style.padding = '.4rem 0'; strip.style.maxWidth = '100%';
+      const scrollBox = el('div');
+      scrollBox.style.overflow = 'auto'; scrollBox.style.maxWidth = '100%';
+      scrollBox.style.maxHeight = '80vh'; scrollBox.style.border = '1px solid currentColor';
+      scrollBox.style.borderRadius = '8px';
+      const wrap = el('div');
+      wrap.style.position = 'relative'; wrap.style.display = 'inline-block'; wrap.style.background = '#fff';
+      const pageCanvas = el('canvas');
+      pageCanvas.style.display = 'block'; pageCanvas.style.background = '#fff';
+      const overlay = el('canvas');
+      overlay.style.position = 'absolute'; overlay.style.left = '0'; overlay.style.top = '0';
+      overlay.style.touchAction = 'none'; overlay.style.cursor = 'crosshair';
+      wrap.append(pageCanvas, overlay);
+      scrollBox.append(wrap);
+
+      const curEntry = () => pages[cur];
+      const updateLabel = () => {
+        if (!pages.length) { pageLabel.textContent = 'No PDF open yet.'; return; }
+        const e = curEntry();
+        pageLabel.textContent = 'Page ' + (cur + 1) + ' of ' + pages.length +
+          (e.src < 0 ? ' (blank page added here)' : '') +
+          ' — ' + e.marks.length + ' edit(s) on this page' +
+          (e.crop ? ', cropped' : '') + (e.rot ? ', rotated ' + e.rot + '°' : '') +
+          ' — zoom ' + Math.round(zoom * 100) + '%.';
+      };
+      const drawMark = (ctx, m, e) => {
+        const { DW, DH } = dispDims(e);
+        const W = overlay.width, H = overlay.height, pxPerPt = W / DW;
+        ctx.strokeStyle = m.color; ctx.fillStyle = m.color;
+        ctx.lineWidth = Math.max(1, (m.width || 2) * pxPerPt);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.globalAlpha = m.type === 'highlight' ? 0.35 : 1;
+        if (m.points) {
+          ctx.beginPath();
+          m.points.forEach((p, i) => i ? ctx.lineTo(p[0] * W, p[1] * H) : ctx.moveTo(p[0] * W, p[1] * H));
+          ctx.stroke();
+        } else if (m.type === 'rect' || m.type === 'cover') {
+          const r = normRect(m);
+          if (m.type === 'cover') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(r.x * W, r.y * H, r.w * W, r.h * H);
+            ctx.strokeStyle = '#999'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+            ctx.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H);
+            ctx.setLineDash([]);
+          } else ctx.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H);
+        } else if (m.type === 'ellipse') {
+          const r = normRect(m);
+          ctx.beginPath();
+          ctx.ellipse((r.x + r.w / 2) * W, (r.y + r.h / 2) * H, Math.abs(r.w) * W / 2, Math.abs(r.h) * H / 2, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (m.type === 'line' || m.type === 'underline' || m.type === 'arrow') {
+          ctx.beginPath();
+          ctx.moveTo(m.x * W, m.y * H); ctx.lineTo((m.x + m.w) * W, (m.y + m.h) * H); ctx.stroke();
+          if (m.type === 'arrow') {
+            const ang = Math.atan2(m.h * DH, m.w * DW), head = 12 * pxPerPt;
+            const ex = (m.x + m.w) * W, ey = (m.y + m.h) * H;
+            for (const da of [2.6, -2.6]) {
+              ctx.beginPath(); ctx.moveTo(ex, ey);
+              ctx.lineTo(ex + head * Math.cos(ang + da), ey + head * Math.sin(ang + da)); ctx.stroke();
+            }
+          }
+        } else if (m.type === 'text') {
+          ctx.font = (m.bold ? 'bold ' : '') + Math.max(8, m.size * pxPerPt) + 'px sans-serif';
+          String(m.text).split('\n').forEach((line, i) => {
+            ctx.fillText(line, m.x * W, (m.y + i * m.size * 1.3 / DH) * H);
+          });
+        } else if (m.type === 'note') {
+          const r = normRect(m);
+          ctx.fillStyle = '#fff6b7';
+          ctx.fillRect(r.x * W, r.y * H, r.w * W, r.h * H);
+          ctx.strokeStyle = '#b8a33a'; ctx.lineWidth = 1;
+          ctx.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H);
+          ctx.fillStyle = '#333';
+          ctx.font = Math.max(8, m.size * pxPerPt) + 'px sans-serif';
+          const maxChars = Math.max(8, Math.floor(r.w * DW / (m.size * 0.52)));
+          wrapLines(m.text, maxChars).slice(0, 12).forEach((line, i) => {
+            ctx.fillText(line, r.x * W + 6, r.y * H + (i + 1) * m.size * 1.3 * pxPerPt + 2);
+          });
+        } else if (m.type === 'stamp') {
+          const r = normRect(m);
+          ctx.lineWidth = Math.max(1.5, 2 * pxPerPt);
+          ctx.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H);
+          ctx.font = 'bold ' + Math.max(9, m.size * pxPerPt) + 'px sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(m.text, (r.x + r.w / 2) * W, (r.y + r.h / 2) * H);
+          ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+        } else if (m.type === 'image') {
+          const r = normRect(m);
+          let img = imgCache[m.dataUrl];
+          if (!img && typeof Image !== 'undefined') {
+            img = new Image();
+            img.onload = () => redraw();
+            img.src = m.dataUrl;
+            imgCache[m.dataUrl] = img;
+          }
+          if (img && img.complete && img.naturalWidth) ctx.drawImage(img, r.x * W, r.y * H, r.w * W, r.h * H);
+          else { ctx.strokeStyle = '#888'; ctx.setLineDash([4, 4]); ctx.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H); ctx.setLineDash([]); }
+        }
+        ctx.globalAlpha = 1;
+      };
       const redraw = () => {
         const ctx = overlay.getContext('2d');
         ctx.clearRect(0, 0, overlay.width, overlay.height);
-        for (const m of (marks[pageNo] || [])) {
-          ctx.strokeStyle = m.color; ctx.fillStyle = m.color; ctx.lineWidth = Math.max(1.5, overlay.width * (m.width || 0.003));
-          ctx.globalAlpha = m.type === 'highlight' ? 0.35 : 1;
-          if (m.type === 'pen' || m.type === 'signature') {
-            ctx.beginPath();
-            m.points.forEach((p, i) => i ? ctx.lineTo(p[0] * overlay.width, p[1] * overlay.height) : ctx.moveTo(p[0] * overlay.width, p[1] * overlay.height));
-            ctx.stroke();
-          } else if (m.type === 'rect' || m.type === 'highlight') {
-            if (m.type === 'highlight') ctx.fillRect(m.x * overlay.width, m.y * overlay.height, m.w * overlay.width, m.h * overlay.height);
-            else ctx.strokeRect(m.x * overlay.width, m.y * overlay.height, m.w * overlay.width, m.h * overlay.height);
-          } else if (m.type === 'text') {
-            ctx.font = 'bold ' + Math.max(12, overlay.width * 0.022) + 'px sans-serif';
-            ctx.fillText(m.text, m.x * overlay.width, m.y * overlay.height);
-          }
-          ctx.globalAlpha = 1;
+        if (!pages.length) return;
+        const e = curEntry();
+        for (const m of e.marks) drawMark(ctx, m, e);
+        const cropRect = pendingCrop || (drawing && drawing.type === 'crop' ? normRect(drawing) : e.crop);
+        if (cropRect && cropRect.w > 0 && cropRect.h > 0) {
+          const W = overlay.width, H = overlay.height, r = cropRect;
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.fillRect(0, 0, W, r.y * H);
+          ctx.fillRect(0, (r.y + r.h) * H, W, H - (r.y + r.h) * H);
+          ctx.fillRect(0, r.y * H, r.x * W, r.h * H);
+          ctx.fillRect((r.x + r.w) * W, r.y * H, W - (r.x + r.w) * W, r.h * H);
+          ctx.strokeStyle = '#0f7a3d'; ctx.setLineDash([6, 4]); ctx.lineWidth = 2;
+          ctx.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H);
+          ctx.setLineDash([]);
         }
+        if (selected >= 0 && e.marks[selected]) {
+          const r = bboxOf(e.marks[selected], e);
+          ctx.strokeStyle = '#1565c0'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+          ctx.strokeRect((r.x - 0.008) * overlay.width, (r.y - 0.008) * overlay.height,
+            (r.w + 0.016) * overlay.width, (r.h + 0.016) * overlay.height);
+          ctx.setLineDash([]);
+        }
+        updateLabel();
       };
       const renderPage = async () => {
-        const page = await pdf.getPage(pageNo);
-        const vp0 = page.getViewport({ scale: 1 });
-        const scale = Math.min(1.8, 860 / vp0.width);
-        const vp = page.getViewport({ scale });
-        pageCanvas.width = overlay.width = Math.floor(vp.width);
-        pageCanvas.height = overlay.height = Math.floor(vp.height);
-        await page.render({ canvasContext: pageCanvas.getContext('2d'), viewport: vp }).promise;
-        pageLabel.textContent = 'Page ' + pageNo + ' of ' + pdf.numPages + ' — ' + (marks[pageNo] || []).length + ' edit(s) on this page.';
-        redraw();
-      };
-      const pos = (e) => { const r = overlay.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
-      overlay.addEventListener('pointerdown', (e) => {
-        if (!pdf) return;
-        overlay.setPointerCapture(e.pointerId);
-        const [x, y] = pos(e); const t = toolSel.value;
-        if (t === 'text') {
-          if (!textIn.value.trim()) { out.textContent = 'Type the text first, then click where it should go.'; return; }
-          (marks[pageNo] = marks[pageNo] || []).push({ type: 'text', x, y, text: textIn.value.trim(), color: color.value });
-          redraw(); renderPageLabelOnly(); return;
+        if (!pages.length) return;
+        const token = ++renderToken;
+        const e = curEntry();
+        const { DW, DH } = dispDims(e);
+        const avail = Math.max(280, (scrollBox.clientWidth || 876) - 20);
+        const fit = Math.min(1.8, avail / DW);
+        const scale = fit * zoom;
+        pageCanvas.width = overlay.width = Math.max(50, Math.floor(DW * scale));
+        pageCanvas.height = overlay.height = Math.max(50, Math.floor(DH * scale));
+        overlay.style.width = pageCanvas.width + 'px';
+        overlay.style.height = pageCanvas.height + 'px';
+        const ctx = pageCanvas.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        if (e.src >= 0 && pdf) {
+          const page = await pdf.getPage(e.src + 1);
+          if (token !== renderToken) return;
+          const vp = page.getViewport({ scale, rotation: totalRot(e) });
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          if (token !== renderToken) return;
         }
-        drawing = (t === 'pen' || t === 'signature')
-          ? { type: t, color: t === 'signature' ? '#123a8f' : color.value, width: t === 'signature' ? 0.004 : 0.003, points: [[x, y]] }
-          : { type: t, color: color.value, x, y, w: 0, h: 0 };
-        (marks[pageNo] = marks[pageNo] || []).push(drawing);
+        redraw();
+        thumbEls.forEach((t, i) => { t.style.outline = i === cur ? '3px solid currentColor' : ''; });
+      };
+      const gotoPage = async (i) => {
+        if (!pages.length) return;
+        cur = Math.min(pages.length - 1, Math.max(0, i));
+        selected = -1; pendingCrop = null;
+        await renderPage();
+      };
+      const renderThumbs = async () => {
+        const token = ++thumbToken;
+        strip.innerHTML = '';
+        thumbEls = [];
+        const shown = Math.min(pages.length, 80);
+        for (let i = 0; i < shown; i++) {
+          const holder = el('button', { type: 'button' });
+          holder.style.flex = '0 0 auto'; holder.style.padding = '2px'; holder.style.background = '#fff';
+          const c = el('canvas', { width: 90, height: 120 });
+          c.style.display = 'block'; c.style.maxWidth = '90px'; c.style.height = 'auto';
+          const lab = el('span', {}, String(i + 1));
+          lab.style.color = '#222'; lab.style.fontSize = '.8rem';
+          holder.append(c, lab);
+          holder.addEventListener('click', () => gotoPage(i));
+          strip.append(holder);
+          thumbEls.push(holder);
+          holder._canvas = c;
+        }
+        if (pages.length > shown) {
+          const more = el('span', {}, 'Thumbnails shown for the first ' + shown + ' of ' + pages.length + ' pages — use Previous / Next for the rest.');
+          strip.append(more);
+        }
+        for (let i = 0; i < shown; i++) {
+          if (token !== thumbToken) return;
+          const e = pages[i], c = thumbEls[i]._canvas;
+          const { DW, DH } = dispDims(e);
+          const scale = 90 / DW;
+          c.width = 90; c.height = Math.max(20, Math.floor(DH * scale));
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+          if (e.src >= 0 && pdf) {
+            try {
+              const page = await pdf.getPage(e.src + 1);
+              if (token !== thumbToken) return;
+              await page.render({ canvasContext: ctx, viewport: page.getViewport({ scale, rotation: totalRot(e) }) }).promise;
+            } catch (err) { /* thumbnail only; main view still works */ }
+          }
+        }
+        thumbEls.forEach((t, i) => { t.style.outline = i === cur ? '3px solid currentColor' : ''; });
+      };
+      // ---- history -----------------------------------------------------
+      const snapshot = () => JSON.stringify({ pages, cur });
+      const pushHist = () => {
+        hist.push(snapshot());
+        if (hist.length > 40) hist.shift();
+        redoStack = [];
+      };
+      const restore = async (snap) => {
+        const s = JSON.parse(snap);
+        pages = s.pages; cur = Math.min(s.cur, pages.length - 1);
+        selected = -1; pendingCrop = null; drawing = null;
+        await renderThumbs(); await renderPage();
+      };
+      // ---- pointer editing ---------------------------------------------
+      const pos = (ev) => {
+        const r = overlay.getBoundingClientRect();
+        return [clamp01((ev.clientX - r.left) / r.width), clamp01((ev.clientY - r.top) / r.height)];
+      };
+      const eraseAt = (x, y) => {
+        const e = curEntry();
+        for (let i = e.marks.length - 1; i >= 0; i--) {
+          if (hitMark(e.marks[i], e, x, y)) { e.marks.splice(i, 1); selected = -1; redraw(); return true; }
+        }
+        return false;
+      };
+      overlay.addEventListener('pointerdown', (ev) => {
+        if (!pages.length) return;
+        overlay.setPointerCapture(ev.pointerId);
+        const [x, y] = pos(ev);
+        const e = curEntry();
+        const { DW, DH } = dispDims(e);
+        const size = Math.min(96, Math.max(6, parseFloat(fontSize.value) || 16));
+        if (tool === 'select') {
+          selected = -1;
+          for (let i = e.marks.length - 1; i >= 0; i--) {
+            if (hitMark(e.marks[i], e, x, y)) { selected = i; break; }
+          }
+          if (selected >= 0) dragMove = { startX: x, startY: y, orig: clone(e.marks[selected]), pushed: false };
+          redraw();
+          setStatus(selected >= 0 ? 'Edit selected. Drag to move it, or press “Delete selected edit”.' : 'Nothing selected — click one of your own edits.');
+          return;
+        }
+        if (tool === 'eraser') {
+          pushHist();
+          drawing = { type: 'eraser' };
+          if (!eraseAt(x, y)) setStatus('Eraser only removes edits you added here — it cannot erase the PDF\u2019s own content. Use Cover-up to hide content visually.');
+          return;
+        }
+        if (tool === 'place-image' && pendingImage) {
+          pushHist();
+          let w = 0.35, h = w * DW / (pendingImage.aspect * DH);
+          if (h > 0.9) { h = 0.9; w = h * pendingImage.aspect * DH / DW; }
+          e.marks.push({
+            type: 'image', color: '#000000',
+            x: clamp01(Math.min(x, 1 - w)), y: clamp01(Math.min(y, 1 - h)), w, h,
+            dataUrl: pendingImage.dataUrl,
+          });
+          selected = e.marks.length - 1;
+          setStatus(pendingImage.kind === 'signature' ? 'Signature placed.' : 'Image placed.');
+          pendingImage = null;
+          setTool('select');
+          redraw();
+          return;
+        }
+        if (tool === 'text' || tool === 'note') {
+          if (!textIn.value.trim()) { setStatus('Type the text in the box above first, then click where it should go.'); return; }
+          pushHist();
+          if (tool === 'text') {
+            e.marks.push({ type: 'text', x, y, text: textIn.value.trim(), color: color.value, size, bold: !!boldBox.checked });
+          } else {
+            const w = 0.34;
+            const lines = wrapLines(textIn.value.trim(), Math.max(8, Math.floor(w * DW / (size * 0.52))));
+            const h = Math.min(0.6, (lines.length * size * 1.3 + 14) / DH);
+            e.marks.push({ type: 'note', x: Math.min(x, 1 - w), y: Math.min(y, 1 - h), w, h, text: textIn.value.trim(), color: color.value, size });
+          }
+          selected = e.marks.length - 1;
+          redraw();
+          return;
+        }
+        if (tool === 'stamp') {
+          pushHist();
+          const label = stampSel.value === 'DATE'
+            ? new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()
+            : stampSel.value;
+          const stampSize = 22;
+          const w = Math.min(0.85, Math.max(0.18, (label.length * stampSize * 0.72 + 28) / DW));
+          const h = 46 / DH;
+          e.marks.push({
+            type: 'stamp', x: Math.min(x, 1 - w), y: Math.min(y, 1 - h), w, h,
+            text: label, color: color.value, size: stampSize,
+          });
+          selected = e.marks.length - 1;
+          redraw();
+          return;
+        }
+        if (tool === 'crop') {
+          drawing = { type: 'crop', x, y, w: 0, h: 0 };
+          pendingCrop = null;
+          return;
+        }
+        pushHist();
+        if (tool === 'pen' || tool === 'highlight') {
+          drawing = {
+            type: tool, color: color.value,
+            width: tool === 'highlight' ? Math.max(10, (parseFloat(stroke.value) || 2) * 5) : (parseFloat(stroke.value) || 2),
+            points: [[x, y]],
+          };
+        } else {
+          drawing = { type: tool, color: color.value, width: parseFloat(stroke.value) || 2, x, y, w: 0, h: 0 };
+        }
+        e.marks.push(drawing);
+        selected = e.marks.length - 1;
+        redraw();
       });
-      overlay.addEventListener('pointermove', (e) => {
+      overlay.addEventListener('pointermove', (ev) => {
+        if (!pages.length) return;
+        const [x, y] = pos(ev);
+        if (dragMove && selected >= 0) {
+          const dx = x - dragMove.startX, dy = y - dragMove.startY;
+          if (!dragMove.pushed && (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002)) { pushHist(); dragMove.pushed = true; }
+          if (dragMove.pushed) {
+            const moved = clone(dragMove.orig);
+            translateMark(moved, dx, dy);
+            curEntry().marks[selected] = moved;
+            redraw();
+          }
+          return;
+        }
         if (!drawing) return;
-        const [x, y] = pos(e);
+        if (drawing.type === 'eraser') { eraseAt(x, y); return; }
         if (drawing.points) drawing.points.push([x, y]);
+        else if (drawing.type === 'underline') { drawing.w = x - drawing.x; drawing.h = 0; }
         else { drawing.w = x - drawing.x; drawing.h = y - drawing.y; }
         redraw();
       });
-      const endDraw = () => { if (drawing) { drawing = null; renderPageLabelOnly(); } };
-      overlay.addEventListener('pointerup', endDraw); overlay.addEventListener('pointercancel', endDraw);
-      const renderPageLabelOnly = () => { if (pdf) pageLabel.textContent = 'Page ' + pageNo + ' of ' + pdf.numPages + ' — ' + (marks[pageNo] || []).length + ' edit(s) on this page.'; };
-      edDrop(b, 'application/pdf,.pdf', 'Drag and drop a PDF here to edit it.', async (f) => {
-        try {
-          file = f; marks = {}; pageNo = 1;
-          const pdfjs = await edPdfjs();
-          pdf = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
-          await renderPage();
-          out.textContent = 'PDF open. Draw, highlight, add text or sign, then press “Save edited PDF”. Existing text in the PDF cannot be retyped — this adds new marks on top, like writing on paper.';
-        } catch (e) { out.textContent = 'Could not open this PDF: ' + e.message + ' Password-protected PDFs cannot be edited here.'; }
-      });
+      const endDraw = () => {
+        dragMove = null;
+        if (!drawing) return;
+        if (drawing.type === 'crop') {
+          const r = normRect(drawing);
+          pendingCrop = (r.w > 0.02 && r.h > 0.02) ? r : null;
+          setStatus(pendingCrop
+            ? 'Crop box drawn. Press “Apply crop to this page” to keep it, or draw again. Cropping hides the outside area in viewers — it does not delete that content from the file.'
+            : 'Crop box too small — drag a bigger box with the Crop box tool.');
+        } else if (drawing.type !== 'eraser' && !drawing.points &&
+            Math.abs(drawing.w) < 0.003 && Math.abs(drawing.h) < 0.003) {
+          const e = curEntry();
+          const i = e.marks.indexOf(drawing);
+          if (i >= 0) e.marks.splice(i, 1);
+          selected = -1;
+        }
+        drawing = null;
+        redraw();
+      };
+      overlay.addEventListener('pointerup', endDraw);
+      overlay.addEventListener('pointercancel', endDraw);
+
       edRow(b,
-        edBtn('← Previous page', async () => { if (pdf && pageNo > 1) { pageNo--; await renderPage(); } }),
-        edBtn('Next page →', async () => { if (pdf && pageNo < pdf.numPages) { pageNo++; await renderPage(); } }),
-        edBtn('Undo last edit', () => { if (marks[pageNo]) marks[pageNo].pop(); redraw(); renderPageLabelOnly(); }),
-        edBtn('Clear this page', () => { marks[pageNo] = []; redraw(); renderPageLabelOnly(); }),
-        edBtn('Save edited PDF', async () => {
-          if (!file) { out.textContent = 'Open a PDF first.'; return; }
-          try {
-            out.textContent = 'Saving…';
-            const { PDFDocument, StandardFonts, rgb } = await import('https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.esm.js');
-            const doc = await PDFDocument.load(await file.arrayBuffer());
-            const font = await doc.embedFont(StandardFonts.HelveticaBold);
-            const hex = (h) => { const n = parseInt(h.slice(1), 16); return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
-            for (const [pStr, list] of Object.entries(marks)) {
-              const page = doc.getPage(parseInt(pStr, 10) - 1);
-              const { width: W, height: H } = page.getSize();
-              for (const m of list) {
-                const col = hex(m.color);
-                if (m.points) {
-                  for (let i = 1; i < m.points.length; i++) {
-                    page.drawLine({ start: { x: m.points[i - 1][0] * W, y: (1 - m.points[i - 1][1]) * H }, end: { x: m.points[i][0] * W, y: (1 - m.points[i][1]) * H }, thickness: Math.max(1, W * (m.width || 0.003)), color: col });
-                  }
-                } else if (m.type === 'rect' || m.type === 'highlight') {
-                  const x = Math.min(m.x, m.x + m.w) * W, w = Math.abs(m.w) * W;
-                  const yTop = Math.min(m.y, m.y + m.h), h = Math.abs(m.h) * H;
-                  if (m.type === 'highlight') page.drawRectangle({ x, y: H - yTop * H - h, width: w, height: h, color: col, opacity: 0.35 });
-                  else page.drawRectangle({ x, y: H - yTop * H - h, width: w, height: h, borderColor: col, borderWidth: 2 });
-                } else if (m.type === 'text') {
-                  page.drawText(m.text.replace(/[^\x20-\x7E]/g, '?'), { x: m.x * W, y: (1 - m.y) * H, size: Math.max(10, W * 0.022), font, color: col });
-                }
+        edBtn('← Previous page', () => gotoPage(cur - 1)),
+        edBtn('Next page →', () => gotoPage(cur + 1)),
+        edBtn('Zoom out', async () => { zoom = Math.max(0.4, zoom / 1.25); await renderPage(); }),
+        edBtn('Zoom in', async () => { zoom = Math.min(4, zoom * 1.25); await renderPage(); }),
+        edBtn('Fit width', async () => { zoom = 1; await renderPage(); }),
+        edBtn('Undo', async () => {
+          if (!hist.length) { setStatus('Nothing to undo.'); return; }
+          redoStack.push(snapshot());
+          await restore(hist.pop());
+        }),
+        edBtn('Redo', async () => {
+          if (!redoStack.length) { setStatus('Nothing to redo.'); return; }
+          hist.push(snapshot());
+          await restore(redoStack.pop());
+        }),
+        edBtn('Delete selected edit', () => {
+          if (!needPdf()) return;
+          const e = curEntry();
+          if (selected < 0 || !e.marks[selected]) { setStatus('Select one of your edits first (Select / move tool).'); return; }
+          pushHist(); e.marks.splice(selected, 1); selected = -1; redraw();
+        }),
+        edBtn('Delete last edit on page', () => {
+          if (!needPdf()) return;
+          const e = curEntry();
+          if (!e.marks.length) { setStatus('No edits on this page.'); return; }
+          pushHist(); e.marks.pop(); selected = -1; redraw();
+        }),
+        edBtn('Clear this page', () => {
+          if (!needPdf()) return;
+          pushHist(); curEntry().marks = []; selected = -1; redraw();
+        }));
+      b.append(pageLabel, strip, scrollBox);
+      note('Thumbnails show the original pages (without your new marks). Tap a thumbnail to jump to that page. On touch screens, draw with one finger and use the zoom buttons — pinch zoom is not supported inside the page.');
+
+      heading('4. Page operations');
+      const afterStructural = async (msg) => {
+        selected = -1; pendingCrop = null;
+        await renderThumbs(); await renderPage();
+        if (msg) setStatus(msg);
+      };
+      edRow(b,
+        edBtn('Add blank page after this one', async () => {
+          if (!needPdf()) return;
+          pushHist();
+          const e = curEntry(), { DW, DH } = dispDims(e);
+          pages.splice(cur + 1, 0, { src: -1, w: DW, h: DH, ox: 0, oy: 0, origRot: 0, rot: 0, crop: null, marks: [] });
+          cur++;
+          await afterStructural('Blank page added. Draw or type on it like any other page.');
+        }),
+        edBtn('Duplicate this page', async () => {
+          if (!needPdf()) return;
+          pushHist();
+          pages.splice(cur + 1, 0, clone(curEntry()));
+          cur++;
+          await afterStructural('Page duplicated, including its edits.');
+        }),
+        edBtn('Delete this page', async () => {
+          if (!needPdf()) return;
+          if (pages.length === 1) { setStatus('This is the only page — a PDF needs at least one page.'); return; }
+          pushHist();
+          pages.splice(cur, 1);
+          cur = Math.min(cur, pages.length - 1);
+          await afterStructural('Page deleted. Undo can bring it back.');
+        }),
+        edBtn('Move page earlier', async () => {
+          if (!needPdf() || cur === 0) { if (pages.length) setStatus('This page is already first.'); return; }
+          pushHist();
+          [pages[cur - 1], pages[cur]] = [pages[cur], pages[cur - 1]];
+          cur--;
+          await afterStructural('Page moved earlier — now page ' + (cur + 1) + ' of ' + pages.length + '.');
+        }),
+        edBtn('Move page later', async () => {
+          if (!needPdf() || cur >= pages.length - 1) { if (pages.length) setStatus('This page is already last.'); return; }
+          pushHist();
+          [pages[cur + 1], pages[cur]] = [pages[cur], pages[cur + 1]];
+          cur++;
+          await afterStructural('Page moved later — now page ' + (cur + 1) + ' of ' + pages.length + '.');
+        }),
+        edBtn('Rotate page 90°', async () => {
+          if (!needPdf()) return;
+          pushHist();
+          const e = curEntry();
+          e.rot = ((e.rot || 0) + 90) % 360;
+          // Shapes rotate with the page content; text, notes, stamps and
+          // images stay upright at their rotated position.
+          const rotPt = (p) => [1 - p[1], p[0]];
+          for (const m of e.marks) {
+            if (m.points) m.points = m.points.map(rotPt);
+            else if (m.type === 'text') { const p = rotPt([m.x, m.y]); m.x = p[0]; m.y = p[1]; }
+            else {
+              const r = normRect(m);
+              const nx = 1 - (r.y + r.h), ny = r.x;
+              if (m.type === 'line' || m.type === 'arrow' || m.type === 'underline') {
+                const a = rotPt([m.x, m.y]), c = rotPt([m.x + m.w, m.y + m.h]);
+                m.x = a[0]; m.y = a[1]; m.w = c[0] - a[0]; m.h = c[1] - a[1];
+              } else { m.x = nx; m.y = ny; const t = m.w; m.w = Math.abs(m.h); m.h = Math.abs(t); }
+            }
+          }
+          if (e.crop) {
+            const r = e.crop;
+            e.crop = { x: 1 - (r.y + r.h), y: r.x, w: r.h, h: r.w };
+          }
+          await afterStructural('Page rotated. Shapes turned with the page; text, stamps and images stayed upright.');
+        }),
+        edBtn('Apply crop to this page', async () => {
+          if (!needPdf()) return;
+          if (!pendingCrop) { setStatus('Draw a box with the Crop box tool first.'); return; }
+          pushHist();
+          curEntry().crop = pendingCrop;
+          pendingCrop = null;
+          await afterStructural('Crop applied to this page. The hidden area is not deleted from the file, only hidden by the crop box.');
+        }),
+        edBtn('Remove crop from this page', async () => {
+          if (!needPdf()) return;
+          pushHist();
+          curEntry().crop = null; pendingCrop = null;
+          await afterStructural('Crop removed from this page.');
+        }));
+
+      heading('5. Fill form fields');
+      const formBox = el('div'); b.append(formBox);
+      const formNote = el('p', {}, 'Open a PDF to check for fillable form fields.');
+      formNote.style.opacity = '.85';
+      const flattenBox = el('input', { type: 'checkbox' });
+      const flattenLabel = el('label', {}, ' Flatten form on save (values become fixed text and can no longer be edited)');
+      flattenLabel.prepend ? flattenLabel.prepend(flattenBox) : flattenLabel.append(flattenBox);
+      const formFieldsBox = el('div');
+      formBox.append(formNote, flattenLabel, formFieldsBox);
+      const loadForm = async () => {
+        formFieldsBox.innerHTML = '';
+        for (const k of Object.keys(formVals)) delete formVals[k];
+        try {
+          const lib = await loadLib();
+          const doc = await lib.PDFDocument.load(origBytes.slice(), { ignoreEncryption: true });
+          const fields = doc.getForm().getFields();
+          const usable = fields.filter((f) =>
+            f instanceof lib.PDFTextField || f instanceof lib.PDFCheckBox ||
+            f instanceof lib.PDFRadioGroup || f instanceof lib.PDFDropdown ||
+            f instanceof lib.PDFOptionList);
+          if (!usable.length) {
+            formNote.textContent = fields.length
+              ? 'This PDF has form fields, but none of a type that can be filled here (for example signature fields). You can still sign with the signature tools above.'
+              : 'This PDF has no fillable form fields. You can still add text, notes and a signature on top of the page.';
+            return;
+          }
+          formNote.textContent = 'Found ' + usable.length + ' fillable field(s). Fill them here; values are written into the PDF when you save. If you add, delete, duplicate or reorder pages, the form is flattened on save so the values stay in place.';
+          for (const f of usable) {
+            const name = f.getName();
+            if (f instanceof lib.PDFCheckBox) {
+              const box = el('input', { type: 'checkbox' });
+              box.checked = f.isChecked();
+              formVals[name] = box.checked;
+              box.addEventListener('change', () => { formVals[name] = box.checked; });
+              const lab = el('label', {}, ' ' + name);
+              lab.prepend ? lab.prepend(box) : lab.append(box);
+              formFieldsBox.append(lab);
+            } else if (f instanceof lib.PDFTextField) {
+              const input = b5Field(formFieldsBox, name, { type: 'text', value: f.getText() || '' });
+              formVals[name] = input.value;
+              input.addEventListener('input', () => { formVals[name] = input.value; });
+            } else {
+              const opts = f.getOptions().map((o) => [o, o]);
+              const sel = b5Select(formFieldsBox, name, opts.length ? opts : [['', '(no options)']]);
+              const current = f instanceof lib.PDFRadioGroup ? f.getSelected() : (f.getSelected() || [])[0];
+              if (current && opts.some(([v]) => v === current)) sel.value = current;
+              formVals[name] = sel.value;
+              sel.addEventListener('change', () => { formVals[name] = sel.value; });
+            }
+          }
+        } catch (e) {
+          formNote.textContent = 'Form fields could not be read (' + e.message + '). You can still annotate and save; if the PDF is password-encrypted, form filling may not work.';
+        }
+      };
+
+      heading('6. Passwords');
+      note('Adding a password: this editor cannot password-protect a PDF. The free library used here (pdf-lib) has no encryption support, and pretending otherwise would leave your file unprotected — use a dedicated tool if you need a password on the saved file.');
+      note('Removing a password: if you opened the PDF with its password, “Save unlocked copy” re-saves it without asking again. This works reliably when the password only restricted printing/copying. If the file\u2019s contents themselves are encrypted with an opening password, the library cannot decrypt them and the copy may not open correctly — always check the downloaded copy before deleting the original. Only remove passwords from files you own or are allowed to edit.');
+
+      heading('7. Save');
+      const structural = () => pages.some((e, i) => e.src !== i);
+      const drawMarksPdf = async (lib, doc, page, e, fonts) => {
+        const { rgb, degrees } = lib;
+        const { DW, DH } = dispDims(e);
+        const R = totalRot(e);
+        const hex = (h) => {
+          const n = parseInt(String(h || '#000000').slice(1), 16);
+          return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+        };
+        for (const m of e.marks) {
+          const col = hex(m.color);
+          if (m.points) {
+            for (let i = 1; i < m.points.length; i++) {
+              const a = mapPt(e, m.points[i - 1][0], m.points[i - 1][1]);
+              const c = mapPt(e, m.points[i][0], m.points[i][1]);
+              page.drawLine({
+                start: { x: a[0], y: a[1] }, end: { x: c[0], y: c[1] },
+                thickness: m.width || 2, color: col,
+                opacity: m.type === 'highlight' ? 0.35 : 1,
+              });
+            }
+          } else if (m.type === 'rect' || m.type === 'cover') {
+            const r = normRect(m), pr = rectPdf(e, r.x, r.y, r.w, r.h);
+            if (m.type === 'cover') page.drawRectangle({ ...pr, color: rgb(1, 1, 1) });
+            else page.drawRectangle({ ...pr, borderColor: col, borderWidth: m.width || 2 });
+          } else if (m.type === 'ellipse') {
+            const r = normRect(m);
+            const c = mapPt(e, r.x + r.w / 2, r.y + r.h / 2);
+            const wPts = r.w * DW, hPts = r.h * DH;
+            page.drawEllipse({
+              x: c[0], y: c[1],
+              xScale: (R % 180 ? hPts : wPts) / 2,
+              yScale: (R % 180 ? wPts : hPts) / 2,
+              borderColor: col, borderWidth: m.width || 2,
+            });
+          } else if (m.type === 'line' || m.type === 'underline' || m.type === 'arrow') {
+            const a = mapPt(e, m.x, m.y), c = mapPt(e, m.x + m.w, m.y + m.h);
+            page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: c[0], y: c[1] }, thickness: m.width || 2, color: col });
+            if (m.type === 'arrow') {
+              const ang = Math.atan2(m.h * DH, m.w * DW), head = 12;
+              for (const da of [2.6, -2.6]) {
+                const hx = m.x + m.w + head * Math.cos(ang + da) / DW;
+                const hy = m.y + m.h + head * Math.sin(ang + da) / DH;
+                const hp = mapPt(e, hx, hy);
+                page.drawLine({ start: { x: c[0], y: c[1] }, end: { x: hp[0], y: hp[1] }, thickness: m.width || 2, color: col });
               }
             }
-            download(new Blob([await doc.save()], { type: 'application/pdf' }), edBase(file.name) + '-edited.pdf');
-            out.textContent = 'Done — your edited PDF has downloaded. Note: added text uses a standard font, so non-English characters may show as “?”.';
-          } catch (e) { out.textContent = 'Could not save: ' + e.message; }
-        }, true));
-      b.append(pageLabel, wrap, out);
-    } },
-  { id: 'image-editor', cat: 'Editors & Viewers', name: 'Image Editor', desc: 'Crop, rotate, filter, draw and add text or stickers to a photo, then export PNG or JPG.', page: 'image-editor', run: (b) => {
-      const out = b8Out(b); out.textContent = 'Open an image to start editing. Everything happens on this device.';
-      const canvas = el('canvas', { width: 640, height: 400 });
-      canvas.style.maxWidth = '100%'; canvas.style.height = 'auto'; canvas.style.border = '1px solid currentColor';
-      canvas.style.borderRadius = '8px'; canvas.style.touchAction = 'none';
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#888'; ctx.font = '20px sans-serif'; ctx.fillText('Your image will appear here', 180, 200);
-      let fileName = 'image', undoStack = [], preFilter = null, drag = null;
-      const toolSel = b5Select(b, 'Tool', [['draw', 'Draw'], ['crop', 'Crop (drag a box)'], ['text', 'Add text (click)'], ['sticker', 'Sticker (click)']]);
-      const color = b5Field(b, 'Draw / text colour', { type: 'color', value: '#d32f2f' });
-      const brush = b5Field(b, 'Brush size', { type: 'range', min: '1', max: '40', value: '5' });
-      const textIn = b5Field(b, 'Text to add', { type: 'text', placeholder: 'Type, choose “Add text”, then click the image' });
-      const stickerSel = b5Select(b, 'Sticker', [['★', 'Star ★'], ['♥', 'Heart ♥'], ['☺', 'Smile ☺'], ['✔', 'Tick ✔'], ['➤', 'Arrow ➤'], ['✿', 'Flower ✿']]);
-      const snap = () => { undoStack.push(canvas.toDataURL()); if (undoStack.length > 20) undoStack.shift(); };
-      const restore = (url) => new Promise((res) => { const i = new Image(); i.onload = () => { canvas.width = i.width; canvas.height = i.height; ctx.drawImage(i, 0, 0); res(); }; i.src = url; });
-      const bakeFilters = () => { preFilter = null; };
-      const filters = {};
-      for (const [key, label, min, max, val] of [['brightness', 'Brightness %', 20, 200, 100], ['contrast', 'Contrast %', 20, 200, 100], ['saturate', 'Saturation %', 0, 300, 100], ['grayscale', 'Grayscale %', 0, 100, 0], ['sepia', 'Sepia %', 0, 100, 0], ['hue-rotate', 'Hue shift (degrees)', 0, 360, 0]]) {
-        filters[key] = b5Field(b, label, { type: 'range', min: String(min), max: String(max), value: String(val) });
-        filters[key].addEventListener('input', async () => {
-          if (!preFilter) preFilter = canvas.toDataURL();
-          const keep = preFilter;
-          await restore(keep);
-          const tmp = el('canvas', { width: canvas.width, height: canvas.height });
-          tmp.getContext('2d').drawImage(canvas, 0, 0);
-          ctx.filter = Object.entries(filters).map(([k, input]) => k + '(' + input.value + (k === 'hue-rotate' ? 'deg' : '%') + ')').join(' ');
-          ctx.drawImage(tmp, 0, 0); ctx.filter = 'none';
-          preFilter = keep;
-        });
-      }
-      edDrop(b, 'image/*', 'Drag and drop an image here to edit it.', async (f) => {
+          } else if (m.type === 'text') {
+            String(m.text).split('\n').forEach((line, i) => {
+              const p = mapPt(e, m.x, m.y + i * m.size * 1.3 / DH);
+              page.drawText(sanitize(line), {
+                x: p[0], y: p[1], size: m.size,
+                font: m.bold ? fonts.bold : fonts.regular,
+                color: col, rotate: degrees(R),
+              });
+            });
+          } else if (m.type === 'note') {
+            const r = normRect(m), pr = rectPdf(e, r.x, r.y, r.w, r.h);
+            page.drawRectangle({ ...pr, color: rgb(1, 0.965, 0.72), borderColor: rgb(0.72, 0.64, 0.23), borderWidth: 1 });
+            const maxChars = Math.max(8, Math.floor(r.w * DW / (m.size * 0.52)));
+            wrapLines(m.text, maxChars).slice(0, 12).forEach((line, i) => {
+              const p = mapPt(e, r.x + 6 / DW, r.y + ((i + 1) * m.size * 1.3 + 2) / DH);
+              page.drawText(sanitize(line), {
+                x: p[0], y: p[1], size: m.size, font: fonts.regular,
+                color: rgb(0.2, 0.2, 0.2), rotate: degrees(R),
+              });
+            });
+          } else if (m.type === 'stamp') {
+            const r = normRect(m), pr = rectPdf(e, r.x, r.y, r.w, r.h);
+            page.drawRectangle({ ...pr, borderColor: col, borderWidth: 2 });
+            const text = sanitize(m.text);
+            const tw = fonts.bold.widthOfTextAtSize(text, m.size);
+            const p = mapPt(e, r.x + Math.max(0, (r.w * DW - tw) / 2) / DW, r.y + r.h / 2 + m.size * 0.35 / DH);
+            page.drawText(text, { x: p[0], y: p[1], size: m.size, font: fonts.bold, color: col, rotate: degrees(R) });
+          } else if (m.type === 'image') {
+            const r = normRect(m);
+            const bytes = Uint8Array.from(atob(m.dataUrl.split(',')[1]), (ch) => ch.charCodeAt(0));
+            const img = m.dataUrl.startsWith('data:image/jpeg') || m.dataUrl.startsWith('data:image/jpg')
+              ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
+            const anchor = mapPt(e, r.x, r.y + r.h); // displayed bottom-left
+            page.drawImage(img, {
+              x: anchor[0], y: anchor[1],
+              width: r.w * DW, height: r.h * DH,
+              rotate: degrees(R),
+            });
+          }
+        }
+      };
+      const save = async (unlockedOnly) => {
+        if (!file || !pages.length) { setStatus('Open a PDF first.'); return; }
         try {
-          const bmp = await createImageBitmap(f);
-          const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-          canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
-          ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-          fileName = edBase(f.name); undoStack = []; preFilter = null;
-          out.textContent = 'Image open (' + canvas.width + '×' + canvas.height + 'px' + (scale < 1 ? ', scaled down for smooth editing' : '') + '). Pick a tool above.';
-        } catch (e) { out.textContent = 'Could not open that image. Try a JPG, PNG or WebP file.'; }
+          setStatus('Saving…');
+          const lib = await loadLib();
+          const { PDFDocument, StandardFonts, degrees } = lib;
+          const src = await PDFDocument.load(origBytes.slice(), { ignoreEncryption: true });
+          if (unlockedOnly) {
+            download(new Blob([await src.save()], { type: 'application/pdf' }), edBase(file.name) + '-unlocked.pdf');
+            setStatus(passwordUsed
+              ? 'Unlocked copy downloaded. Please open it and check every page before relying on it — if the original was encrypted with an opening password, this copy may be unreadable, because the library cannot decrypt content.'
+              : 'Copy downloaded. This PDF did not need a password to open, so the copy is simply a re-saved version.');
+            return;
+          }
+          const isStructural = structural();
+          const warnings = [];
+          // Fill the form in the source document first, so values survive
+          // page copying; flatten when asked, or when pages are rearranged
+          // (copied pages cannot carry live form fields).
+          try {
+            const form = src.getForm();
+            let filled = 0;
+            for (const f of form.getFields()) {
+              const name = f.getName();
+              if (!(name in formVals)) continue;
+              try {
+                if (f instanceof lib.PDFCheckBox) { formVals[name] ? f.check() : f.uncheck(); filled++; }
+                else if (f instanceof lib.PDFTextField) { f.setText(String(formVals[name])); filled++; }
+                else if (f instanceof lib.PDFRadioGroup || f instanceof lib.PDFDropdown || f instanceof lib.PDFOptionList) {
+                  if (formVals[name]) { f.select(String(formVals[name])); filled++; }
+                }
+              } catch (err) { warnings.push('field “' + name + '” could not be filled'); }
+            }
+            if (filled && (flattenBox.checked || isStructural)) {
+              form.flatten();
+              if (isStructural && !flattenBox.checked) warnings.push('form was flattened because pages were added, removed or reordered');
+            } else if (filled) {
+              try { form.updateFieldAppearances(); } catch (err) { /* viewers regenerate */ }
+            }
+          } catch (err) {
+            if (Object.keys(formVals).length) warnings.push('form values could not be written (' + err.message + ')');
+          }
+          let doc, outPages;
+          if (!isStructural) {
+            doc = src;
+            outPages = doc.getPages();
+          } else {
+            doc = await PDFDocument.create();
+            outPages = [];
+            for (const e of pages) {
+              if (e.src < 0) { outPages.push(doc.addPage([e.w, e.h])); continue; }
+              // Copy one page at a time so a duplicated page gets its own
+              // copy instead of the same page object twice.
+              const [copied] = await doc.copyPages(src, [e.src]);
+              doc.addPage(copied);
+              outPages.push(copied);
+            }
+          }
+          const fonts = {
+            regular: await doc.embedFont(StandardFonts.Helvetica),
+            bold: await doc.embedFont(StandardFonts.HelveticaBold),
+          };
+          for (let i = 0; i < pages.length; i++) {
+            const e = pages[i], page = outPages[i];
+            page.setRotation(degrees(totalRot(e)));
+            if (e.crop) {
+              const pr = rectPdf(e, e.crop.x, e.crop.y, e.crop.w, e.crop.h);
+              page.setCropBox(pr.x, pr.y, pr.width, pr.height);
+              page.setMediaBox(pr.x, pr.y, pr.width, pr.height);
+            }
+            await drawMarksPdf(lib, doc, page, e, fonts);
+          }
+          if (pages.some((e) => e.crop)) warnings.push('cropped areas are hidden, not deleted from the file');
+          if (pages.some((e) => e.marks.some((m) => m.type === 'cover'))) warnings.push('cover-up boxes hide content visually but do not remove the underlying text');
+          if (passwordUsed) warnings.push('the original needed a password; check the saved file opens correctly, as encrypted content cannot be decrypted by this library');
+          download(new Blob([await doc.save()], { type: 'application/pdf' }), edBase(file.name) + '-edited.pdf');
+          setStatus('Done — your edited PDF has downloaded (' + pages.length + ' page(s)).' +
+            (warnings.length ? ' Please note: ' + warnings.join('; ') + '.' : '') +
+            ' Added text uses a standard font, so characters outside Latin script may show as “?”.');
+        } catch (e) {
+          setStatus('Could not save: ' + e.message + (passwordUsed
+            ? ' This often happens with password-encrypted PDFs, whose contents this library cannot decrypt.'
+            : ''));
+        }
+      };
+      edRow(b,
+        edBtn('Save edited PDF', () => save(false), true),
+        edBtn('Save unlocked copy (no edits)', () => save(true)));
+      b.append(saveMsg);
+      note('Limits, honestly: existing text cannot be retyped; cover-up and crop hide content without deleting it; a password cannot be added; sticky notes and stamps are drawn onto the page (not interactive PDF annotations); form signature fields cannot be filled. Everything else above — marks, signatures, images, page order, rotation, crop and form values — is written into the saved PDF.');
+
+      // ---- open ---------------------------------------------------------
+      edDrop(dropBox, 'application/pdf,.pdf', 'Drag and drop a PDF here to edit it.', async (f) => {
+        try {
+          setStatus('Opening…');
+          file = f;
+          origBytes = new Uint8Array(await f.arrayBuffer());
+          passwordUsed = false;
+          const pdfjs = await edPdfjs();
+          let password = '';
+          for (let attempt = 0; attempt < 4; attempt++) {
+            try {
+              pdf = await pdfjs.getDocument({
+                data: origBytes.slice(),
+                password: password || undefined,
+              }).promise;
+              break;
+            } catch (e) {
+              const needsPassword = e && (e.name === 'PasswordException' || e.code === 1 || e.code === 2);
+              if (!needsPassword || attempt === 3) throw e;
+              const entered = typeof prompt === 'function'
+                ? prompt(attempt === 0
+                  ? 'This PDF is password-protected. Enter its password to open it (used only on this device):'
+                  : 'That password did not work. Try again:')
+                : null;
+              if (!entered) throw new Error('a password is needed to open this PDF');
+              password = entered;
+              passwordUsed = true;
+            }
+          }
+          pages = [];
+          for (let i = 0; i < pdf.numPages; i++) {
+            const page = await pdf.getPage(i + 1);
+            const origRot = ((page.rotate || 0) % 360 + 360) % 360;
+            const view = page.view;
+            let w, h, ox = 0, oy = 0;
+            if (Array.isArray(view) && view.length === 4 && view[2] > view[0] && view[3] > view[1]) {
+              ox = view[0]; oy = view[1]; w = view[2] - view[0]; h = view[3] - view[1];
+            } else {
+              const vp = page.getViewport({ scale: 1 });
+              w = origRot % 180 ? vp.height : vp.width;
+              h = origRot % 180 ? vp.width : vp.height;
+            }
+            pages.push({ src: i, w, h, ox, oy, origRot, rot: 0, crop: null, marks: [] });
+          }
+          cur = 0; zoom = 1; selected = -1; pendingCrop = null; pendingImage = null;
+          hist = []; redoStack = [];
+          setTool('pen');
+          await renderThumbs();
+          await renderPage();
+          await loadForm();
+          setStatus('PDF open (' + pages.length + ' page(s)). Draw, highlight, add text, sign, reorder pages or fill the form, then press “Save edited PDF”.' +
+            (passwordUsed ? ' It was opened with a password — see the Passwords section before saving.' : ''));
+        } catch (e) {
+          pdf = null; pages = [];
+          pageLabel.textContent = 'No PDF open yet.';
+          setStatus('Could not open this PDF: ' + e.message);
+        }
       });
-      const pos = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * canvas.width, (e.clientY - r.top) / r.height * canvas.height]; };
+      setTool('pen');
+      updateLabel();
+    } },
+{ id: 'image-editor', cat: 'Editors & Viewers', name: 'Image Editor', desc: 'Edit a photo with layers, filters, crop, resize, drawing, text, shapes and stickers, then export PNG, JPG or WebP.', page: 'image-editor', run: (b) => {
+      // Advanced client-side image editor. Original code, no libraries.
+      // Model: a document (docW x docH) holding an ordered stack of basic
+      // layers (image / drawing / text / shape / sticker), bottom first.
+      // Everything is rendered locally on canvas; nothing is uploaded.
+      const out = b8Out(b);
+      let docW = 960, docH = 640, layers = [], selId = null, nextId = 1;
+      let fileName = 'image', undoStack = [], redoStack = [];
+      let cropRect = null, drag = null, tempShape = null, zoom = 'fit';
+      let pendingSticker = '⭐', gestureSnap = null;
+      const controls = {}, buttons = {};
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const defaultFilter = () => ({ brightness: 100, contrast: 100, saturate: 100, grayscale: 0, sepia: 0, hue: 0, blur: 0, invert: 0 });
+      const mkCanvas = (w, h) => el('canvas', { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
+      const cloneCanvas = (src) => { const c = mkCanvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };
+      const filterStr = (f) => 'brightness(' + f.brightness + '%) contrast(' + f.contrast + '%) saturate(' + f.saturate + '%) grayscale(' + f.grayscale + '%) sepia(' + f.sepia + '%) hue-rotate(' + f.hue + 'deg) blur(' + f.blur + 'px) invert(' + f.invert + '%)';
+      const say = (msg) => { out.textContent = msg; };
+
+      const canvas = el('canvas', { width: docW, height: docH, tabindex: '0', 'aria-label': 'Image editing canvas' });
+      canvas.style.display = 'block'; canvas.style.height = 'auto'; canvas.style.touchAction = 'none';
+      canvas.style.background = 'repeating-conic-gradient(rgba(127,127,127,.25) 0% 25%, transparent 0% 50%) 0 0/16px 16px';
+      const ctx = canvas.getContext('2d');
+
+      // ---------- layer model ----------
+      const addLayer = (layer, select) => {
+        layer.id = nextId++;
+        if (layer.visible == null) layer.visible = true;
+        if (layer.opacity == null) layer.opacity = 1;
+        if (layer.rot == null) layer.rot = 0;
+        if (layer.flipX == null) layer.flipX = 1;
+        if (layer.flipY == null) layer.flipY = 1;
+        layers.push(layer);
+        if (select !== false) selId = layer.id;
+        return layer;
+      };
+      const selected = () => layers.find((l) => l.id === selId) || null;
+      const firstImage = () => layers.find((l) => l.type === 'image') || null;
+      const centre = (l) => [l.x + l.w / 2, l.y + l.h / 2];
+      const measureText = (l) => {
+        ctx.font = (l.bold ? 'bold ' : '') + l.size + 'px ' + l.font;
+        const lines = String(l.text).split('\n');
+        l.w = Math.max(10, ...lines.map((s) => ctx.measureText(s || ' ').width));
+        l.h = Math.max(l.size, lines.length * l.size * 1.2);
+      };
+      const bounds = (l) => {
+        if (l.type === 'text') measureText(l);
+        const swap = ((l.rot % 180) + 180) % 180 !== 0;
+        const bw = swap ? l.h : l.w, bh = swap ? l.w : l.h;
+        const [cx, cy] = centre(l);
+        return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+      };
+
+      // ---------- rendering ----------
+      const shapePath = (c, l, x, y, w, h) => {
+        c.beginPath();
+        if (l.shape === 'ellipse') c.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+        else if (l.shape === 'line' || l.shape === 'arrow') {
+          const sx = l.dirX || 1, sy = l.dirY || 1;
+          const x1 = x + w / 2 - sx * w / 2, y1 = y + h / 2 - sy * h / 2;
+          const x2 = x + w / 2 + sx * w / 2, y2 = y + h / 2 + sy * h / 2;
+          c.moveTo(x1, y1); c.lineTo(x2, y2);
+          if (l.shape === 'arrow') {
+            const a = Math.atan2(y2 - y1, x2 - x1), head = clamp(Math.min(w, h) * 0.35, 10, 60);
+            c.moveTo(x2, y2); c.lineTo(x2 - head * Math.cos(a - 0.45), y2 - head * Math.sin(a - 0.45));
+            c.moveTo(x2, y2); c.lineTo(x2 - head * Math.cos(a + 0.45), y2 - head * Math.sin(a + 0.45));
+          }
+        } else if (l.shape === 'star') {
+          const cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
+          for (let i = 0; i < 10; i++) {
+            const r = i % 2 ? 0.45 : 1, a = -Math.PI / 2 + i * Math.PI / 5;
+            const px = cx + Math.cos(a) * rx * r, py = cy + Math.sin(a) * ry * r;
+            if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+          }
+          c.closePath();
+        } else if (l.shape === 'heart') {
+          const cx = x + w / 2, top = y + h * 0.32;
+          c.moveTo(cx, y + h);
+          c.bezierCurveTo(x - w * 0.08, y + h * 0.55, x + w * 0.08, y, cx, top);
+          c.bezierCurveTo(x + w * 0.92, y, x + w * 1.08, y + h * 0.55, cx, y + h);
+          c.closePath();
+        } else c.rect(x, y, w, h);
+      };
+      const drawLayer = (c, l) => {
+        c.save();
+        c.globalAlpha = clamp(l.opacity, 0, 1);
+        if (l.type === 'image' && l.filter) c.filter = filterStr(l.filter);
+        const [cx, cy] = centre(l);
+        c.translate(cx, cy); c.rotate(l.rot * Math.PI / 180); c.scale(l.flipX, l.flipY);
+        if (l.type === 'image' || l.type === 'draw') {
+          if (l.canvas) c.drawImage(l.canvas, -l.w / 2, -l.h / 2, l.w, l.h);
+        } else if (l.type === 'text') {
+          measureText(l);
+          c.font = (l.bold ? 'bold ' : '') + l.size + 'px ' + l.font;
+          c.textAlign = 'left'; c.textBaseline = 'top'; c.lineJoin = 'round';
+          String(l.text).split('\n').forEach((line, i) => {
+            const ty = -l.h / 2 + i * l.size * 1.2;
+            if (l.outline) { c.strokeStyle = l.outlineColor; c.lineWidth = Math.max(1, l.size / 10); c.strokeText(line, -l.w / 2, ty); }
+            c.fillStyle = l.color; c.fillText(line, -l.w / 2, ty);
+          });
+        } else if (l.type === 'sticker') {
+          c.font = l.size + 'px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+          c.fillText(l.emoji, 0, 0);
+        } else if (l.type === 'shape') {
+          shapePath(c, l, -l.w / 2, -l.h / 2, l.w, l.h);
+          if (l.filled && l.shape !== 'line' && l.shape !== 'arrow') {
+            if (l.gradient) {
+              const g = l.gradient.dir === 'vertical' ? c.createLinearGradient(0, -l.h / 2, 0, l.h / 2)
+                : l.gradient.dir === 'diagonal' ? c.createLinearGradient(-l.w / 2, -l.h / 2, l.w / 2, l.h / 2)
+                : c.createLinearGradient(-l.w / 2, 0, l.w / 2, 0);
+              g.addColorStop(0, l.gradient.c1); g.addColorStop(1, l.gradient.c2);
+              c.fillStyle = g;
+            } else c.fillStyle = l.color;
+            c.fill();
+          }
+          const strokeW = (l.shape === 'line' || l.shape === 'arrow') ? Math.max(2, l.lineWidth || 0) : l.lineWidth;
+          if (strokeW > 0) { c.strokeStyle = l.strokeColor || l.color; c.lineWidth = strokeW; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(); }
+        }
+        c.restore();
+      };
+      const drawComposite = (c) => { for (const l of layers) if (l.visible) drawLayer(c, l); };
+      const applyZoom = () => {
+        if (zoom === 'fit') { canvas.style.width = '100%'; canvas.style.maxWidth = '100%'; }
+        else { canvas.style.maxWidth = 'none'; canvas.style.width = Math.round(docW * zoom / 100) + 'px'; }
+      };
+      const render = () => {
+        if (canvas.width !== docW) canvas.width = docW;
+        if (canvas.height !== docH) canvas.height = docH;
+        ctx.clearRect(0, 0, docW, docH);
+        drawComposite(ctx);
+        if (tempShape) drawLayer(ctx, tempShape);
+        if (cropRect) {
+          const r = cropRect;
+          ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)';
+          ctx.fillRect(0, 0, docW, r.y); ctx.fillRect(0, r.y + r.h, docW, docH - r.y - r.h);
+          ctx.fillRect(0, r.y, r.x, r.h); ctx.fillRect(r.x + r.w, r.y, docW - r.x - r.w, r.h);
+          ctx.strokeStyle = '#ff9800'; ctx.lineWidth = Math.max(2, docW / 400);
+          ctx.strokeRect(r.x, r.y, r.w, r.h);
+          ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1;
+          for (const f of [1 / 3, 2 / 3]) {
+            ctx.beginPath(); ctx.moveTo(r.x + r.w * f, r.y); ctx.lineTo(r.x + r.w * f, r.y + r.h); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(r.x, r.y + r.h * f); ctx.lineTo(r.x + r.w, r.y + r.h * f); ctx.stroke();
+          }
+          ctx.restore();
+        } else {
+          const l = selected();
+          if (l && l.visible) {
+            const r = bounds(l);
+            ctx.save(); ctx.strokeStyle = '#ff9800'; ctx.lineWidth = Math.max(1.5, docW / 500);
+            ctx.setLineDash([8, 6]); ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.setLineDash([]);
+            ctx.fillStyle = '#ff9800';
+            const s = Math.max(6, docW / 120);
+            for (const [hx, hy] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]) ctx.fillRect(hx - s / 2, hy - s / 2, s, s);
+            ctx.restore();
+          }
+        }
+        applyZoom();
+      };
+
+      // ---------- history (undo / redo) ----------
+      const snapshot = () => JSON.stringify({
+        docW, docH, selId, nextId, fileName,
+        layers: layers.map((l) => Object.assign({}, l, { canvas: l.canvas ? l.canvas.toDataURL() : undefined })),
+      });
+      const restore = (snap) => new Promise((resolve) => {
+        const data = JSON.parse(snap);
+        docW = data.docW; docH = data.docH; selId = data.selId; nextId = data.nextId; fileName = data.fileName;
+        cropRect = null; tempShape = null;
+        let pending = data.layers.length;
+        layers = data.layers.map((l) => Object.assign({}, l, { canvas: undefined }));
+        if (!pending) { syncAll(); resolve(); return; }
+        data.layers.forEach((src, i) => {
+          if (!src.canvas) { if (--pending === 0) { syncAll(); resolve(); } return; }
+          const img = new Image();
+          img.onload = () => { const c = mkCanvas(img.width, img.height); c.getContext('2d').drawImage(img, 0, 0); layers[i].canvas = c; if (--pending === 0) { syncAll(); resolve(); } };
+          img.onerror = () => { layers[i].canvas = mkCanvas(1, 1); if (--pending === 0) { syncAll(); resolve(); } };
+          img.src = src.canvas;
+        });
+      });
+      const updateUndoBtns = () => {
+        if (buttons.undo) buttons.undo.disabled = !undoStack.length;
+        if (buttons.redo) buttons.redo.disabled = !redoStack.length;
+      };
+      const pushHistory = (snap) => {
+        undoStack.push(snap || snapshot());
+        if (undoStack.length > 25) undoStack.shift();
+        while (undoStack.length > 1 && undoStack.reduce((n, s) => n + s.length, 0) > 80000000) undoStack.shift();
+        redoStack = []; updateUndoBtns();
+      };
+      const beginGesture = () => { if (!gestureSnap) gestureSnap = snapshot(); };
+      const endGesture = () => { if (gestureSnap) { pushHistory(gestureSnap); gestureSnap = null; } };
+      const undo = async () => {
+        if (!undoStack.length) { say('Nothing to undo.'); return; }
+        redoStack.push(snapshot());
+        await restore(undoStack.pop()); updateUndoBtns(); say('Undone.');
+      };
+      const redo = async () => {
+        if (!redoStack.length) { say('Nothing to redo.'); return; }
+        undoStack.push(snapshot());
+        await restore(redoStack.pop()); updateUndoBtns(); say('Redone.');
+      };
+
+      // ---------- small UI builders (theme-inheriting, responsive) ----------
+      const section = (title, open) => {
+        const d = el('details');
+        d.style.border = '1px solid currentColor'; d.style.borderRadius = '10px';
+        d.style.padding = '.6rem .8rem'; d.style.margin = '.7rem 0';
+        if (open) d.open = true;
+        const s = el('summary', {}, title);
+        s.style.cursor = 'pointer'; s.style.fontWeight = 'bold';
+        const body = el('div'); d.append(s, body); b.append(d);
+        return body;
+      };
+      const note = (parent, text) => {
+        const p = el('p', {}, text); p.style.opacity = '.85'; p.style.margin = '.4rem 0';
+        parent.append(p); return p;
+      };
+      const slider = (parent, label, min, max, value, step) => {
+        const input = b5Field(parent, label, { type: 'range', min: String(min), max: String(max), value: String(value), step: String(step || 1) });
+        const val = el('span', {}, ' ' + value); val.style.opacity = '.8';
+        input.after ? input.after(val) : parent.append(val);
+        input.addEventListener('input', () => { val.textContent = ' ' + input.value; });
+        input._val = val;
+        return input;
+      };
+      const setSlider = (input, value) => { if (input) { input.value = value; if (input._val) input._val.textContent = ' ' + value; } };
+      const checkbox = (parent, label, checked) => {
+        const wrap = el('label'); wrap.style.display = 'flex'; wrap.style.gap = '.4rem';
+        wrap.style.alignItems = 'center'; wrap.style.margin = '.4rem 0';
+        const input = el('input', { type: 'checkbox' }); input.checked = !!checked;
+        wrap.append(input, el('span', {}, label)); parent.append(wrap);
+        return input;
+      };
+      const syncSizeFields = () => {
+        if (controls.resizeW) controls.resizeW.value = docW;
+        if (controls.resizeH) controls.resizeH.value = docH;
+        if (controls.resizePct) controls.resizePct.value = 100;
+      };
+      const syncAll = () => { syncSizeFields(); syncSelection(); render(); };
+
+      // ---------- open / blank ----------
+      const intro = el('p', {}, 'Open a photo, then edit it with layers, filters, crop, drawing, text, shapes and stickers. Everything runs on this device — your image is never uploaded.');
+      intro.style.opacity = '.9'; b.append(intro);
+      const openSec = section('1 · Open image', true);
+      const loadBitmap = async (file) => {
+        if (window.createImageBitmap) { try { return await createImageBitmap(file); } catch (e) { /* fall through */ } }
+        const url = URL.createObjectURL(file);
+        try {
+          const img = new Image(); img.src = url;
+          await img.decode();
+          return img;
+        } finally { setTimeout(() => URL.revokeObjectURL(url), 4000); }
+      };
+      const openImage = async (file, asLayer) => {
+        try {
+          const bmp = await loadBitmap(file);
+          const srcW = bmp.width, srcH = bmp.height;
+          if (!srcW || !srcH) throw new Error('empty');
+          pushHistory();
+          if (asLayer) {
+            const scale = Math.min(1, (docW * 0.9) / srcW, (docH * 0.9) / srcH, 2400 / Math.max(srcW, srcH));
+            const w = Math.round(srcW * scale), h = Math.round(srcH * scale);
+            const c = mkCanvas(w, h); c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+            addLayer({ type: 'image', name: edBase(file.name), canvas: c, x: (docW - w) / 2, y: (docH - h) / 2, w, h, filter: defaultFilter() });
+            say('Added “' + edBase(file.name) + '” as a new layer. Drag it with the Move tool, or scale it in the Layers section.');
+          } else {
+            const scale = Math.min(1, 2400 / Math.max(srcW, srcH));
+            docW = Math.round(srcW * scale); docH = Math.round(srcH * scale);
+            const c = mkCanvas(docW, docH); c.getContext('2d').drawImage(bmp, 0, 0, docW, docH);
+            layers = []; cropRect = null; fileName = edBase(file.name);
+            addLayer({ type: 'image', name: edBase(file.name), canvas: c, x: 0, y: 0, w: docW, h: docH, filter: defaultFilter() });
+            zoom = 'fit';
+            if (controls.exportName) controls.exportName.value = fileName + '-edited';
+            say('Image open (' + docW + '×' + docH + 'px' + (scale < 1 ? ', scaled down to a 2400px longest side for smooth editing' : '') + '). Pick a tool, or open the sections below.');
+          }
+          syncAll();
+        } catch (e) { say('Could not open that image. Try a JPG, PNG or WebP file.'); }
+      };
+      edDrop(openSec, 'image/*', 'Drag and drop an image here to edit it (this replaces the current canvas).', (f) => openImage(f, false));
+      controls.blankW = b5Field(openSec, 'New blank canvas width (px)', { type: 'number', value: '1200', min: '16', max: '8000' });
+      controls.blankH = b5Field(openSec, 'New blank canvas height (px)', { type: 'number', value: '800', min: '16', max: '8000' });
+      edRow(openSec, edBtn('Start blank canvas', () => {
+        const w = clamp(Math.round(+controls.blankW.value) || 1200, 16, 8000);
+        const h = clamp(Math.round(+controls.blankH.value) || 800, 16, 8000);
+        pushHistory(); docW = w; docH = h; layers = []; cropRect = null; fileName = 'image'; zoom = 'fit';
+        addLayer({ type: 'shape', name: 'Background', shape: 'rect', x: 0, y: 0, w, h, color: '#ffffff', strokeColor: '#ffffff', lineWidth: 0, filled: true });
+        syncAll(); say('Blank ' + w + '×' + h + 'px canvas ready. Add an image layer, text, shapes or drawing.');
+      }));
+
+      // ---------- toolbar + canvas ----------
+      const toolSec = section('2 · Canvas & tools', true);
+      controls.tool = b5Select(toolSec, 'Tool (drag / tap on the canvas)', [
+        ['move', 'Move / select layer'], ['draw', 'Draw'], ['eraser', 'Eraser'],
+        ['crop', 'Crop (drag a box)'], ['text', 'Add text (tap to place)'],
+        ['shape', 'Add shape (drag a box)'], ['sticker', 'Add sticker (tap to place)'],
+      ]);
+      controls.tool.addEventListener('change', () => {
+        if (controls.tool.value !== 'crop') cropRect = null;
+        render();
+        say({ move: 'Drag a layer to move it. Tap a layer to select it.', draw: 'Draw on the canvas. Strokes go on a Drawing layer.', eraser: 'Erase from the selected photo or drawing layer.', crop: 'Drag a box on the canvas, then press Apply crop below.', text: 'Type your text in section 6, then tap the canvas to place it.', shape: 'Choose a shape in section 6, then drag a box on the canvas.', sticker: 'Pick a sticker in section 6, then tap the canvas to place it.' }[controls.tool.value]);
+      });
+      buttons.undo = edBtn('↩ Undo', undo);
+      buttons.redo = edBtn('↪ Redo', redo);
+      const zoomRange = el('input', { type: 'range', min: '10', max: '300', value: '100', 'aria-label': 'Zoom preview percent' });
+      const zoomVal = el('span', {}, 'Fit');
+      zoomRange.addEventListener('input', () => { zoom = +zoomRange.value; zoomVal.textContent = zoom + '%'; applyZoom(); });
+      edRow(toolSec, buttons.undo, buttons.redo,
+        edBtn('Zoom: fit', () => { zoom = 'fit'; zoomVal.textContent = 'Fit'; applyZoom(); }),
+        edBtn('Zoom: 100%', () => { zoom = 100; zoomRange.value = 100; zoomVal.textContent = '100%'; applyZoom(); }),
+        el('span', {}, 'Zoom'), zoomRange, zoomVal);
+      const wrap = el('div');
+      wrap.style.overflow = 'auto'; wrap.style.maxHeight = '78vh';
+      wrap.style.border = '1px solid currentColor'; wrap.style.borderRadius = '8px';
+      wrap.append(canvas); toolSec.append(wrap);
+      note(toolSec, 'Zoom only changes the preview, never the exported size. The chequered area is transparent.');
+      b.append(out);
+
+      // ---------- layers ----------
+      const layerSec = section('3 · Layers', true);
+      note(layerSec, 'Top layer in the list is drawn on top. Select a layer to move it, change its opacity, filter it (photo layers) or edit it.');
+      controls.layerList = el('div'); layerSec.append(controls.layerList);
+      controls.layerInfo = note(layerSec, '');
+      controls.opacity = slider(layerSec, 'Selected layer opacity %', 0, 100, 100);
+      controls.opacity.addEventListener('input', () => {
+        const l = selected(); if (!l) return;
+        beginGesture(); l.opacity = +controls.opacity.value / 100; render();
+      });
+      controls.opacity.addEventListener('change', endGesture);
+      const scaleSelected = (factor) => {
+        const l = selected(); if (!l) { say('Select a layer first.'); return; }
+        pushHistory();
+        const [cx, cy] = centre(l);
+        l.w = Math.max(4, l.w * factor); l.h = Math.max(4, l.h * factor);
+        if (l.type === 'text' || l.type === 'sticker') l.size = clamp(l.size * factor, 6, 2000);
+        if (l.type === 'shape') l.lineWidth = clamp((l.lineWidth || 0) * factor, 0, 200);
+        l.x = cx - l.w / 2; l.y = cy - l.h / 2;
+        syncSelection(); render(); say('Scaled “' + l.name + '”.');
+      };
+      edRow(layerSec,
+        edBtn('Scale −10%', () => scaleSelected(0.9)),
+        edBtn('Scale +10%', () => scaleSelected(1.1)),
+        edBtn('Duplicate layer', () => {
+          const l = selected(); if (!l) { say('Select a layer first.'); return; }
+          pushHistory();
+          const copy = Object.assign({}, l, { name: l.name + ' copy', x: l.x + 24, y: l.y + 24, filter: l.filter ? Object.assign({}, l.filter) : undefined, gradient: l.gradient ? Object.assign({}, l.gradient) : undefined, canvas: l.canvas ? cloneCanvas(l.canvas) : undefined });
+          delete copy.id; addLayer(copy); syncSelection(); render(); say('Duplicated “' + l.name + '”.');
+        }),
+        edBtn('Flatten all layers', () => {
+          if (!layers.length) return;
+          pushHistory();
+          const c = mkCanvas(docW, docH); drawComposite(c.getContext('2d'));
+          layers = []; addLayer({ type: 'image', name: 'Flattened image', canvas: c, x: 0, y: 0, w: docW, h: docH, filter: defaultFilter() });
+          syncAll(); say('All visible layers merged into one photo layer. Undo brings the layers back.');
+        }));
+      edDrop(layerSec, 'image/*', 'Drag and drop an image here to add it as a new layer on top.', (f) => openImage(f, true));
+
+      const renderLayerList = () => {
+        const list = controls.layerList; list.textContent = '';
+        if (!layers.length) { list.append(el('p', {}, 'No layers yet. Open an image or start a blank canvas.')); return; }
+        [...layers].reverse().forEach((l) => {
+          const idx = layers.indexOf(l);
+          const row = el('div');
+          row.style.display = 'flex'; row.style.gap = '.35rem'; row.style.alignItems = 'center';
+          row.style.margin = '.3rem 0'; row.style.flexWrap = 'wrap';
+          const nameBtn = edBtn((l.id === selId ? '● ' : '○ ') + l.name + ' (' + l.type + ')', () => { selId = l.id; syncSelection(); render(); });
+          nameBtn.style.flex = '1 1 140px'; nameBtn.style.textAlign = 'left';
+          if (l.id === selId) nameBtn.style.fontWeight = 'bold';
+          const eye = edBtn(l.visible ? '👁' : '—', () => { pushHistory(); l.visible = !l.visible; syncSelection(); render(); });
+          eye.setAttribute('aria-label', (l.visible ? 'Hide ' : 'Show ') + l.name);
+          eye.setAttribute('title', l.visible ? 'Hide layer' : 'Show layer');
+          const up = edBtn('↑', () => {
+            if (idx >= layers.length - 1) { say('“' + l.name + '” is already on top.'); return; }
+            pushHistory(); layers.splice(idx, 1); layers.splice(idx + 1, 0, l); syncSelection(); render();
+          });
+          up.setAttribute('aria-label', 'Move ' + l.name + ' up');
+          const down = edBtn('↓', () => {
+            if (idx <= 0) { say('“' + l.name + '” is already at the bottom.'); return; }
+            pushHistory(); layers.splice(idx, 1); layers.splice(idx - 1, 0, l); syncSelection(); render();
+          });
+          down.setAttribute('aria-label', 'Move ' + l.name + ' down');
+          const del = edBtn('🗑', () => {
+            pushHistory(); layers.splice(idx, 1);
+            if (selId === l.id) selId = layers.length ? layers[layers.length - 1].id : null;
+            syncSelection(); render(); say('Deleted layer “' + l.name + '”. Undo restores it.');
+          });
+          del.setAttribute('aria-label', 'Delete ' + l.name);
+          row.append(nameBtn, eye, up, down, del);
+          list.append(row);
+        });
+      };
+
+      // ---------- filters ----------
+      const filterSec = section('4 · Filters & presets', false);
+      note(filterSec, 'Filters apply to the selected photo layer (if another layer is selected, the first photo layer is used). They stay editable until you flatten or export.');
+      const FILTER_DEFS = [
+        ['brightness', 'Brightness %', 0, 200], ['contrast', 'Contrast %', 0, 200],
+        ['saturate', 'Saturation %', 0, 300], ['grayscale', 'Grayscale %', 0, 100],
+        ['sepia', 'Sepia %', 0, 100], ['hue', 'Hue shift (degrees)', 0, 360],
+        ['blur', 'Blur (px)', 0, 20], ['invert', 'Invert %', 0, 100],
+      ];
+      controls.filters = {};
+      const filterTarget = () => {
+        const l = selected();
+        if (l && l.type === 'image') return l;
+        const img = firstImage();
+        if (img && (!l || l.id !== img.id)) { selId = img.id; syncSelection(); }
+        return img;
+      };
+      for (const [key, label, min, max] of FILTER_DEFS) {
+        const input = slider(filterSec, label, min, max, defaultFilter()[key]);
+        controls.filters[key] = input;
+        input.addEventListener('input', () => {
+          const value = +input.value;
+          const target = filterTarget();
+          if (!target) { say('Open an image first — there is no photo layer to filter.'); return; }
+          beginGesture();
+          if (!target.filter) target.filter = defaultFilter();
+          target.filter[key] = value; setSlider(input, value); render();
+        });
+        input.addEventListener('change', endGesture);
+      }
+      const PRESETS = {
+        Normal: {}, Vivid: { saturate: 160, contrast: 115, brightness: 105 },
+        Mono: { grayscale: 100, contrast: 115 }, Vintage: { sepia: 55, saturate: 80, contrast: 95, brightness: 105 },
+        Cool: { hue: 15, saturate: 110, brightness: 102 }, Warm: { sepia: 30, saturate: 125, brightness: 106 },
+        Dramatic: { contrast: 145, saturate: 85, brightness: 92 }, Soft: { brightness: 112, contrast: 88, saturate: 90, blur: 1 },
+        Fade: { brightness: 115, contrast: 75, saturate: 70 }, Invert: { invert: 100 },
+      };
+      edRow(filterSec, ...Object.keys(PRESETS).map((name) => edBtn(name, () => {
+        const target = filterTarget();
+        if (!target) { say('Open an image first — there is no photo layer to filter.'); return; }
+        pushHistory();
+        target.filter = Object.assign(defaultFilter(), PRESETS[name]);
+        syncSelection(); render(); say('Preset “' + name + '” applied to “' + target.name + '”. Fine-tune with the sliders.');
+      })));
+
+      // ---------- crop / resize / rotate ----------
+      const sizeSec = section('5 · Crop, resize, rotate & flip', false);
+      controls.cropAspect = b5Select(sizeSec, 'Crop aspect ratio', [
+        ['free', 'Free'], ['1', 'Square 1:1'], ['1.3333', '4:3'], ['1.5', '3:2'],
+        ['1.7778', '16:9'], ['0.5625', '9:16 (story / reel)'], ['0.75', '3:4'], ['0.6667', '2:3'],
+      ]);
+      const applyCrop = () => {
+        if (!cropRect || cropRect.w < 8 || cropRect.h < 8) { say('Choose the Crop tool and drag a box on the canvas first.'); return; }
+        pushHistory();
+        const r = { x: Math.round(cropRect.x), y: Math.round(cropRect.y), w: Math.round(cropRect.w), h: Math.round(cropRect.h) };
+        for (const l of layers) { l.x -= r.x; l.y -= r.y; }
+        docW = r.w; docH = r.h; cropRect = null;
+        syncAll(); say('Cropped to ' + docW + '×' + docH + 'px. Layers outside the crop are kept — move them back or Undo.');
+      };
+      edRow(sizeSec,
+        edBtn('Centre crop box to aspect', () => {
+          const ratio = controls.cropAspect.value === 'free' ? 1 : +controls.cropAspect.value;
+          let w = docW, h = w / ratio;
+          if (h > docH) { h = docH; w = h * ratio; }
+          cropRect = { x: (docW - w) / 2, y: (docH - h) / 2, w, h };
+          controls.tool.value = 'crop'; render();
+          say('Crop box set to ' + Math.round(w) + '×' + Math.round(h) + 'px in the centre. Drag to redraw it, or press Apply crop.');
+        }),
+        edBtn('Apply crop', applyCrop, true),
+        edBtn('Cancel crop', () => { cropRect = null; render(); say('Crop cancelled.'); }));
+      controls.resizeW = b5Field(sizeSec, 'Resize width (px)', { type: 'number', min: '1', max: '8000', value: String(docW) });
+      controls.resizeH = b5Field(sizeSec, 'Resize height (px)', { type: 'number', min: '1', max: '8000', value: String(docH) });
+      controls.lockAspect = checkbox(sizeSec, 'Keep aspect ratio when resizing', true);
+      controls.resizeW.addEventListener('input', () => {
+        if (controls.lockAspect.checked && +controls.resizeW.value > 0) controls.resizeH.value = Math.max(1, Math.round(+controls.resizeW.value * docH / docW));
+      });
+      controls.resizeH.addEventListener('input', () => {
+        if (controls.lockAspect.checked && +controls.resizeH.value > 0) controls.resizeW.value = Math.max(1, Math.round(+controls.resizeH.value * docW / docH));
+      });
+      controls.resizePct = b5Field(sizeSec, 'Or resize by percent (%)', { type: 'number', min: '1', max: '800', value: '100' });
+      const resizeDoc = (newW, newH) => {
+        newW = Math.round(newW); newH = Math.round(newH);
+        if (!(newW >= 1 && newH >= 1)) { say('Enter a valid size in pixels.'); return; }
+        if (newW > 8000 || newH > 8000 || newW * newH > 40000000) { say('That size is too large for smooth in-browser editing (max 8000px per side, 40 megapixels).'); return; }
+        pushHistory();
+        const sx = newW / docW, sy = newH / docH;
+        for (const l of layers) {
+          const [cx, cy] = centre(l);
+          const swap = ((l.rot % 180) + 180) % 180 !== 0;
+          l.w = Math.max(1, l.w * (swap ? sy : sx)); l.h = Math.max(1, l.h * (swap ? sx : sy));
+          if (l.type === 'text' || l.type === 'sticker') l.size = clamp(l.size * (sx + sy) / 2, 6, 2000);
+          if (l.type === 'shape') l.lineWidth = clamp((l.lineWidth || 0) * (sx + sy) / 2, 0, 200);
+          l.x = cx * sx - l.w / 2; l.y = cy * sy - l.h / 2;
+        }
+        docW = newW; docH = newH; cropRect = null;
+        syncAll(); say('Resized to ' + docW + '×' + docH + 'px.');
+      };
+      edRow(sizeSec,
+        edBtn('Apply resize (px)', () => resizeDoc(+controls.resizeW.value, +controls.resizeH.value), true),
+        edBtn('Apply resize (%)', () => {
+          const pct = +controls.resizePct.value;
+          if (!(pct > 0)) { say('Enter a percent above 0.'); return; }
+          resizeDoc(docW * pct / 100, docH * pct / 100);
+        }));
+      const bakeDrawLayer = (l, transform) => {
+        const c = mkCanvas(docW, docH), cc = c.getContext('2d');
+        transform(cc);
+        cc.drawImage(l.canvas, l.x, l.y, l.w, l.h);
+        l.canvas = c; l.x = 0; l.y = 0; l.w = docW; l.h = docH; l.rot = 0; l.flipX = 1; l.flipY = 1;
+      };
+      const rotateDoc = (dir) => {
+        pushHistory();
+        const oldW = docW, oldH = docH;
+        docW = oldH; docH = oldW;
+        for (const l of layers) {
+          if (l.type === 'draw' && l.canvas) {
+            bakeDrawLayer(l, (cc) => { cc.translate(docW / 2, docH / 2); cc.rotate(dir * Math.PI / 2); cc.translate(-oldW / 2, -oldH / 2); });
+          } else {
+            const [cx, cy] = centre(l);
+            const ncx = dir > 0 ? oldH - cy : cy, ncy = dir > 0 ? cx : oldW - cx;
+            l.rot = ((l.rot + dir * 90) % 360 + 360) % 360;
+            l.x = ncx - l.w / 2; l.y = ncy - l.h / 2;
+          }
+        }
+        cropRect = null; syncAll(); say('Rotated ' + (dir > 0 ? '90° clockwise' : '90° anti-clockwise') + '. Now ' + docW + '×' + docH + 'px.');
+      };
+      const flipDoc = (axis) => {
+        pushHistory();
+        for (const l of layers) {
+          if (l.type === 'draw' && l.canvas) {
+            bakeDrawLayer(l, (cc) => {
+              if (axis === 'h') { cc.translate(docW, 0); cc.scale(-1, 1); }
+              else { cc.translate(0, docH); cc.scale(1, -1); }
+            });
+          } else {
+            const [cx, cy] = centre(l);
+            if (axis === 'h') { l.flipX *= -1; l.x = docW - cx - l.w / 2; }
+            else { l.flipY *= -1; l.y = docH - cy - l.h / 2; }
+          }
+        }
+        cropRect = null; syncAll(); say(axis === 'h' ? 'Flipped sideways (mirror).' : 'Flipped vertically.');
+      };
+      edRow(sizeSec,
+        edBtn('Rotate 90° left', () => rotateDoc(-1)),
+        edBtn('Rotate 90° right', () => rotateDoc(1)),
+        edBtn('Flip sideways', () => flipDoc('h')),
+        edBtn('Flip vertical', () => flipDoc('v')));
+
+      // ---------- draw / text / shape / sticker ----------
+      const addSec = section('6 · Draw, text, shapes & stickers', false);
+      controls.brushColor = b5Field(addSec, 'Brush / eraser colour (draw only)', { type: 'color', value: '#d32f2f' });
+      controls.brushSize = slider(addSec, 'Brush size (px)', 1, 120, 6);
+      note(addSec, 'Draw adds strokes to a Drawing layer on top. Eraser removes pixels from the selected photo or drawing layer (transparent where erased).');
+      edRow(addSec,
+        edBtn('Use Draw tool', () => { controls.tool.value = 'draw'; controls.tool.dispatchEvent(new Event('change')); }),
+        edBtn('Use Eraser tool', () => { controls.tool.value = 'eraser'; controls.tool.dispatchEvent(new Event('change')); }));
+
+      controls.textIn = b5Field(addSec, 'Text', { type: 'text', placeholder: 'Type text, then Add or tap the canvas with the text tool' });
+      controls.textSize = slider(addSec, 'Text size (px)', 10, 400, 64);
+      controls.textColor = b5Field(addSec, 'Text colour', { type: 'color', value: '#ffffff' });
+      controls.textFont = b5Select(addSec, 'Font', [
+        ['sans-serif', 'Sans-serif'], ['Georgia, serif', 'Georgia (serif)'], ['"Times New Roman", serif', 'Times New Roman'],
+        ['Verdana, sans-serif', 'Verdana'], ['"Courier New", monospace', 'Courier (typewriter)'],
+        ['Impact, sans-serif', 'Impact (poster)'], ['cursive', 'Cursive / handwriting'], ['fantasy', 'Fantasy / display'],
+      ]);
+      controls.textBold = checkbox(addSec, 'Bold text', true);
+      controls.textOutline = checkbox(addSec, 'Text outline (helps on busy photos)', true);
+      controls.outlineColor = b5Field(addSec, 'Outline colour', { type: 'color', value: '#000000' });
+      const textLayerFromControls = (x, y) => ({
+        type: 'text', name: 'Text: ' + controls.textIn.value.trim().slice(0, 24),
+        text: controls.textIn.value.trim(), size: +controls.textSize.value,
+        color: controls.textColor.value, font: controls.textFont.value,
+        bold: controls.textBold.checked, outline: controls.textOutline.checked,
+        outlineColor: controls.outlineColor.value, x, y, w: 100, h: +controls.textSize.value,
+      });
+      const addTextAt = (x, y) => {
+        if (!controls.textIn.value.trim()) { say('Type the text first, then add it.'); return; }
+        pushHistory();
+        const l = addLayer(textLayerFromControls(x, y));
+        measureText(l);
+        if (x == null) { l.x = (docW - l.w) / 2; l.y = (docH - l.h) / 2; }
+        syncSelection(); render();
+        say('Text layer added. Drag it with the Move tool; use Scale in Layers to resize it.');
+      };
+      edRow(addSec,
+        edBtn('Add text layer (centre)', () => addTextAt(null, null), true),
+        edBtn('Apply to selected text', () => {
+          const l = selected();
+          if (!l || l.type !== 'text') { say('Select a text layer first (in the Layers list).'); return; }
+          if (!controls.textIn.value.trim()) { say('Type the text first.'); return; }
+          pushHistory();
+          Object.assign(l, textLayerFromControls(l.x, l.y), { id: l.id });
+          measureText(l); syncSelection(); render(); say('Text layer updated.');
+        }));
+
+      controls.shapeKind = b5Select(addSec, 'Shape', [
+        ['rect', 'Rectangle'], ['ellipse', 'Ellipse / circle'], ['line', 'Line'],
+        ['arrow', 'Arrow'], ['star', 'Star'], ['heart', 'Heart'],
+      ]);
+      controls.shapeColor = b5Field(addSec, 'Shape fill colour', { type: 'color', value: '#1976d2' });
+      controls.shapeStroke = b5Field(addSec, 'Shape outline colour', { type: 'color', value: '#0d47a1' });
+      controls.shapeLine = slider(addSec, 'Shape outline width (px, 0 = none)', 0, 60, 4);
+      controls.shapeFilled = checkbox(addSec, 'Filled shape', true);
+      const shapeLayerFromControls = (x, y, w, h, dirX, dirY) => ({
+        type: 'shape', name: controls.shapeKind.options[controls.shapeKind.selectedIndex].text,
+        shape: controls.shapeKind.value, x, y, w, h, dirX: dirX || 1, dirY: dirY || 1,
+        color: controls.shapeColor.value, strokeColor: controls.shapeStroke.value,
+        lineWidth: +controls.shapeLine.value, filled: controls.shapeFilled.checked,
+      });
+      edRow(addSec,
+        edBtn('Add shape layer (centre)', () => {
+          pushHistory();
+          const w = Math.min(320, docW * 0.4), h = Math.min(240, docH * 0.4);
+          addLayer(shapeLayerFromControls((docW - w) / 2, (docH - h) / 2, w, h));
+          syncSelection(); render(); say('Shape layer added. Drag it with the Move tool.');
+        }, true),
+        edBtn('Apply to selected shape', () => {
+          const l = selected();
+          if (!l || l.type !== 'shape') { say('Select a shape layer first (in the Layers list).'); return; }
+          pushHistory();
+          Object.assign(l, shapeLayerFromControls(l.x, l.y, l.w, l.h, l.dirX, l.dirY), { id: l.id, gradient: undefined });
+          syncSelection(); render(); say('Shape layer updated.');
+        }));
+
+      controls.stickerSize = slider(addSec, 'Sticker size (px)', 24, 500, 120);
+      controls.stickerSize.addEventListener('input', () => {
+        const l = selected();
+        if (l && l.type === 'sticker') {
+          beginGesture();
+          const [cx, cy] = centre(l);
+          l.size = +controls.stickerSize.value; l.w = l.size; l.h = l.size;
+          l.x = cx - l.w / 2; l.y = cy - l.h / 2; render();
+        }
+      });
+      controls.stickerSize.addEventListener('change', endGesture);
+      const addStickerAt = (emoji, x, y) => {
+        pushHistory();
+        const size = +controls.stickerSize.value;
+        const l = addLayer({ type: 'sticker', name: 'Sticker ' + emoji, emoji, size, x: x - size / 2, y: y - size / 2, w: size, h: size });
+        syncSelection(); render();
+        say('Sticker added. Drag it with the Move tool.');
+        return l;
+      };
+      const stickerRow = el('div');
+      stickerRow.style.display = 'flex'; stickerRow.style.flexWrap = 'wrap'; stickerRow.style.gap = '.35rem'; stickerRow.style.margin = '.5rem 0';
+      for (const emoji of ['😀', '😎', '❤️', '⭐', '🔥', '👍', '🎉', '🌸', '🐱', '🐶', '🚀', '⚽', '🎵', '✈️', '🌈', '☀️', '🌙', '💯', '✅', '❌', '💡', '📌', '🎁', '🏆']) {
+        const btn = edBtn(emoji, () => { pendingSticker = emoji; addStickerAt(emoji, docW / 2, docH / 2); });
+        btn.style.fontSize = '1.35rem'; btn.setAttribute('aria-label', 'Add sticker ' + emoji);
+        stickerRow.append(btn);
+      }
+      addSec.append(el('label', {}, 'Stickers (tap to add in the centre, then drag)'), stickerRow);
+      note(addSec, 'Stickers use your device emoji font, so their exact look can differ on other devices.');
+
+      // ---------- background blur & frame ----------
+      const bgSec = section('7 · Background blur & frame', false);
+      note(bgSec, 'Simple background blur: it blurs the selected photo layer and keeps a sharp oval in the centre. It does not detect people or subjects — centre your subject first (crop / move) for the best result.');
+      controls.bgBlur = slider(bgSec, 'Background blur strength (px)', 2, 60, 18);
+      edRow(bgSec, edBtn('Apply background blur', () => {
+        const target = filterTarget();
+        if (!target || !target.canvas) { say('Open an image first — there is no photo layer to blur.'); return; }
+        pushHistory();
+        const src = target.canvas, s = +controls.bgBlur.value;
+        const result = mkCanvas(src.width, src.height), rc = result.getContext('2d');
+        rc.filter = 'blur(' + s + 'px)';
+        rc.drawImage(src, -s, -s, src.width + 2 * s, src.height + 2 * s);
+        rc.filter = 'none';
+        const sharp = mkCanvas(src.width, src.height), sc = sharp.getContext('2d');
+        sc.drawImage(src, 0, 0);
+        sc.globalCompositeOperation = 'destination-in';
+        sc.save();
+        sc.translate(src.width / 2, src.height / 2);
+        sc.scale(src.width * 0.38, src.height * 0.38);
+        const g = sc.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.72, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        sc.fillStyle = g; sc.fillRect(-1, -1, 2, 2);
+        sc.restore();
+        rc.drawImage(sharp, 0, 0);
+        target.canvas = result;
+        syncSelection(); render();
+        say('Background blurred on “' + target.name + '” with a sharp centre oval. Undo restores the original.');
+      }, true));
+      controls.framePad = b5Field(bgSec, 'Frame padding (px on every side)', { type: 'number', min: '0', max: '1000', value: '60' });
+      controls.frameMode = b5Select(bgSec, 'Frame background', [['solid', 'Solid colour'], ['gradient', 'Gradient']]);
+      controls.frameC1 = b5Field(bgSec, 'Frame colour / gradient start', { type: 'color', value: '#111111' });
+      controls.frameC2 = b5Field(bgSec, 'Gradient end colour', { type: 'color', value: '#1976d2' });
+      controls.frameDir = b5Select(bgSec, 'Gradient direction', [['horizontal', 'Horizontal'], ['vertical', 'Vertical'], ['diagonal', 'Diagonal']]);
+      edRow(bgSec, edBtn('Add frame padding', () => {
+        const pad = clamp(Math.round(+controls.framePad.value) || 0, 0, 1000);
+        if (!pad) { say('Enter a frame padding above 0px.'); return; }
+        if (docW + 2 * pad > 8000 || docH + 2 * pad > 8000) { say('That frame would make the image too large (max 8000px per side).'); return; }
+        pushHistory();
+        for (const l of layers) { l.x += pad; l.y += pad; }
+        docW += 2 * pad; docH += 2 * pad; cropRect = null;
+        const bg = {
+          type: 'shape', name: 'Frame background', shape: 'rect', x: 0, y: 0, w: docW, h: docH,
+          color: controls.frameC1.value, strokeColor: controls.frameC1.value, lineWidth: 0, filled: true,
+          gradient: controls.frameMode.value === 'gradient'
+            ? { c1: controls.frameC1.value, c2: controls.frameC2.value, dir: controls.frameDir.value } : undefined,
+        };
+        bg.id = nextId++; bg.visible = true; bg.opacity = 1; bg.rot = 0; bg.flipX = 1; bg.flipY = 1;
+        layers.unshift(bg); selId = bg.id;
+        syncAll();
+        say('Frame added (' + pad + 'px ' + controls.frameMode.value + ' padding). It is the bottom layer — select it in Layers to change opacity or delete it.');
+      }, true));
+
+      // ---------- export ----------
+      const exportSec = section('8 · Export', true);
+      controls.exportFormat = b5Select(exportSec, 'Format', [
+        ['image/png', 'PNG (best quality, keeps transparency)'],
+        ['image/jpeg', 'JPG (smaller file, white background)'],
+        ['image/webp', 'WebP (small file, keeps transparency)'],
+      ]);
+      controls.exportQuality = slider(exportSec, 'Quality % (JPG / WebP only)', 10, 100, 92);
+      controls.exportName = b5Field(exportSec, 'File name (without extension)', { type: 'text', value: 'edited-image' });
+      note(exportSec, 'Export renders every visible layer at ' + 'the full canvas size. Hidden layers are left out.');
+      edRow(exportSec, edBtn('Download image', () => {
+        const type = controls.exportFormat.value;
+        const ext = type === 'image/jpeg' ? 'jpg' : type.split('/')[1];
+        const name = (controls.exportName.value.trim() || fileName + '-edited').replace(/[\\/:*?"<>|]/g, '-');
+        const c = mkCanvas(docW, docH), cc = c.getContext('2d');
+        if (type === 'image/jpeg') { cc.fillStyle = '#ffffff'; cc.fillRect(0, 0, docW, docH); }
+        drawComposite(cc);
+        c.toBlob((blob) => {
+          if (!blob) { say('Export failed in this browser. Try PNG instead.'); return; }
+          download(blob, name + '.' + ext);
+          say('Downloaded ' + name + '.' + ext + ' — ' + docW + '×' + docH + 'px, ' + (blob.size / 1024).toFixed(1) + ' KB.');
+        }, type, +controls.exportQuality.value / 100);
+      }, true));
+
+      // ---------- selection sync ----------
+      function syncSelection() {
+        renderLayerList();
+        const l = selected();
+        if (controls.layerInfo) {
+          controls.layerInfo.textContent = l
+            ? 'Selected: ' + l.name + ' (' + l.type + '), ' + Math.round(bounds(l).w) + '×' + Math.round(bounds(l).h) + 'px, canvas ' + docW + '×' + docH + 'px, ' + layers.length + ' layer(s).'
+            : 'No layer selected. Canvas ' + docW + '×' + docH + 'px.';
+        }
+        if (l) setSlider(controls.opacity, Math.round(l.opacity * 100));
+        if (l && l.type === 'image' && controls.filters) {
+          const f = l.filter || defaultFilter();
+          for (const key of Object.keys(controls.filters)) setSlider(controls.filters[key], f[key]);
+        }
+        if (l && l.type === 'text' && controls.textIn) {
+          controls.textIn.value = l.text; setSlider(controls.textSize, l.size);
+          controls.textColor.value = l.color; controls.textFont.value = l.font;
+          controls.textBold.checked = !!l.bold; controls.textOutline.checked = !!l.outline;
+          controls.outlineColor.value = l.outlineColor;
+        }
+        if (l && l.type === 'shape' && controls.shapeKind && !l.gradient) {
+          controls.shapeKind.value = l.shape; controls.shapeColor.value = l.color;
+          controls.shapeStroke.value = l.strokeColor || l.color;
+          setSlider(controls.shapeLine, l.lineWidth || 0); controls.shapeFilled.checked = !!l.filled;
+        }
+        if (l && l.type === 'sticker') setSlider(controls.stickerSize, l.size);
+      }
+
+      // ---------- pointer interaction (mouse + touch) ----------
+      const pos = (e) => {
+        const r = canvas.getBoundingClientRect();
+        return [(e.clientX - r.left) / r.width * docW, (e.clientY - r.top) / r.height * docH];
+      };
+      const hitLayer = (x, y) => {
+        const pad = Math.max(6, docW / 100);
+        for (let i = layers.length - 1; i >= 0; i--) {
+          const l = layers[i];
+          if (!l.visible || l.type === 'draw') continue;
+          const r = bounds(l);
+          if (x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad) return l;
+        }
+        return null;
+      };
+      const ensureDrawLayer = () => {
+        const top = layers[layers.length - 1];
+        if (top && top.type === 'draw' && top.visible) { selId = top.id; return top; }
+        const l = addLayer({ type: 'draw', name: 'Drawing', canvas: mkCanvas(docW, docH), x: 0, y: 0, w: docW, h: docH });
+        syncSelection();
+        return l;
+      };
+      const strokeSegment = (l, x1, y1, x2, y2, erase) => {
+        const c = l.canvas.getContext('2d');
+        const kx = l.canvas.width / l.w, ky = l.canvas.height / l.h;
+        c.save();
+        c.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
+        c.strokeStyle = controls.brushColor.value;
+        c.lineWidth = Math.max(1, +controls.brushSize.value * kx);
+        c.lineCap = 'round'; c.lineJoin = 'round';
+        c.beginPath();
+        c.moveTo((x1 - l.x) * kx, (y1 - l.y) * ky);
+        c.lineTo((x2 - l.x) * kx, (y2 - l.y) * ky);
+        c.stroke(); c.restore();
+      };
       canvas.addEventListener('pointerdown', (e) => {
-        bakeFilters(); snap();
-        const [x, y] = pos(e); const t = toolSel.value;
-        if (t === 'text') {
-          if (!textIn.value.trim()) { out.textContent = 'Type the text first, then click where it should go.'; return; }
-          ctx.fillStyle = color.value; ctx.font = 'bold ' + Math.max(18, canvas.width * 0.045) + 'px sans-serif';
-          ctx.fillText(textIn.value.trim(), x, y);
-        } else if (t === 'sticker') {
-          ctx.font = Math.max(28, canvas.width * 0.09) + 'px sans-serif'; ctx.fillStyle = color.value;
-          ctx.fillText(stickerSel.value, x, y);
-        } else { drag = { t, x, y, last: [x, y] }; canvas.setPointerCapture(e.pointerId); }
+        e.preventDefault();
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+        const [x, y] = pos(e), tool = controls.tool.value;
+        if (tool === 'text') { addTextAt(x, y); return; }
+        if (tool === 'sticker') { addStickerAt(pendingSticker, x, y); return; }
+        if (tool === 'move') {
+          const hit = hitLayer(x, y);
+          if (hit && hit.id !== selId) { selId = hit.id; syncSelection(); }
+          const l = selected();
+          if (!l) { say('No layer to move. Open an image or add a layer first.'); return; }
+          drag = { kind: 'move', layer: l, startX: x, startY: y, origX: l.x, origY: l.y, snap: snapshot(), moved: false };
+          render();
+        } else if (tool === 'draw') {
+          pushHistory();
+          const l = ensureDrawLayer();
+          drag = { kind: 'draw', layer: l, last: [x, y] };
+          strokeSegment(l, x, y, x + 0.01, y + 0.01, false);
+          render();
+        } else if (tool === 'eraser') {
+          let l = selected();
+          if (!l || (l.type !== 'draw' && l.type !== 'image')) {
+            l = [...layers].reverse().find((v) => v.type === 'draw' || v.type === 'image') || null;
+            if (l) { selId = l.id; syncSelection(); }
+          }
+          if (!l || !l.canvas) { say('Nothing to erase — open an image or draw something first.'); return; }
+          if (l.rot || l.flipX < 0 || l.flipY < 0) { say('This layer is rotated or flipped, so erasing would land in the wrong place. Flatten the layers first, then erase.'); return; }
+          pushHistory();
+          drag = { kind: 'erase', layer: l, last: [x, y] };
+          strokeSegment(l, x, y, x + 0.01, y + 0.01, true);
+          render();
+        } else if (tool === 'crop') {
+          drag = { kind: 'crop', startX: x, startY: y };
+          cropRect = { x, y, w: 0, h: 0 };
+          render();
+        } else if (tool === 'shape') {
+          drag = { kind: 'shape', startX: x, startY: y };
+        }
       });
       canvas.addEventListener('pointermove', (e) => {
         if (!drag) return;
+        e.preventDefault();
         const [x, y] = pos(e);
-        if (drag.t === 'draw') {
-          ctx.strokeStyle = color.value; ctx.lineWidth = Number(brush.value); ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.moveTo(drag.last[0], drag.last[1]); ctx.lineTo(x, y); ctx.stroke();
-          drag.last = [x, y];
-        } else { drag.x2 = x; drag.y2 = y; }
-      });
-      canvas.addEventListener('pointerup', async () => {
-        if (!drag) return;
-        if (drag.t === 'crop' && drag.x2 != null) {
-          const x = Math.min(drag.x, drag.x2), y = Math.min(drag.y, drag.y2);
-          const w = Math.abs(drag.x2 - drag.x), h = Math.abs(drag.y2 - drag.y);
-          if (w > 8 && h > 8) {
-            const tmp = el('canvas', { width: Math.round(w), height: Math.round(h) });
-            tmp.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
-            canvas.width = tmp.width; canvas.height = tmp.height; ctx.drawImage(tmp, 0, 0);
-            out.textContent = 'Cropped to ' + canvas.width + '×' + canvas.height + 'px. Undo brings the full image back.';
-          } else out.textContent = 'Drag a bigger box to crop.';
+        if (drag.kind === 'move') {
+          const dx = x - drag.startX, dy = y - drag.startY;
+          if (!drag.moved && Math.hypot(dx, dy) > 2) { pushHistory(drag.snap); drag.moved = true; }
+          if (drag.moved) { drag.layer.x = drag.origX + dx; drag.layer.y = drag.origY + dy; render(); }
+        } else if (drag.kind === 'draw' || drag.kind === 'erase') {
+          strokeSegment(drag.layer, drag.last[0], drag.last[1], x, y, drag.kind === 'erase');
+          drag.last = [x, y]; render();
+        } else if (drag.kind === 'crop') {
+          let w = x - drag.startX, h = y - drag.startY;
+          const ratio = controls.cropAspect.value === 'free' ? 0 : +controls.cropAspect.value;
+          if (ratio) h = Math.abs(w) / ratio * (h < 0 ? -1 : 1);
+          cropRect = {
+            x: clamp(Math.min(drag.startX, drag.startX + w), 0, docW),
+            y: clamp(Math.min(drag.startY, drag.startY + h), 0, docH),
+            w: Math.min(Math.abs(w), docW), h: Math.min(Math.abs(h), docH),
+          };
+          cropRect.w = Math.min(cropRect.w, docW - cropRect.x);
+          cropRect.h = Math.min(cropRect.h, docH - cropRect.y);
+          render();
+        } else if (drag.kind === 'shape') {
+          const w = Math.abs(x - drag.startX), h = Math.abs(y - drag.startY);
+          tempShape = shapeLayerFromControls(Math.min(x, drag.startX), Math.min(y, drag.startY), Math.max(w, 1), Math.max(h, 1), x >= drag.startX ? 1 : -1, y >= drag.startY ? 1 : -1);
+          tempShape.visible = true; tempShape.opacity = 0.85; tempShape.rot = 0; tempShape.flipX = 1; tempShape.flipY = 1;
+          render();
         }
-        drag = null;
       });
-      const transform = (fn) => { bakeFilters(); snap(); fn(); };
-      edRow(b,
-        edBtn('Rotate 90°', () => transform(() => { const tmp = el('canvas', { width: canvas.height, height: canvas.width }); const c = tmp.getContext('2d'); c.translate(tmp.width / 2, tmp.height / 2); c.rotate(Math.PI / 2); c.drawImage(canvas, -canvas.width / 2, -canvas.height / 2); canvas.width = tmp.width; canvas.height = tmp.height; ctx.drawImage(tmp, 0, 0); })),
-        edBtn('Flip sideways', () => transform(() => { const tmp = el('canvas', { width: canvas.width, height: canvas.height }); const c = tmp.getContext('2d'); c.translate(tmp.width, 0); c.scale(-1, 1); c.drawImage(canvas, 0, 0); ctx.drawImage(tmp, 0, 0); })),
-        edBtn('Apply filters', () => { bakeFilters(); out.textContent = 'Filters applied. Move a slider again to adjust further, or Undo to go back.'; }),
-        edBtn('Undo', async () => { const prev = undoStack.pop(); if (prev) { await restore(prev); preFilter = null; out.textContent = 'Undone.'; } else out.textContent = 'Nothing to undo.'; }),
-        edBtn('Download PNG', () => canvas.toBlob((blob) => { if (blob) download(blob, fileName + '-edited.png'); }, 'image/png'), true),
-        edBtn('Download JPG', () => canvas.toBlob((blob) => { if (blob) download(blob, fileName + '-edited.jpg'); }, 'image/jpeg', 0.92)));
-      b.append(canvas, out);
+      const endPointer = (e) => {
+        if (!drag) return;
+        const finished = drag; drag = null;
+        if (finished.kind === 'move' && finished.moved) {
+          syncSelection(); render();
+          say('Moved “' + finished.layer.name + '”.');
+        } else if (finished.kind === 'crop') {
+          if (cropRect && cropRect.w > 8 && cropRect.h > 8) {
+            say('Crop box: ' + Math.round(cropRect.w) + '×' + Math.round(cropRect.h) + 'px. Press Apply crop in section 5, or drag again to redraw.');
+          } else { cropRect = null; render(); say('Drag a bigger box to crop.'); }
+        } else if (finished.kind === 'shape') {
+          if (tempShape && tempShape.w > 6 && tempShape.h > 6) {
+            pushHistory();
+            addLayer(tempShape);
+            say('Shape layer added. Drag it with the Move tool.');
+          } else say('Drag a bigger box to add the shape, or use Add shape layer in section 6.');
+          tempShape = null; syncSelection(); render();
+        } else if (finished.kind === 'draw' || finished.kind === 'erase') {
+          syncSelection(); render();
+        }
+      };
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
+      b.addEventListener('keydown', (e) => {
+        const tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+      });
+
+      // ---------- initial state ----------
+      addLayer({ type: 'shape', name: 'Background', shape: 'rect', x: 0, y: 0, w: docW, h: docH, color: '#ffffff', strokeColor: '#ffffff', lineWidth: 0, filled: true });
+      controls.exportName.value = 'edited-image';
+      syncAll(); updateUndoBtns();
+      say('Open an image above to start editing, or draw and add text on this blank canvas. Everything happens on this device.');
     } },
   { id: 'code-editor', cat: 'Editors & Viewers', name: 'Text / Code Editor', desc: 'Write code with line numbers, syntax colours, find & replace, then download the file.', page: 'code-editor', run: (b) => {
       const lang = b5Select(b, 'Language (for colours and file type)', [['js', 'JavaScript (.js)'], ['html', 'HTML (.html)'], ['css', 'CSS (.css)'], ['py', 'Python (.py)'], ['json', 'JSON (.json)'], ['txt', 'Plain text (.txt)'], ['md', 'Markdown (.md)'], ['c', 'C / C++ (.c)'], ['java', 'Java (.java)']]);
@@ -6887,157 +8544,1075 @@ const EDITORS = [
         }, true));
       b.append(video, out);
     } },
-  { id: 'docx-viewer-editor', cat: 'Editors & Viewers', name: 'DOCX Viewer & Editor', desc: 'Open a Word .docx, edit the text with basic formatting, export HTML or text.', page: 'docx-viewer-editor', run: (b) => {
+  { id: 'docx-viewer-editor', cat: 'Editors & Viewers', name: 'DOCX Viewer & Editor', desc: 'Open a Word .docx or start blank, edit rich text with formatting, export DOCX, HTML or text.', page: 'docx-viewer-editor', run: (b) => {
       const out = b8Out(b);
-      out.textContent = 'Open a .docx file. This is a light editor for reading and fixing text — not a full replacement for Microsoft Word.';
-      const doc = edViewerBox(b); doc.contentEditable = 'true'; doc.style.minHeight = '220px';
-      doc.innerHTML = '<p style="opacity:.6">Your document will appear here. You can click and type to edit it.</p>';
+      out.textContent = 'Open a .docx file, or click New blank document and start writing. This is a light editor for reading, writing and fixing text — not a full replacement for Microsoft Word. Everything runs in your browser; nothing is uploaded.';
+      // __DOCX_PURE_START__
+      const docxEsc = (s) => String(s == null ? '' : s)
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      function docxRunXml(run, linkIds) {
+        const props = (run.b ? '<w:b/>' : '') + (run.i ? '<w:i/>' : '') +
+          (run.s ? '<w:strike/>' : '') + (run.u ? '<w:u w:val="single"/>' : '');
+        const preserve = /^\s|\s$|\s{2,}/.test(run.text) ? ' xml:space="preserve"' : '';
+        const inner = '<w:r>' + (props ? '<w:rPr>' + props + '</w:rPr>' : '') +
+          '<w:t' + preserve + '>' + docxEsc(run.text) + '</w:t></w:r>';
+        if (run.link && linkIds && linkIds[run.link]) {
+          return '<w:hyperlink r:id="' + linkIds[run.link] + '">' + inner + '</w:hyperlink>';
+        }
+        return inner;
+      }
+      function docxParaXml(block, linkIds) {
+        const style = { h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', h4: 'Heading3', h5: 'Heading3', h6: 'Heading3', quote: 'Quote' }[block.type];
+        let pPr = '';
+        if (style) pPr += '<w:pStyle w:val="' + style + '"/>';
+        if (block.list) {
+          pPr += '<w:numPr><w:ilvl w:val="' + Math.min(8, block.level || 0) + '"/><w:numId w:val="' + (block.list === 'number' ? 2 : 1) + '"/></w:numPr>';
+        }
+        if (block.align && ['center', 'right', 'both'].includes(block.align)) pPr += '<w:jc w:val="' + block.align + '"/>';
+        const runs = (block.runs || []).filter((r) => r.text !== '').map((r) => docxRunXml(r, linkIds)).join('');
+        return '<w:p>' + (pPr ? '<w:pPr>' + pPr + '</w:pPr>' : '') + runs + '</w:p>';
+      }
+      function docxBlockXml(block, linkIds) {
+        if (block.type !== 'table') return docxParaXml(block, linkIds);
+        const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
+          .map((edge) => '<w:' + edge + ' w:val="single" w:sz="4" w:space="0" w:color="999999"/>').join('');
+        const rows = (block.rows || []).map((row) => '<w:tr>' + row.map((cell) =>
+          '<w:tc>' + (cell.length ? cell.map((cb) => docxBlockXml(cb, linkIds)).join('') : '<w:p/>') + '</w:tc>').join('') + '</w:tr>').join('');
+        return '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>' + borders + '</w:tblBorders></w:tblPr>' + rows + '</w:tbl>';
+      }
+      // blocks: [{type:'p'|'h1'..'h6'|'quote'|'table', runs:[{text,b,i,u,s,link}], list, level, align, rows}]
+      function docxPackage(blocks) {
+        const linkIds = {}; let nextId = 10;
+        const scan = (list) => {
+          for (const block of list || []) {
+            for (const run of block.runs || []) {
+              if (run.link && !linkIds[run.link]) linkIds[run.link] = 'rId' + nextId++;
+            }
+            if (block.type === 'table') for (const row of block.rows || []) for (const cell of row) scan(cell);
+          }
+        };
+        scan(blocks);
+        const body = (blocks.length ? blocks : [{ type: 'p', runs: [] }]).map((bl) => docxBlockXml(bl, linkIds)).join('');
+        const documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>' + body +
+          '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
+          '</w:body></w:document>';
+        const stylesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>' +
+          '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
+          '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="160"/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style>' +
+          '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="300" w:after="120"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>' +
+          '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="100"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style>' +
+          '<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>' +
+          '</w:styles>';
+        const lvl = (fmt, text) => '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="' + fmt + '"/><w:lvlText w:val="' + text + '"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>' +
+          '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="' + fmt + '"/><w:lvlText w:val="' + text + '"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>' +
+          '<w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="' + fmt + '"/><w:lvlText w:val="' + text + '"/><w:pPr><w:ind w:left="2160" w:hanging="360"/></w:pPr></w:lvl>';
+        const numberingXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:abstractNum w:abstractNumId="0">' + lvl('bullet', '•') + '</w:abstractNum>' +
+          '<w:abstractNum w:abstractNumId="1">' + lvl('decimal', '%1.') + '</w:abstractNum>' +
+          '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' +
+          '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>';
+        const linkRels = Object.entries(linkIds).map(([url, id]) =>
+          '<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' + docxEsc(url) + '" TargetMode="External"/>').join('');
+        return {
+          '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+            '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+            '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>',
+          '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+          'word/document.xml': documentXml,
+          'word/styles.xml': stylesXml,
+          'word/numbering.xml': numberingXml,
+          'word/_rels/document.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' +
+            linkRels + '</Relationships>',
+        };
+      }
+      // __DOCX_PURE_END__
+      const doc = edViewerBox(b);
+      doc.contentEditable = 'true'; doc.style.minHeight = '260px'; doc.style.lineHeight = '1.6';
+      doc.innerHTML = '<h1>Untitled document</h1><p>Start writing here, or open a .docx file below. Use the toolbar for headings, bold, lists and links.</p>';
       let fileName = 'document';
-      const cmd = (c, v) => () => { document.execCommand(c, false, v || null); doc.focus(); };
+      const stats = el('p'); stats.style.fontSize = '.92rem';
+      const updateStats = () => {
+        const text = doc.innerText.replace(/\u00a0/g, ' ').trim();
+        const words = text ? text.split(/\s+/).length : 0;
+        const chars = text.replace(/\s/g, '').length;
+        const sentences = (text.match(/[^.!?]+[.!?]+/g) || []).length;
+        stats.textContent = words + ' word(s) · ' + chars + ' character(s) without spaces · ' + sentences + ' sentence(s) · about ' + Math.max(1, Math.round(words / 200)) + ' minute(s) to read.';
+      };
+      doc.addEventListener('input', updateStats);
+      const cmd = (c, v) => () => { doc.focus(); document.execCommand(c, false, v || null); updateStats(); };
+      edRow(b,
+        edBtn('New blank document', () => {
+          doc.innerHTML = '<h1>Untitled document</h1><p><br></p>';
+          fileName = 'document'; updateStats(); doc.focus();
+          out.textContent = 'Blank document ready. Write, format with the toolbar, then download as DOCX, HTML or text.';
+        }),
+        edBtn('Undo', cmd('undo')), edBtn('Redo', cmd('redo')));
       edRow(b,
         edBtn('Bold', cmd('bold')), edBtn('Italic', cmd('italic')), edBtn('Underline', cmd('underline')),
-        edBtn('Heading', cmd('formatBlock', 'H2')), edBtn('Normal text', cmd('formatBlock', 'P')),
-        edBtn('Bullet list', cmd('insertUnorderedList')), edBtn('Numbered list', cmd('insertOrderedList')));
+        edBtn('Strikethrough', cmd('strikeThrough')),
+        edBtn('Heading 1', cmd('formatBlock', 'H1')), edBtn('Heading 2', cmd('formatBlock', 'H2')),
+        edBtn('Heading 3', cmd('formatBlock', 'H3')), edBtn('Normal text', cmd('formatBlock', 'P')),
+        edBtn('Quote', cmd('formatBlock', 'BLOCKQUOTE')));
+      edRow(b,
+        edBtn('Bullet list', cmd('insertUnorderedList')), edBtn('Numbered list', cmd('insertOrderedList')),
+        edBtn('Align left', cmd('justifyLeft')), edBtn('Centre', cmd('justifyCenter')),
+        edBtn('Align right', cmd('justifyRight')), edBtn('Justify', cmd('justifyFull')),
+        edBtn('Add link', () => {
+          const url = prompt('Link address (https://… or mailto:…):', 'https://');
+          if (!url) return;
+          if (!/^(https?:\/\/|mailto:|tel:)/i.test(url.trim())) { out.textContent = 'That link was not added — only http, https, mailto and tel links are allowed.'; return; }
+          doc.focus(); document.execCommand('createLink', false, url.trim()); updateStats();
+        }),
+        edBtn('Remove formatting', cmd('removeFormat')));
       edDrop(b, '.docx', 'Drag and drop a Word .docx file here.', async (f) => {
         try {
           out.textContent = 'Opening document…';
           const r = await edDocxHtml(f);
           doc.innerHTML = r.html || '<p>(No readable text found in this document.)</p>';
           fileName = edBase(f.name);
-          const words = doc.textContent.trim() ? doc.textContent.trim().split(/\s+/).length : 0;
-          out.textContent = 'Document open: about ' + words + ' word(s). Headings, bold, lists and tables are kept; exact fonts, page layout, headers/footers and images may differ from Word.' + (r.warnings ? ' ' + r.warnings + ' part(s) could not be converted exactly.' : '');
+          updateStats();
+          out.textContent = 'Document open. Headings, bold, italic, lists, links and tables are kept for editing; exact fonts, page layout, headers/footers and text boxes may differ from Word, and pictures are shown here but are not included in the DOCX export (use HTML export to keep them).' + (r.warnings ? ' ' + r.warnings + ' part(s) could not be converted exactly.' : '');
         } catch (e) { out.textContent = 'Could not open this file: ' + e.message + ' Old .doc files and password-protected documents are not supported.'; }
       });
+      const findInput = el('input', { type: 'text', placeholder: 'Find text…' });
+      const replaceInput = el('input', { type: 'text', placeholder: 'Replace with…' });
+      edRow(b, findInput, replaceInput, edBtn('Replace all', () => {
+        const needle = findInput.value;
+        if (!needle) { out.textContent = 'Type the text to find first.'; return; }
+        let count = 0;
+        const walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        for (const node of nodes) {
+          if (node.nodeValue.includes(needle)) {
+            count += node.nodeValue.split(needle).length - 1;
+            node.nodeValue = node.nodeValue.split(needle).join(replaceInput.value);
+          }
+        }
+        updateStats();
+        out.textContent = count
+          ? 'Replaced ' + count + ' occurrence(s). Matches that span across formatting (for example half bold) are not found — check those by eye.'
+          : 'No matches found for "' + needle + '".';
+      }));
+      const safeLink = (href) => (/^(https?:\/\/|mailto:|tel:)/i.test(String(href || '').trim()) ? String(href).trim() : '');
+      const collectRuns = (node, fmt, runs) => {
+        for (const child of node.childNodes) {
+          if (child.nodeType === 3) {
+            if (child.nodeValue) runs.push({ text: child.nodeValue.replace(/\u00a0/g, ' '), ...fmt });
+            continue;
+          }
+          if (child.nodeType !== 1) continue;
+          const tag = child.tagName.toLowerCase();
+          if (tag === 'br') { runs.push({ text: ' ', ...fmt }); continue; }
+          if (tag === 'img') {
+            const alt = child.getAttribute('alt');
+            runs.push({ text: alt ? '[Image: ' + alt + ']' : '[Image]', ...fmt });
+            continue;
+          }
+          const next = { ...fmt };
+          if (tag === 'b' || tag === 'strong') next.b = true;
+          if (tag === 'i' || tag === 'em') next.i = true;
+          if (tag === 'u') next.u = true;
+          if (tag === 's' || tag === 'strike' || tag === 'del') next.s = true;
+          if (tag === 'a') { const href = safeLink(child.getAttribute('href')); if (href) { next.link = href; next.u = true; } }
+          collectRuns(child, next, runs);
+        }
+        return runs;
+      };
+      const alignOf = (node) => {
+        const a = (node.style && node.style.textAlign) || node.getAttribute && node.getAttribute('align') || '';
+        return { center: 'center', right: 'right', justify: 'both' }[String(a).toLowerCase()] || '';
+      };
+      const blocksFrom = (root) => {
+        const blocks = [];
+        const walkList = (listNode, kind, level) => {
+          for (const li of listNode.children) {
+            if (li.tagName.toLowerCase() !== 'li') continue;
+            const cloneRuns = [];
+            for (const child of li.childNodes) {
+              const t = child.nodeType === 1 ? child.tagName.toLowerCase() : '';
+              if (t === 'ul' || t === 'ol') continue;
+              const holder = el('span'); holder.append(child.cloneNode(true));
+              collectRuns(holder, {}, cloneRuns);
+            }
+            blocks.push({ type: 'p', list: kind, level, runs: cloneRuns });
+            for (const child of li.children) {
+              const t = child.tagName.toLowerCase();
+              if (t === 'ul') walkList(child, 'bullet', level + 1);
+              if (t === 'ol') walkList(child, 'number', level + 1);
+            }
+          }
+        };
+        const walk = (node) => {
+          for (const child of node.childNodes) {
+            if (child.nodeType === 3) {
+              if (child.nodeValue.trim()) blocks.push({ type: 'p', runs: [{ text: child.nodeValue }] });
+              continue;
+            }
+            if (child.nodeType !== 1) continue;
+            const tag = child.tagName.toLowerCase();
+            if (/^h[1-6]$/.test(tag)) blocks.push({ type: tag, align: alignOf(child), runs: collectRuns(child, {}, []) });
+            else if (tag === 'p' || tag === 'div') {
+              const hasBlock = [...child.children].some((c) => /^(p|div|ul|ol|table|h[1-6]|blockquote)$/.test(c.tagName.toLowerCase()));
+              if (hasBlock) walk(child);
+              else blocks.push({ type: 'p', align: alignOf(child), runs: collectRuns(child, {}, []) });
+            }
+            else if (tag === 'blockquote') {
+              const inner = [...child.children].filter((c) => /^(p|div)$/.test(c.tagName.toLowerCase()));
+              if (inner.length) inner.forEach((p) => blocks.push({ type: 'quote', runs: collectRuns(p, {}, []) }));
+              else blocks.push({ type: 'quote', runs: collectRuns(child, {}, []) });
+            }
+            else if (tag === 'ul') walkList(child, 'bullet', 0);
+            else if (tag === 'ol') walkList(child, 'number', 0);
+            else if (tag === 'table') {
+              const rows = [];
+              child.querySelectorAll(':scope > tbody > tr, :scope > thead > tr, :scope > tr').forEach((tr) => {
+                const cells = [];
+                tr.querySelectorAll(':scope > td, :scope > th').forEach((td) => {
+                  const cellBlocks = blocksFrom(td);
+                  cells.push(cellBlocks.length ? cellBlocks : [{ type: 'p', runs: collectRuns(td, {}, []) }]);
+                });
+                if (cells.length) rows.push(cells);
+              });
+              if (rows.length) blocks.push({ type: 'table', rows });
+            }
+            else if (tag === 'hr') blocks.push({ type: 'p', runs: [{ text: '— — —' }] });
+            else if (tag === 'pre') blocks.push({ type: 'p', runs: [{ text: child.textContent }] });
+            else walk(child);
+          }
+        };
+        walk(root);
+        return blocks.filter((bl) => bl.type === 'table' || (bl.runs || []).some((r) => r.text.trim() !== '') || bl.list);
+      };
       edRow(b,
-        edBtn('Download as HTML', () => {
-          const html = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>' + edEsc(fileName) + '</title><style>body{font-family:Georgia,serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6}table{border-collapse:collapse}td,th{border:1px solid #999;padding:.3rem .6rem}</style></head><body>\n' + doc.innerHTML + '\n</body></html>';
-          download(new Blob([html], { type: 'text/html;charset=utf-8' }), fileName + '.html');
-          out.textContent = 'Done — HTML downloaded. It opens in any browser and can be pasted into Word or Google Docs.';
+        edBtn('Download DOCX', async () => {
+          try {
+            out.textContent = 'Building your Word document…';
+            const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+            const zip = new JSZip();
+            const files = docxPackage(blocksFrom(doc));
+            for (const [path, content] of Object.entries(files)) zip.file(path, content);
+            const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' });
+            download(blob, fileName + '-edited.docx');
+            out.textContent = 'Done — DOCX downloaded. It keeps headings, bold/italic/underline, lists, links, alignment and basic tables with clean default styling; original fonts, page layout, headers/footers and pictures are not carried over.';
+          } catch (e) { out.textContent = 'DOCX export failed: ' + e.message + ' Try the HTML download instead.'; }
         }, true),
-        edBtn('Download as plain text', () => {
+        edBtn('Download HTML', () => {
+          const html = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>' + edEsc(fileName) + '</title><style>body{font-family:Georgia,serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6}table{border-collapse:collapse}td,th{border:1px solid #999;padding:.3rem .6rem}img{max-width:100%}</style></head><body>\n' + edSanitizeHtml(doc.innerHTML) + '\n</body></html>';
+          download(new Blob([html], { type: 'text/html;charset=utf-8' }), fileName + '.html');
+          out.textContent = 'Done — HTML downloaded, pictures included. It opens in any browser and can be pasted into Word or Google Docs.';
+        }),
+        edBtn('Download plain text', () => {
           download(new Blob([doc.innerText], { type: 'text/plain;charset=utf-8' }), fileName + '.txt');
           out.textContent = 'Done — plain text downloaded (formatting removed).';
         }),
         copyBtn(() => doc.innerText));
-      b.append(out);
+      updateStats();
+      b.append(stats, out);
     } },
-  { id: 'spreadsheet-editor', cat: 'Editors & Viewers', name: 'Spreadsheet Viewer & Editor', desc: 'Open Excel/CSV sheets, edit cells, add rows, export XLSX or CSV.', page: 'spreadsheet-editor', run: (b) => {
+  { id: 'spreadsheet-editor', cat: 'Editors & Viewers', name: 'Spreadsheet Viewer & Editor', desc: 'Open Excel, ODS or CSV sheets, edit cells with basic formulas, sort and find, export XLSX or CSV.', page: 'spreadsheet-editor', run: (b) => {
       const out = b8Out(b);
-      out.textContent = 'Open an .xlsx, .xls, .ods or .csv file, edit the cells, then export. Values are edited directly — formulas are shown as their last calculated values and are not recalculated.';
-      const sheetSel = b5Select(b, 'Sheet', [['', '(open a file first)']]);
-      const holder = el('div'); holder.style.overflowX = 'auto'; holder.style.marginTop = '.6rem'; holder.style.maxHeight = '60vh'; holder.style.overflowY = 'auto';
-      let XLSX = null, wb = null, rows = [], fileName = 'spreadsheet';
-      const MAXR = 200, MAXC = 30;
+      out.textContent = 'Open an .xlsx, .xls, .ods, .csv or .tsv file, or just start typing in the blank sheet. Everything runs in your browser — nothing is uploaded. Honest limits: this edits values and basic formulas; colours, fonts, charts, images, merged cells and print settings from the original file are not preserved on export.';
+      // __SS_PURE_START__
+      const ssColName = (c) => { let s = ''; c++; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
+      const ssColIdx = (letters) => { let n = 0; for (const ch of String(letters).toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+      const ssRefName = (r, c) => ssColName(c) + (r + 1);
+      const ssErr = (code) => { const e = new Error(code); e.ssCode = code; return e; };
+      function ssTokenize(src) {
+        const toks = []; let i = 0;
+        while (i < src.length) {
+          const ch = src[i];
+          if (/\s/.test(ch)) { i++; continue; }
+          if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(src[i + 1] || ''))) {
+            const m = /^[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?/.exec(src.slice(i));
+            toks.push({ t: 'num', v: parseFloat(m[0]) }); i += m[0].length; continue;
+          }
+          if (ch === '"') {
+            let s = ''; i++;
+            while (i < src.length) { if (src[i] === '"') { if (src[i + 1] === '"') { s += '"'; i += 2; } else { i++; break; } } else { s += src[i]; i++; } }
+            toks.push({ t: 'str', v: s }); continue;
+          }
+          const two = src.slice(i, i + 2);
+          if (['<=', '>=', '<>'].includes(two)) { toks.push({ t: 'op', v: two }); i += 2; continue; }
+          if ('+-*/^%&(),:=<>'.includes(ch)) { toks.push({ t: 'op', v: ch }); i++; continue; }
+          const idm = /^\$?[A-Za-z_][A-Za-z0-9_.$]*/.exec(src.slice(i));
+          if (idm) { toks.push({ t: 'id', v: idm[0] }); i += idm[0].length; continue; }
+          throw ssErr('#NAME?');
+        }
+        toks.push({ t: 'end', v: '' });
+        return toks;
+      }
+      function ssParseFormula(src) {
+        const toks = ssTokenize(src); let pos = 0;
+        const peek = () => toks[pos];
+        const eatOp = (v) => { if (peek().t === 'op' && peek().v === v) { pos++; return true; } return false; };
+        const expectOp = (v) => { if (!eatOp(v)) throw ssErr('#VALUE!'); };
+        function parseExpr() { return parseCompare(); }
+        function parseCompare() {
+          let left = parseConcat();
+          while (peek().t === 'op' && ['=', '<>', '<', '<=', '>', '>='].includes(peek().v)) {
+            const op = toks[pos++].v; left = { t: 'bin', op, l: left, r: parseConcat() };
+          }
+          return left;
+        }
+        function parseConcat() {
+          let left = parseAdd();
+          while (eatOp('&')) left = { t: 'bin', op: '&', l: left, r: parseAdd() };
+          return left;
+        }
+        function parseAdd() {
+          let left = parseMul();
+          for (;;) { if (eatOp('+')) left = { t: 'bin', op: '+', l: left, r: parseMul() }; else if (eatOp('-')) left = { t: 'bin', op: '-', l: left, r: parseMul() }; else return left; }
+        }
+        function parseMul() {
+          let left = parsePower();
+          for (;;) { if (eatOp('*')) left = { t: 'bin', op: '*', l: left, r: parsePower() }; else if (eatOp('/')) left = { t: 'bin', op: '/', l: left, r: parsePower() }; else return left; }
+        }
+        function parsePower() {
+          const base = parseUnary();
+          if (eatOp('^')) return { t: 'bin', op: '^', l: base, r: parsePower() };
+          return base;
+        }
+        function parseUnary() {
+          if (eatOp('-')) return { t: 'un', op: '-', x: parseUnary() };
+          if (eatOp('+')) return parseUnary();
+          let node = parsePrimary();
+          while (eatOp('%')) node = { t: 'un', op: '%', x: node };
+          return node;
+        }
+        function refNode(id) {
+          const m = /^\$?([A-Za-z]{1,3})\$?([0-9]+)$/.exec(id);
+          if (!m) return null;
+          const r = parseInt(m[2], 10) - 1, c = ssColIdx(m[1]);
+          if (r < 0 || c < 0 || c > 16383) throw ssErr('#REF!');
+          return { t: 'ref', r, c };
+        }
+        function parsePrimary() {
+          const tok = toks[pos++];
+          if (tok.t === 'num') return { t: 'num', v: tok.v };
+          if (tok.t === 'str') return { t: 'str', v: tok.v };
+          if (tok.t === 'op' && tok.v === '(') { const e = parseExpr(); expectOp(')'); return e; }
+          if (tok.t === 'id') {
+            const upper = tok.v.replace(/\$/g, '').toUpperCase();
+            if (peek().t === 'op' && peek().v === '(') {
+              pos++;
+              const args = [];
+              if (!(peek().t === 'op' && peek().v === ')')) {
+                for (;;) { args.push(parseExpr()); if (!eatOp(',')) break; }
+              }
+              expectOp(')');
+              return { t: 'call', name: upper, args };
+            }
+            if (upper === 'TRUE') return { t: 'bool', v: true };
+            if (upper === 'FALSE') return { t: 'bool', v: false };
+            const ref = refNode(tok.v);
+            if (!ref) throw ssErr('#NAME?');
+            if (eatOp(':')) {
+              const tok2 = toks[pos++];
+              const ref2 = tok2.t === 'id' ? refNode(tok2.v) : null;
+              if (!ref2) throw ssErr('#REF!');
+              return { t: 'range', r1: Math.min(ref.r, ref2.r), c1: Math.min(ref.c, ref2.c), r2: Math.max(ref.r, ref2.r), c2: Math.max(ref.c, ref2.c) };
+            }
+            return ref;
+          }
+          throw ssErr('#VALUE!');
+        }
+        const ast = parseExpr();
+        if (peek().t !== 'end') throw ssErr('#VALUE!');
+        return ast;
+      }
+      function ssCompute(rows) {
+        const memo = new Map(), visiting = new Set();
+        const rawAt = (r, c) => (rows[r] && rows[r][c] != null ? String(rows[r][c]) : '');
+        const isNumStr = (s) => String(s).trim() !== '' && !isNaN(Number(String(s).trim()));
+        function cellValue(r, c) {
+          const key = r + ',' + c;
+          if (memo.has(key)) return memo.get(key);
+          const raw = rawAt(r, c);
+          let value;
+          if (raw.startsWith('=')) {
+            if (visiting.has(key)) throw ssErr('#CYCLE!');
+            visiting.add(key);
+            try { value = evalNode(ssParseFormula(raw.slice(1))); }
+            catch (e) { value = e && e.ssCode ? e.ssCode : '#VALUE!'; }
+            finally { visiting.delete(key); }
+          } else if (raw.trim() === '') value = '';
+          else if (isNumStr(raw)) value = Number(raw.trim());
+          else if (/^(true|false)$/i.test(raw.trim())) value = /^true$/i.test(raw.trim());
+          else value = raw;
+          memo.set(key, value);
+          return value;
+        }
+        function toNum(v) {
+          if (typeof v === 'number') return v;
+          if (typeof v === 'boolean') return v ? 1 : 0;
+          if (v === '' || v == null) return 0;
+          if (typeof v === 'string' && isNumStr(v)) return Number(v.trim());
+          if (typeof v === 'string' && v.startsWith('#')) throw ssErr(v);
+          throw ssErr('#VALUE!');
+        }
+        function toStr(v) {
+          if (v == null || v === '') return '';
+          if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+          if (typeof v === 'number') return String(parseFloat(v.toPrecision(12)));
+          return String(v);
+        }
+        function truthy(v) {
+          if (typeof v === 'boolean') return v;
+          if (typeof v === 'number') return v !== 0;
+          if (typeof v === 'string' && /^(true|false)$/i.test(v.trim())) return /^true$/i.test(v.trim());
+          return toNum(v) !== 0;
+        }
+        function collect(args, numericOnly) {
+          const out = [];
+          for (const a of args) {
+            if (a.t === 'range') {
+              for (let r = a.r1; r <= a.r2; r++) for (let c = a.c1; c <= a.c2; c++) {
+                const v = cellValue(r, c);
+                if (numericOnly) { if (typeof v === 'number') out.push(v); }
+                else out.push(v);
+              }
+            } else {
+              const v = evalNode(a);
+              if (numericOnly) out.push(toNum(v)); else out.push(v);
+            }
+          }
+          return out;
+        }
+        function evalNode(node) {
+          switch (node.t) {
+            case 'num': case 'str': case 'bool': return node.v;
+            case 'ref': { const v = cellValue(node.r, node.c); return v === '' ? 0 : v; }
+            case 'range': throw ssErr('#VALUE!');
+            case 'un': return node.op === '%' ? toNum(evalNode(node.x)) / 100 : -toNum(evalNode(node.x));
+            case 'bin': {
+              if (node.op === '&') return toStr(evalNode(node.l)) + toStr(evalNode(node.r));
+              if (['=', '<>', '<', '<=', '>', '>='].includes(node.op)) {
+                const l = evalNode(node.l), r = evalNode(node.r);
+                let cmp;
+                const ln = typeof l === 'number' || isNumStr(l), rn = typeof r === 'number' || isNumStr(r);
+                if (ln && rn) { const a = toNum(l), bb = toNum(r); cmp = a < bb ? -1 : a > bb ? 1 : 0; }
+                else { const a = toStr(l).toLowerCase(), bb = toStr(r).toLowerCase(); cmp = a < bb ? -1 : a > bb ? 1 : 0; }
+                return { '=': cmp === 0, '<>': cmp !== 0, '<': cmp < 0, '<=': cmp <= 0, '>': cmp > 0, '>=': cmp >= 0 }[node.op];
+              }
+              const a = toNum(evalNode(node.l)), bb = toNum(evalNode(node.r));
+              if (node.op === '+') return a + bb;
+              if (node.op === '-') return a - bb;
+              if (node.op === '*') return a * bb;
+              if (node.op === '/') { if (bb === 0) throw ssErr('#DIV/0!'); return a / bb; }
+              if (node.op === '^') return Math.pow(a, bb);
+              throw ssErr('#VALUE!');
+            }
+            case 'call': {
+              const name = node.name, args = node.args;
+              if (name === 'IF') {
+                if (args.length < 2) throw ssErr('#VALUE!');
+                return truthy(evalNode(args[0])) ? evalNode(args[1]) : (args[2] ? evalNode(args[2]) : false);
+              }
+              if (name === 'AND') return collect(args, false).every(truthy);
+              if (name === 'OR') return collect(args, false).some(truthy);
+              if (name === 'NOT') return !truthy(evalNode(args[0]));
+              if (['SUM', 'PRODUCT', 'AVERAGE', 'AVG', 'MIN', 'MAX', 'COUNT'].includes(name)) {
+                const nums = collect(args, true);
+                if (name === 'COUNT') return nums.length;
+                if (name === 'SUM') return nums.reduce((x, y) => x + y, 0);
+                if (name === 'PRODUCT') return nums.reduce((x, y) => x * y, 1);
+                if (!nums.length) { if (name === 'AVERAGE' || name === 'AVG') throw ssErr('#DIV/0!'); return 0; }
+                if (name === 'AVERAGE' || name === 'AVG') return nums.reduce((x, y) => x + y, 0) / nums.length;
+                if (name === 'MIN') return Math.min(...nums);
+                return Math.max(...nums);
+              }
+              if (name === 'COUNTA') return collect(args, false).filter((v) => v !== '' && v != null).length;
+              if (name === 'ROUND') { const d = args[1] ? toNum(evalNode(args[1])) : 0, f = Math.pow(10, d); return Math.round(toNum(evalNode(args[0])) * f) / f; }
+              if (name === 'ABS') return Math.abs(toNum(evalNode(args[0])));
+              if (name === 'INT') return Math.floor(toNum(evalNode(args[0])));
+              if (name === 'SQRT') { const v = toNum(evalNode(args[0])); if (v < 0) throw ssErr('#NUM!'); return Math.sqrt(v); }
+              if (name === 'MOD') { const d = toNum(evalNode(args[1])); if (d === 0) throw ssErr('#DIV/0!'); return toNum(evalNode(args[0])) % d; }
+              if (name === 'POWER') return Math.pow(toNum(evalNode(args[0])), toNum(evalNode(args[1])));
+              if (name === 'LEN') return toStr(evalNode(args[0])).length;
+              if (name === 'UPPER') return toStr(evalNode(args[0])).toUpperCase();
+              if (name === 'LOWER') return toStr(evalNode(args[0])).toLowerCase();
+              if (name === 'CONCAT') return collect(args, false).map(toStr).join('');
+              throw ssErr('#NAME?');
+            }
+            default: throw ssErr('#VALUE!');
+          }
+        }
+        return rows.map((row, r) => row.map((_, c) => {
+          const raw = rawAt(r, c);
+          if (!raw.startsWith('=')) return raw;
+          const v = cellValue(r, c);
+          return typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : v;
+        }));
+      }
+      const ssFormat = (v) => (typeof v === 'number' ? String(parseFloat(v.toPrecision(10))) : String(v == null ? '' : v));
+      // __SS_PURE_END__
+      const MAXR = 250, MAXC = 40;
+      const blankRows = (r, c) => Array.from({ length: r }, () => new Array(c).fill(''));
+      let sheets = [{ name: 'Sheet1', rows: blankRows(20, 8) }];
+      let cur = 0, fileName = 'spreadsheet', XLSX = null;
+      let sel = { r: 0, c: 0 }, computed = [], findIdx = -1;
+      const tabs = el('div'); tabs.style.display = 'flex'; tabs.style.flexWrap = 'wrap'; tabs.style.gap = '.4rem'; tabs.style.margin = '.6rem 0';
+      const info = el('p'); info.style.fontSize = '.92rem';
+      const formulaBar = el('input', { type: 'text', 'aria-label': 'Formula bar', placeholder: 'Cell value or formula, e.g. =SUM(A1:A5)' });
+      formulaBar.style.flex = '1'; formulaBar.style.minWidth = '180px';
+      const cellLabel = el('strong', {}, 'A1');
+      const holder = el('div');
+      holder.style.overflow = 'auto'; holder.style.maxHeight = '62vh'; holder.style.maxWidth = '100%';
+      holder.style.border = '1px solid currentColor'; holder.style.borderRadius = '8px';
+      const rowsOf = () => sheets[cur].rows;
+      const widthOf = (rows) => Math.max(1, ...rows.map((r) => r.length));
+      const normalize = (rows) => { const w = widthOf(rows); rows.forEach((r) => { while (r.length < w) r.push(''); }); return rows; };
+      const recalc = () => { computed = ssCompute(rowsOf()); };
+      const refreshDisplays = () => {
+        holder.querySelectorAll('input[data-cell]').forEach((input) => {
+          if (document.activeElement === input) return;
+          const r = +input.dataset.r, c = +input.dataset.c;
+          input.value = ssFormat(computed[r] && computed[r][c]);
+          input.title = rowsOf()[r][c] || '';
+        });
+        cellLabel.textContent = ssRefName(sel.r, sel.c);
+        if (document.activeElement !== formulaBar) formulaBar.value = rowsOf()[sel.r] ? (rowsOf()[sel.r][sel.c] || '') : '';
+        const v = computed[sel.r] && computed[sel.r][sel.c];
+        info.textContent = sheets[cur].name + ': ' + rowsOf().length + ' row(s) × ' + widthOf(rowsOf()) + ' column(s). Selected ' + ssRefName(sel.r, sel.c) + (v !== '' && v != null ? ' = ' + ssFormat(v) : ' (empty)') + '. Formulas recalculate as you edit: =SUM(A1:A5), =AVERAGE(B2:B9), =A1+B1*2, =IF(A1>10,"big","small") and similar.';
+      };
+      const commit = (r, c, value) => {
+        const rows = rowsOf();
+        while (rows.length <= r) rows.push(new Array(widthOf(rows)).fill(''));
+        while (rows[r].length <= c) rows[r].push('');
+        rows[r][c] = value;
+        recalc(); refreshDisplays();
+      };
+      const focusCell = (r, c) => {
+        sel = { r, c };
+        const input = holder.querySelector('input[data-r="' + r + '"][data-c="' + c + '"]');
+        if (input) { input.focus(); input.select(); input.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+        refreshDisplays();
+      };
+      const renderTabs = () => {
+        tabs.textContent = '';
+        sheets.forEach((s, i) => {
+          const btn = edBtn(s.name, () => { cur = i; sel = { r: 0, c: 0 }; render(); }, i === cur);
+          tabs.append(btn);
+        });
+        tabs.append(edBtn('+ Sheet', () => {
+          let n = sheets.length + 1;
+          while (sheets.some((s) => s.name === 'Sheet' + n)) n++;
+          sheets.push({ name: 'Sheet' + n, rows: blankRows(20, 8) });
+          cur = sheets.length - 1; sel = { r: 0, c: 0 }; render();
+          out.textContent = 'New sheet added. All sheets are included when you export XLSX.';
+        }));
+      };
       const render = () => {
+        normalize(rowsOf()); recalc(); renderTabs();
         holder.textContent = '';
-        if (!rows.length) return;
-        const table = el('table'); table.style.borderCollapse = 'collapse';
-        const showR = Math.min(rows.length, MAXR);
+        const rows = rowsOf();
+        const showR = Math.min(rows.length, MAXR), showC = Math.min(widthOf(rows), MAXC);
+        const table = el('table'); table.style.borderCollapse = 'collapse'; table.style.fontSize = '.92rem';
+        const head = el('tr');
+        const corner = el('th', {}, ''); corner.style.border = '1px solid currentColor'; corner.style.padding = '.2rem .4rem';
+        head.append(corner);
+        for (let c = 0; c < showC; c++) {
+          const th = el('th', {}, ssColName(c));
+          th.style.border = '1px solid currentColor'; th.style.padding = '.2rem .4rem'; th.style.cursor = 'pointer';
+          th.title = 'Select column ' + ssColName(c);
+          th.addEventListener('click', () => focusCell(sel.r, c));
+          head.append(th);
+        }
+        table.append(head);
         for (let r = 0; r < showR; r++) {
           const tr = el('tr');
-          const showC = Math.min(rows[r].length, MAXC);
+          const rh = el('th', {}, String(r + 1));
+          rh.style.border = '1px solid currentColor'; rh.style.padding = '.2rem .4rem'; rh.style.cursor = 'pointer';
+          rh.addEventListener('click', () => focusCell(r, sel.c));
+          tr.append(rh);
           for (let c = 0; c < showC; c++) {
-            const td = el('td'); td.style.border = '1px solid currentColor'; td.style.padding = '2px';
-            const input = el('input', { type: 'text', value: String(rows[r][c] == null ? '' : rows[r][c]) });
-            input.style.minWidth = '90px'; if (r === 0) input.style.fontWeight = 'bold';
-            input.addEventListener('input', () => { rows[r][c] = input.value; });
+            const td = el('td'); td.style.border = '1px solid currentColor'; td.style.padding = '1px';
+            const input = el('input', { type: 'text', value: ssFormat(computed[r][c]), 'aria-label': ssRefName(r, c) });
+            input.dataset.cell = '1'; input.dataset.r = r; input.dataset.c = c;
+            input.style.width = '104px'; input.style.maxWidth = '34vw'; input.style.border = 'none'; input.style.background = 'transparent'; input.style.color = 'inherit';
+            if (String(rows[r][c] || '').startsWith('=')) input.style.fontStyle = 'italic';
+            input.addEventListener('focus', () => { sel = { r, c }; input.value = rowsOf()[r][c] || ''; refreshDisplays(); });
+            input.addEventListener('blur', () => { if ((rowsOf()[r][c] || '') !== input.value) commit(r, c, input.value); input.value = ssFormat(computed[r][c]); });
+            input.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') { e.preventDefault(); commit(r, c, input.value); if (r + 1 < rowsOf().length) focusCell(r + 1, c); }
+              else if (e.key === 'ArrowDown' && r + 1 < rowsOf().length) { e.preventDefault(); commit(r, c, input.value); focusCell(r + 1, c); }
+              else if (e.key === 'ArrowUp' && r > 0) { e.preventDefault(); commit(r, c, input.value); focusCell(r - 1, c); }
+              else if (e.key === 'Escape') { input.value = rowsOf()[r][c] || ''; input.blur(); }
+            });
             td.append(input); tr.append(td);
           }
           table.append(tr);
         }
         holder.append(table);
-        out.textContent = rows.length + ' row(s) × ' + (rows[0] ? rows[0].length : 0) + ' column(s)'
-          + (rows.length > MAXR || (rows[0] && rows[0].length > MAXC) ? ' — showing the first ' + MAXR + ' rows and ' + MAXC + ' columns for editing; the rest is kept unchanged on export.' : '.')
-          + ' Numbers you type are saved as numbers when they look numeric.';
+        if (rows.length > MAXR || widthOf(rows) > MAXC) {
+          holder.append(el('p', {}, 'Showing the first ' + MAXR + ' rows and ' + MAXC + ' columns so the tab stays fast. The rest is kept and included on export, but cannot be edited here.'));
+        }
+        refreshDisplays();
       };
-      const loadSheet = () => {
-        if (!wb) return;
-        rows = edSheetRows(XLSX, wb, sheetSel.value);
-        const width = Math.max(1, ...rows.map((r) => r.length));
-        rows = rows.map((r) => { while (r.length < width) r.push(''); return r; });
-        if (!rows.length) rows = [['']];
-        render();
-      };
-      sheetSel.addEventListener('change', loadSheet);
-      edDrop(b, '.xlsx,.xls,.ods,.csv', 'Drag and drop a spreadsheet here.', async (f) => {
+      formulaBar.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commit(sel.r, sel.c, formulaBar.value); render(); focusCell(sel.r, sel.c); } });
+      formulaBar.addEventListener('change', () => { commit(sel.r, sel.c, formulaBar.value); render(); });
+      const findInput = el('input', { type: 'text', placeholder: 'Find in this sheet…' });
+      const headerCheck = el('input', { type: 'checkbox' }); headerCheck.checked = true;
+      const headerLabel = el('label', {}, ' First row is a header (keep it on top when sorting)');
+      headerLabel.prepend(headerCheck);
+      edDrop(b, '.xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.tsv', 'Drag and drop a spreadsheet here (.xlsx, .xls, .ods, .csv, .tsv).', async (f) => {
         try {
           out.textContent = 'Opening spreadsheet…';
           fileName = edBase(f.name);
-          if (edExt(f.name) === 'csv') {
-            XLSX = await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
-            wb = XLSX.utils.book_new();
-            const parsed = edCsvParse(await f.text(), edDetectDelim(await f.text()));
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(parsed), 'Sheet1');
+          const ext = edExt(f.name);
+          if (ext === 'csv' || ext === 'tsv') {
+            const text = await f.text();
+            const parsed = edCsvParse(text, ext === 'tsv' ? '\t' : edDetectDelim(text));
+            sheets = [{ name: 'Sheet1', rows: normalize(parsed.length ? parsed : blankRows(20, 8)) }];
           } else {
-            const got = await edWorkbook(f); XLSX = got.XLSX; wb = got.wb;
+            XLSX = await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
+            const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellFormula: true, cellDates: true });
+            let truncated = false;
+            sheets = wb.SheetNames.map((name) => {
+              const ws = wb.Sheets[name];
+              if (!ws || !ws['!ref']) return { name, rows: blankRows(5, 5) };
+              const range = XLSX.utils.decode_range(ws['!ref']);
+              const maxR = Math.min(range.e.r, 9999), maxC = Math.min(range.e.c, 99);
+              if (range.e.r > maxR || range.e.c > maxC) truncated = true;
+              const rows = [];
+              for (let r = 0; r <= maxR; r++) {
+                const row = [];
+                for (let c = 0; c <= maxC; c++) {
+                  const cell = ws[XLSX.utils.encode_cell({ r, c })];
+                  if (!cell) row.push('');
+                  else if (cell.f) row.push('=' + cell.f);
+                  else if (cell.v instanceof Date) row.push(cell.v.toISOString().slice(0, 10));
+                  else if (typeof cell.v === 'boolean') row.push(cell.v ? 'TRUE' : 'FALSE');
+                  else row.push(cell.v == null ? '' : String(cell.v));
+                }
+                rows.push(row);
+              }
+              return { name, rows: normalize(rows.length ? rows : blankRows(5, 5)) };
+            });
+            if (!sheets.length) sheets = [{ name: 'Sheet1', rows: blankRows(20, 8) }];
+            if (truncated) out.textContent = 'Opened, but a very large sheet was trimmed to 10,000 rows × 100 columns so the browser stays responsive — export would not include the trimmed part, so keep your original file.';
           }
-          sheetSel.textContent = '';
-          for (const n of wb.SheetNames) sheetSel.append(el('option', { value: n }, n));
-          loadSheet();
-        } catch (e) { out.textContent = 'Could not open this spreadsheet: ' + e.message; }
+          cur = 0; sel = { r: 0, c: 0 }; findIdx = -1; render();
+          if (!out.textContent.startsWith('Opened, but')) out.textContent = 'Spreadsheet open: ' + sheets.length + ' sheet(s). Click a cell to edit it; type a formula starting with = and dependent cells recalculate. Formatting and charts from the original are not carried into the export.';
+        } catch (e) { out.textContent = 'Could not open this spreadsheet: ' + e.message + ' Password-protected files are not supported.'; }
       });
-      const typedRows = () => rows.map((r) => r.map((v) => {
-        const s = String(v == null ? '' : v).trim();
-        return s !== '' && !isNaN(Number(s)) ? Number(s) : v;
-      }));
+      edRow(b, cellLabel, formulaBar);
+      b.append(tabs, holder, info);
+      const sortBy = (dir) => {
+        const rows = rowsOf();
+        const start = headerCheck.checked && rows.length > 1 ? 1 : 0;
+        const body = rows.slice(start);
+        const vals = ssCompute(rows);
+        const key = (row, i) => vals[start + i][sel.c];
+        const decorated = body.map((row, i) => ({ row, k: key(row, i) }));
+        decorated.sort((x, y) => {
+          const a = x.k, bb = y.k;
+          const an = typeof a === 'number', bn = typeof bb === 'number';
+          let cmp;
+          if (an && bn) cmp = a - bb;
+          else if (a === '' && bb !== '') cmp = 1;
+          else if (bb === '' && a !== '') cmp = -1;
+          else cmp = String(a).localeCompare(String(bb), undefined, { numeric: true, sensitivity: 'base' });
+          return dir * cmp;
+        });
+        sheets[cur].rows = rows.slice(0, start).concat(decorated.map((d) => d.row));
+        render();
+        out.textContent = 'Sorted by column ' + ssColName(sel.c) + (dir > 0 ? ' (smallest first).' : ' (largest first).') + ' Note: formula cell references are not rewritten after sorting, so check formulas that point at moved rows.';
+      };
       edRow(b,
-        edBtn('Add row', () => { if (rows.length) { rows.push(new Array(rows[0].length).fill('')); render(); } }),
-        edBtn('Add column', () => { rows.forEach((r, i) => r.push(i === 0 ? 'New column' : '')); render(); }),
-        edBtn('Download XLSX', () => {
-          if (!wb) { out.textContent = 'Open a spreadsheet first.'; return; }
-          wb.Sheets[sheetSel.value] = XLSX.utils.aoa_to_sheet(typedRows());
-          const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-          download(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName + '-edited.xlsx');
-          out.textContent = 'Done — your edited workbook has downloaded. Other sheets are kept; the edited sheet now holds values instead of formulas.';
+        edBtn('Add row below', () => { rowsOf().splice(sel.r + 1, 0, new Array(widthOf(rowsOf())).fill('')); render(); focusCell(sel.r + 1, sel.c); }),
+        edBtn('Delete row', () => { if (rowsOf().length <= 1) { out.textContent = 'A sheet needs at least one row.'; return; } rowsOf().splice(sel.r, 1); sel.r = Math.max(0, Math.min(sel.r, rowsOf().length - 1)); render(); }),
+        edBtn('Add column right', () => { rowsOf().forEach((r) => r.splice(sel.c + 1, 0, '')); render(); focusCell(sel.r, sel.c + 1); }),
+        edBtn('Delete column', () => { if (widthOf(rowsOf()) <= 1) { out.textContent = 'A sheet needs at least one column.'; return; } rowsOf().forEach((r) => r.splice(sel.c, 1)); sel.c = Math.max(0, sel.c - 1); render(); }),
+        edBtn('Sort A→Z', () => sortBy(1)),
+        edBtn('Sort Z→A', () => sortBy(-1)),
+        headerLabel);
+      edRow(b, findInput, edBtn('Find next', () => {
+        const q = findInput.value.trim().toLowerCase();
+        if (!q) { out.textContent = 'Type something to find first.'; return; }
+        const rows = rowsOf(), matches = [];
+        rows.forEach((row, r) => row.forEach((v, c) => {
+          if (String(v).toLowerCase().includes(q) || ssFormat(computed[r][c]).toLowerCase().includes(q)) matches.push([r, c]);
+        }));
+        if (!matches.length) { out.textContent = 'No matches for "' + findInput.value.trim() + '" in this sheet.'; findIdx = -1; return; }
+        findIdx = (findIdx + 1) % matches.length;
+        const [r, c] = matches[findIdx];
+        if (r >= MAXR || c >= MAXC) { out.textContent = 'Match ' + (findIdx + 1) + ' of ' + matches.length + ' is at ' + ssRefName(r, c) + ', beyond the editable view.'; return; }
+        focusCell(r, c);
+        out.textContent = 'Match ' + (findIdx + 1) + ' of ' + matches.length + ' at ' + ssRefName(r, c) + '. Press Find next again for the next one.';
+      }),
+        edBtn('Rename sheet', () => {
+          const name = prompt('Sheet name:', sheets[cur].name);
+          if (!name || !name.trim()) return;
+          const clean = name.trim().slice(0, 31).replace(/[\[\]:*?/\\]/g, '-');
+          if (sheets.some((s, i) => i !== cur && s.name.toLowerCase() === clean.toLowerCase())) { out.textContent = 'Another sheet already has that name.'; return; }
+          sheets[cur].name = clean; render();
+        }),
+        edBtn('Delete sheet', () => {
+          if (sheets.length <= 1) { out.textContent = 'A workbook needs at least one sheet.'; return; }
+          const gone = sheets.splice(cur, 1)[0].name;
+          cur = Math.max(0, cur - 1); sel = { r: 0, c: 0 }; render();
+          out.textContent = 'Sheet "' + gone + '" deleted from this copy. Your original file is untouched.';
+        }),
+        edBtn('New blank sheet file', () => {
+          sheets = [{ name: 'Sheet1', rows: blankRows(20, 8) }]; cur = 0; fileName = 'spreadsheet'; sel = { r: 0, c: 0 }; render();
+          out.textContent = 'Blank spreadsheet ready. Type values or formulas, then export.';
+        }));
+      edRow(b,
+        edBtn('Download XLSX (all sheets)', async () => {
+          try {
+            XLSX = XLSX || await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
+            const wb = XLSX.utils.book_new();
+            for (const sheet of sheets) {
+              const vals = ssCompute(sheet.rows);
+              const aoa = sheet.rows.map((row, r) => row.map((v, c) => {
+                const s = String(v == null ? '' : v);
+                if (s.startsWith('=')) return vals[r][c];
+                const t = s.trim();
+                return t !== '' && !isNaN(Number(t)) ? Number(t) : (s === '' ? null : s);
+              }));
+              const ws = XLSX.utils.aoa_to_sheet(aoa);
+              sheet.rows.forEach((row, r) => row.forEach((v, c) => {
+                const s = String(v == null ? '' : v);
+                if (!s.startsWith('=')) return;
+                const addr = XLSX.utils.encode_cell({ r, c });
+                const result = vals[r][c];
+                ws[addr] = { f: s.slice(1), v: result, t: typeof result === 'number' ? 'n' : 's' };
+              }));
+              XLSX.utils.book_append_sheet(wb, ws, sheet.name.slice(0, 31));
+            }
+            const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+            download(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName + '-edited.xlsx');
+            out.textContent = 'Done — XLSX downloaded with all ' + sheets.length + ' sheet(s), values and basic formulas included. Formatting, charts and images are not part of this export.';
+          } catch (e) { out.textContent = 'Export failed: ' + e.message; }
         }, true),
         edBtn('Download CSV (this sheet)', () => {
-          if (!rows.length) { out.textContent = 'Open a spreadsheet first.'; return; }
-          download(new Blob([edCsvStringify(rows, ',')], { type: 'text/csv;charset=utf-8' }), fileName + '-' + sheetSel.value + '.csv');
-          out.textContent = 'Done — CSV downloaded.';
+          const vals = ssCompute(rowsOf()).map((row) => row.map(ssFormat));
+          download(new Blob([edCsvStringify(vals, ',')], { type: 'text/csv;charset=utf-8' }), fileName + '-' + sheets[cur].name + '.csv');
+          out.textContent = 'Done — CSV downloaded with calculated values (formulas are replaced by their results, as CSV cannot store formulas).';
         }));
-      b.append(holder, out);
+      render();
+      b.append(out);
     } },
-  { id: 'presentation-viewer', cat: 'Editors & Viewers', name: 'Presentation Viewer', desc: 'Read PowerPoint .pptx slides as text with slide images, no PowerPoint needed.', page: 'presentation-viewer', run: (b) => {
+  { id: 'presentation-viewer', cat: 'Editors & Viewers', name: 'Presentation Viewer & Editor', desc: 'Open PowerPoint .pptx slides, view text and pictures, edit slide text, add, delete and reorder slides, export PPTX.', page: 'presentation-viewer', run: (b) => {
       const out = b8Out(b);
-      out.textContent = 'Open a .pptx file to read its slides. This shows slide text and pictures — exact layout, animations and transitions need PowerPoint.';
-      const list = el('div'); const view = edViewerBox(b); view.hidden = true;
-      let slides = [], fileName = 'presentation';
+      out.textContent = 'Open a .pptx file to view and edit its slides. Everything runs in your browser — nothing is uploaded. Honest limits: you can edit slide text and add (by duplicating), delete and reorder slides; the design, layout, animations and transitions stay exactly as in the original, and text that grows too long may overflow its box in PowerPoint.';
+      // __PPTX_PURE_START__
+      const pptxEsc = (s) => String(s == null ? '' : s)
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const pptxUnesc = (s) => String(s)
+        .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+        .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+      function pptxTextBlocks(xml) {
+        const blocks = [];
+        const re = /<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/g;
+        let m;
+        while ((m = re.exec(String(xml)))) {
+          const runs = [...m[0].matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)].map((x) => pptxUnesc(x[1]));
+          const text = runs.join('');
+          if (text.trim() !== '') blocks.push({ start: m.index, end: m.index + m[0].length, xml: m[0], text });
+        }
+        return blocks;
+      }
+      const pptxParas = (xml) => pptxTextBlocks(xml).map((x) => x.text);
+      function pptxSetBlockText(blockXml, text) {
+        const lines = String(text == null ? '' : text).split(/\r?\n/);
+        const fill = (xml, line) => {
+          const needsPreserve = /^\s|\s$|\s{2,}/.test(line);
+          let first = true;
+          if (/<a:t(?:\s[^>]*)?>[\s\S]*?<\/a:t>/.test(xml)) {
+            return xml.replace(/<a:t(\s[^>]*)?>[\s\S]*?<\/a:t>/g, (whole, attrs) => {
+              if (!first) return '<a:t></a:t>';
+              first = false;
+              let a = attrs || '';
+              if (needsPreserve && !/xml:space/.test(a)) a += ' xml:space="preserve"';
+              return '<a:t' + a + '>' + pptxEsc(line) + '</a:t>';
+            });
+          }
+          const run = '<a:r><a:t' + (needsPreserve ? ' xml:space="preserve"' : '') + '>' + pptxEsc(line) + '</a:t></a:r>';
+          if (/<a:endParaRPr(?:\s[^>]*)?\/>/.test(xml)) return xml.replace(/<a:endParaRPr(?:\s[^>]*)?\/>/, run + '$&');
+          return xml.replace(/<\/a:p>$/, run + '</a:p>');
+        };
+        return lines.map((line) => fill(blockXml, line)).join('');
+      }
+      // items: [{ orig: indexIntoOriginalTextParas | null, text: string | null }]
+      // in display order; text null deletes that paragraph, orig null is a new one.
+      function pptxRewriteSlide(xml, items) {
+        const src = String(xml);
+        const blocks = pptxTextBlocks(src);
+        if (!blocks.length) {
+          const texts = items.filter((it) => it.text != null && String(it.text).trim() !== '').map((it) => String(it.text));
+          if (!texts.length) return src;
+          const paras = texts.flatMap((t) => t.split(/\r?\n/))
+            .map((line) => '<a:p><a:r><a:t' + (/^\s|\s$/.test(line) ? ' xml:space="preserve"' : '') + '>' + pptxEsc(line) + '</a:t></a:r></a:p>').join('');
+          const at = src.indexOf('</p:txBody>');
+          if (at === -1) return src;
+          return src.slice(0, at) + paras + src.slice(at);
+        }
+        const byOrig = new Map();
+        const pendingBefore = new Map(); // new items inserted before orig index i (or blocks.length = at end)
+        let nextOrig = null;
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i];
+          if (it.orig != null) { byOrig.set(it.orig, it); nextOrig = it.orig; }
+          else {
+            const key = nextOrig == null ? blocks.length : nextOrig;
+            if (!pendingBefore.has(key)) pendingBefore.set(key, []);
+            pendingBefore.get(key).unshift(it);
+          }
+        }
+        let result = '', cursor = 0;
+        const cloneFor = (template, it) => (it.text == null || String(it.text).trim() === '' ? '' : pptxSetBlockText(template, it.text));
+        blocks.forEach((block, i) => {
+          result += src.slice(cursor, block.start);
+          for (const it of pendingBefore.get(i) || []) result += cloneFor(block.xml, it);
+          const it = byOrig.get(i);
+          if (!it) result += block.xml;
+          else if (it.text == null) result += '<a:p/>';
+          else result += pptxSetBlockText(block.xml, it.text);
+          cursor = block.end;
+        });
+        result += src.slice(cursor, blocks[blocks.length - 1].end);
+        for (const it of pendingBefore.get(blocks.length) || []) result += cloneFor(blocks[blocks.length - 1].xml, it);
+        result += src.slice(blocks[blocks.length - 1].end);
+        return result;
+      }
+      const pptxAttr = (tag, name) => {
+        const m = new RegExp('\\b' + name.replace(':', '\\:') + '="([^"]*)"').exec(tag);
+        return m ? pptxUnesc(m[1]) : '';
+      };
+      function pptxResolve(baseDir, target) {
+        if (!target) return '';
+        if (target.startsWith('/')) return target.slice(1);
+        const parts = (baseDir + target).split('/');
+        const outParts = [];
+        for (const p of parts) { if (p === '..') outParts.pop(); else if (p !== '.' && p !== '') outParts.push(p); }
+        return outParts.join('/');
+      }
+      function pptxRelsMap(relsXml) {
+        const map = {};
+        for (const m of String(relsXml || '').matchAll(/<Relationship\b[^>]*\/?>/g)) {
+          const id = pptxAttr(m[0], 'Id');
+          if (id) map[id] = { target: pptxAttr(m[0], 'Target'), type: pptxAttr(m[0], 'Type') };
+        }
+        return map;
+      }
+      // __PPTX_PURE_END__
+      let zip = null, slides = [], cur = 0, fileName = 'presentation';
+      let presXml = '', presRelsXml = '', contentTypesXml = '';
+      const list = el('div');
+      list.style.display = 'flex'; list.style.flexWrap = 'wrap'; list.style.gap = '.5rem'; list.style.margin = '.6rem 0';
+      const view = edViewerBox(b); view.hidden = true;
+      const slideTitle = (s) => {
+        const first = s.paras.find((p) => !p.deleted && p.text.trim());
+        return first ? first.text.trim().slice(0, 60) : '(no text)';
+      };
+      const renderList = () => {
+        list.textContent = '';
+        slides.forEach((s, i) => {
+          const btn = edBtn('', () => { cur = i; render(); }, i === cur);
+          btn.style.display = 'flex'; btn.style.flexDirection = 'column'; btn.style.alignItems = 'flex-start';
+          btn.style.maxWidth = '190px'; btn.style.textAlign = 'left'; btn.style.gap = '.25rem';
+          if (s.images[0]) {
+            const img = el('img', { alt: '', src: s.images[0].url });
+            img.style.maxWidth = '170px'; img.style.maxHeight = '96px'; img.style.borderRadius = '4px';
+            btn.append(img);
+          }
+          btn.append(el('span', {}, (i + 1) + '. ' + slideTitle(s)));
+          list.append(btn);
+        });
+      };
+      const render = () => {
+        renderList();
+        view.hidden = !slides.length;
+        view.textContent = '';
+        if (!slides.length) return;
+        const s = slides[cur];
+        view.append(el('h3', {}, 'Slide ' + (cur + 1) + ' of ' + slides.length));
+        if (s.images.length) {
+          const row = el('div'); row.style.display = 'flex'; row.style.flexWrap = 'wrap'; row.style.gap = '.5rem';
+          for (const im of s.images) {
+            const img = el('img', { alt: im.name, src: im.url });
+            img.style.maxWidth = 'min(320px, 100%)'; img.style.maxHeight = '240px'; img.style.borderRadius = '6px';
+            row.append(img);
+          }
+          view.append(row, el('p', {}, s.images.length + ' picture(s) on this slide, shown as stored in the file (position and cropping from the original layout are not reproduced here).'));
+        }
+        const visible = s.paras.filter((p) => !p.deleted);
+        if (!visible.length) view.append(el('p', {}, '(No editable text on this slide — it may be a picture-only slide. You can still duplicate, move or delete it.)'));
+        visible.forEach((p) => {
+          const wrap = el('div'); wrap.style.margin = '.5rem 0';
+          const ta = el('textarea', { rows: String(Math.min(6, Math.max(1, Math.ceil(p.text.length / 70)))), 'aria-label': 'Slide text paragraph' });
+          ta.value = p.text; ta.style.width = '100%'; ta.style.maxWidth = '100%'; ta.style.boxSizing = 'border-box';
+          ta.addEventListener('input', () => { p.text = ta.value; renderList(); });
+          wrap.append(ta);
+          const row = el('div'); row.style.display = 'flex'; row.style.flexWrap = 'wrap'; row.style.gap = '.4rem';
+          row.append(
+            edBtn('Add paragraph after this', () => {
+              const at = s.paras.indexOf(p);
+              s.paras.splice(at + 1, 0, { orig: null, text: 'New paragraph', deleted: false });
+              render();
+            }),
+            edBtn('Delete paragraph', () => { p.deleted = true; render(); }));
+          wrap.append(row);
+          view.append(wrap);
+        });
+        const ops = el('div'); ops.style.display = 'flex'; ops.style.flexWrap = 'wrap'; ops.style.gap = '.5rem'; ops.style.marginTop = '.8rem';
+        ops.append(
+          edBtn('Duplicate slide (add copy after)', () => {
+            const copy = {
+              path: null, rId: null, sldId: null, xml: s.xml, relsXml: s.relsXml, added: true,
+              images: s.images.slice(),
+              paras: pptxParas(s.xml).map((text, i) => ({ orig: i, text, deleted: false })),
+            };
+            slides.splice(cur + 1, 0, copy); cur++; render();
+            out.textContent = 'Slide duplicated. Edit its text above; it keeps the original slide design and pictures.';
+          }),
+          edBtn('Move slide up', () => { if (cur === 0) return; [slides[cur - 1], slides[cur]] = [slides[cur], slides[cur - 1]]; cur--; render(); }),
+          edBtn('Move slide down', () => { if (cur >= slides.length - 1) return; [slides[cur + 1], slides[cur]] = [slides[cur], slides[cur + 1]]; cur++; render(); }),
+          edBtn('Delete slide', () => {
+            if (slides.length <= 1) { out.textContent = 'A presentation needs at least one slide.'; return; }
+            slides.splice(cur, 1); cur = Math.max(0, cur - 1); render();
+            out.textContent = 'Slide removed from the show. Your original file is untouched — the change applies to the exported copy.';
+          }));
+        view.append(ops);
+      };
       edDrop(b, '.pptx', 'Drag and drop a PowerPoint .pptx file here.', async (f) => {
         try {
           out.textContent = 'Opening presentation…';
-          const got = await edPptxSlides(f);
-          slides = got.slides; fileName = edBase(f.name);
-          list.textContent = ''; view.hidden = false;
-          const show = (i) => {
-            view.textContent = '';
-            view.append(el('h3', {}, 'Slide ' + (i + 1) + ' of ' + slides.length));
-            if (slides[i].length) for (const p of slides[i]) view.append(el('p', {}, p));
-            else view.append(el('p', {}, '(No text on this slide — it may be a picture-only slide.)'));
-          };
-          slides.forEach((paras, i) => {
-            const btn = edBtn('Slide ' + (i + 1) + (paras[0] ? ': ' + paras[0].slice(0, 40) : ''), () => show(i));
-            btn.style.display = 'block'; btn.style.margin = '.3rem 0'; btn.style.textAlign = 'left';
-            list.append(btn);
-          });
-          show(0);
-          if (got.media.length) {
-            view.append(el('h3', {}, 'Pictures inside the presentation (' + got.media.length + ')'));
-            for (const name of got.media.slice(0, 30)) {
-              const blob = await got.zip.file(name).async('blob');
-              const img = el('img', { alt: name, src: URL.createObjectURL(blob) });
-              img.style.maxWidth = '220px'; img.style.margin = '.3rem'; img.style.borderRadius = '6px';
-              view.append(img);
+          const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+          zip = await JSZip.loadAsync(f);
+          fileName = edBase(f.name);
+          const presFile = zip.file('ppt/presentation.xml');
+          if (!presFile) throw new Error('No ppt/presentation.xml inside — this may be the older .ppt format, which browsers cannot read.');
+          presXml = await presFile.async('string');
+          const presRelsFile = zip.file('ppt/_rels/presentation.xml.rels');
+          presRelsXml = presRelsFile ? await presRelsFile.async('string') : '';
+          const ctFile = zip.file('[Content_Types].xml');
+          contentTypesXml = ctFile ? await ctFile.async('string') : '';
+          const rels = pptxRelsMap(presRelsXml);
+          const sldTags = [...presXml.matchAll(/<p:sldId\b[^>]*\/?>/g)].map((m) => m[0]);
+          if (!sldTags.length) throw new Error('No slides were listed in this presentation.');
+          slides = [];
+          for (const tag of sldTags) {
+            const rId = pptxAttr(tag, 'r:id');
+            const rel = rels[rId];
+            if (!rel) continue;
+            const path = pptxResolve('ppt/', rel.target);
+            const slideFile = zip.file(path);
+            if (!slideFile) continue;
+            const xml = await slideFile.async('string');
+            const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
+            const relsPath = dir + '_rels/' + path.split('/').pop() + '.rels';
+            const relsFile = zip.file(relsPath);
+            const relsXml = relsFile ? await relsFile.async('string') : '';
+            const images = [];
+            for (const r of Object.values(pptxRelsMap(relsXml))) {
+              if (!/\/image$/.test(r.type)) continue;
+              const imgPath = pptxResolve(dir, r.target);
+              const imgFile = zip.file(imgPath);
+              if (!imgFile || !/\.(png|jpe?g|gif|webp|bmp)$/i.test(imgPath)) continue;
+              const blob = await imgFile.async('blob');
+              images.push({ name: imgPath.split('/').pop(), url: URL.createObjectURL(blob) });
             }
+            slides.push({
+              path, rId, sldId: pptxAttr(tag, 'id'), xml, relsXml, added: false, images,
+              paras: pptxParas(xml).map((text, i) => ({ orig: i, text, deleted: false })),
+            });
           }
-          out.textContent = 'Presentation open: ' + slides.length + ' slide(s), ' + got.media.length + ' picture(s). Click a slide on the list to read it.';
+          if (!slides.length) throw new Error('The slides listed in this file could not be read.');
+          cur = 0; render();
+          const pics = slides.reduce((n, s) => n + s.images.length, 0);
+          out.textContent = 'Presentation open: ' + slides.length + ' slide(s) in show order, ' + pics + ' picture(s). Click a slide, edit its text, then export. Design and animations are unchanged.';
         } catch (e) { out.textContent = 'Could not open this file: ' + e.message; }
       });
-      edRow(b, edBtn('Download all slide text (.txt)', () => {
-        if (!slides.length) { out.textContent = 'Open a presentation first.'; return; }
-        const text = slides.map((paras, i) => '--- Slide ' + (i + 1) + ' ---\n' + paras.join('\n')).join('\n\n');
-        download(new Blob([text], { type: 'text/plain;charset=utf-8' }), fileName + '-slides.txt');
-        out.textContent = 'Done — slide text downloaded, handy for notes and revision.';
-      }, true));
+      const exportPptx = async () => {
+        if (!zip || !slides.length) { out.textContent = 'Open a presentation first.'; return; }
+        try {
+          out.textContent = 'Building your edited presentation…';
+          const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+          const outZip = await JSZip.loadAsync(await zip.generateAsync({ type: 'blob' }));
+          let nextSlideNo = 1;
+          for (const name of Object.keys(outZip.files)) {
+            const m = /^ppt\/slides\/slide(\d+)\.xml$/.exec(name);
+            if (m) nextSlideNo = Math.max(nextSlideNo, parseInt(m[1], 10) + 1);
+          }
+          let nextRId = 1;
+          for (const id of Object.keys(pptxRelsMap(presRelsXml))) {
+            const m = /^rId(\d+)$/.exec(id);
+            if (m) nextRId = Math.max(nextRId, parseInt(m[1], 10) + 1);
+          }
+          let nextSldId = 256;
+          for (const s of slides) if (s.sldId) nextSldId = Math.max(nextSldId, parseInt(s.sldId, 10) + 1);
+          let relsXml = presRelsXml, ctXml = contentTypesXml;
+          for (const s of slides) {
+            const items = s.paras.map((p) => ({ orig: p.orig, text: p.deleted ? null : p.text }));
+            const newXml = pptxRewriteSlide(s.xml, items);
+            if (s.added) {
+              s.path = 'ppt/slides/slide' + nextSlideNo++ + '.xml';
+              s.rId = 'rId' + nextRId++;
+              s.sldId = String(nextSldId++);
+              outZip.file(s.path, newXml);
+              if (s.relsXml) {
+                const cleanRels = s.relsXml.replace(/<Relationship\b[^>]*Type="[^"]*\/notesSlide"[^>]*\/?>/g, '');
+                outZip.file('ppt/slides/_rels/' + s.path.split('/').pop() + '.rels', cleanRels);
+              }
+              relsXml = relsXml.replace(/<\/Relationships>/,
+                '<Relationship Id="' + s.rId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/' + s.path.split('/').pop() + '"/></Relationships>');
+              if (ctXml && !ctXml.includes('PartName="/' + s.path + '"')) {
+                ctXml = ctXml.replace(/<\/Types>/,
+                  '<Override PartName="/' + s.path + '" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>');
+              }
+              s.added = false; s.xml = newXml;
+              s.paras = pptxParas(newXml).map((text, i) => ({ orig: i, text, deleted: false }));
+            } else if (newXml !== s.xml) {
+              outZip.file(s.path, newXml);
+              s.xml = newXml;
+              s.paras = pptxParas(newXml).map((text, i) => ({ orig: i, text, deleted: false }));
+            }
+          }
+          const sldList = slides.map((s) => '<p:sldId id="' + s.sldId + '" r:id="' + s.rId + '"/>').join('');
+          let newPres = presXml;
+          if (/<p:sldIdLst>[\s\S]*?<\/p:sldIdLst>/.test(newPres)) newPres = newPres.replace(/<p:sldIdLst>[\s\S]*?<\/p:sldIdLst>/, '<p:sldIdLst>' + sldList + '</p:sldIdLst>');
+          else if (/<p:sldIdLst\s*\/>/.test(newPres)) newPres = newPres.replace(/<p:sldIdLst\s*\/>/, '<p:sldIdLst>' + sldList + '</p:sldIdLst>');
+          else throw new Error('the slide list inside this file has an unexpected shape, so reordering was not applied');
+          outZip.file('ppt/presentation.xml', newPres);
+          presXml = newPres;
+          if (relsXml !== presRelsXml) { outZip.file('ppt/_rels/presentation.xml.rels', relsXml); presRelsXml = relsXml; }
+          if (ctXml !== contentTypesXml) { outZip.file('[Content_Types].xml', ctXml); contentTypesXml = ctXml; }
+          const blob = await outZip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', compression: 'DEFLATE' });
+          download(blob, fileName + '-edited.pptx');
+          zip = outZip; render();
+          out.textContent = 'Done — edited presentation downloaded (' + slides.length + ' slide(s)). Text, slide order and duplicated/deleted slides are applied; design, pictures and animations come from the original. Open it in PowerPoint, Google Slides or LibreOffice to check text still fits its boxes.';
+        } catch (e) { out.textContent = 'Export failed: ' + e.message + ' Your original file is unchanged.'; }
+      };
+      edRow(b,
+        edBtn('Download edited PPTX', exportPptx, true),
+        edBtn('Download all slide text (.txt)', () => {
+          if (!slides.length) { out.textContent = 'Open a presentation first.'; return; }
+          const text = slides.map((s, i) => '--- Slide ' + (i + 1) + ' ---\n' +
+            s.paras.filter((p) => !p.deleted).map((p) => p.text).join('\n')).join('\n\n');
+          download(new Blob([text], { type: 'text/plain;charset=utf-8' }), fileName + '-slides.txt');
+          out.textContent = 'Done — slide text downloaded, handy for notes and revision.';
+        }));
       b.append(list, view, out);
     } },
   { id: 'archive-explorer', cat: 'Editors & Viewers', name: 'Archive Explorer (ZIP)', desc: 'List, preview and extract files inside a ZIP archive without unzipping software.', page: 'archive-explorer', run: (b) => {

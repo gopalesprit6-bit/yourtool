@@ -1,77 +1,106 @@
 {
-  "background_color": "#f7f9f9",
-  "categories": [
-    "utilities",
-    "productivity"
-  ],
+  "name": "YourTool \u2014 Free PDF & Everyday Tools",
+  "short_name": "YourTool",
   "description": "Free PDF and everyday tools that run in your browser. Your files stay on your device.",
-  "dir": "ltr",
+  "start_url": ".",
+  "scope": ".",
   "display": "standalone",
+  "background_color": "#f7f9f9",
+  "theme_color": "#0f5257",
   "icons": [
     {
-      "purpose": "any",
-      "sizes": "192x192",
-      "src": "icons/icon-192.png",
-      "type": "image/png"
-    },
-    {
-      "purpose": "any",
-      "sizes": "512x512",
-      "src": "icons/icon-512.png",
-      "type": "image/png"
-    },
-    {
-      "purpose": "maskable",
-      "sizes": "512x512",
-      "src": "icons/icon-maskable-512.png",
-      "type": "image/png"
-    },
-    {
-      "purpose": "any",
-      "sizes": "any",
       "src": "favicon.svg",
-      "type": "image/svg+xml"
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ],
-  "id": "./",
-  "lang": "en",
-  "name": "YourTool",
-  "orientation": "any",
-  "scope": "./",
-  "short_name": "YourTool",
-  "shortcuts": [
+  "file_handlers": [
     {
-      "description": "Everyday browser tools: images, text, calculators and more.",
-      "icons": [
-        {
-          "sizes": "192x192",
-          "src": "icons/icon-192.png",
-          "type": "image/png"
-        }
-      ],
-      "name": "Tools Hub",
-      "short_name": "Tools Hub",
-      "url": "./tools-hub.html"
-    },
-    {
-      "description": "Combine several PDFs into one file, in your browser.",
-      "icons": [
-        {
-          "sizes": "192x192",
-          "src": "icons/icon-192.png",
-          "type": "image/png"
-        }
-      ],
-      "name": "Merge PDF",
-      "short_name": "Merge PDF",
-      "url": "./tools/merge.html"
+      "action": "tools/universal-file-opener.html",
+      "accept": {
+        "application/pdf": [
+          ".pdf"
+        ],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+          ".docx"
+        ],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+          ".xlsx"
+        ],
+        "application/vnd.ms-excel": [
+          ".xls"
+        ],
+        "application/vnd.oasis.opendocument.spreadsheet": [
+          ".ods"
+        ],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [
+          ".pptx"
+        ],
+        "text/plain": [
+          ".txt",
+          ".log"
+        ],
+        "text/csv": [
+          ".csv"
+        ],
+        "application/json": [
+          ".json"
+        ],
+        "text/markdown": [
+          ".md"
+        ],
+        "image/png": [
+          ".png"
+        ],
+        "image/jpeg": [
+          ".jpg",
+          ".jpeg"
+        ],
+        "image/gif": [
+          ".gif"
+        ],
+        "image/webp": [
+          ".webp"
+        ],
+        "image/svg+xml": [
+          ".svg"
+        ],
+        "audio/mpeg": [
+          ".mp3"
+        ],
+        "audio/wav": [
+          ".wav"
+        ],
+        "audio/ogg": [
+          ".ogg"
+        ],
+        "video/mp4": [
+          ".mp4"
+        ],
+        "video/webm": [
+          ".webm"
+        ],
+        "video/quicktime": [
+          ".mov"
+        ],
+        "application/zip": [
+          ".zip"
+        ],
+        "application/epub+zip": [
+          ".epub"
+        ]
+      },
+      "launch_type": "single-client"
     }
   ],
-  "start_url": "./",
-  "theme_color": "#0f5257",
-  "display_override": [
-    "standalone",
-    "minimal-ui",
-    "browser"
-  ]
+  "share_target": {
+    "action": "tools/universal-file-opener.html",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

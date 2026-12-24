@@ -54,5 +54,84 @@
   "startUrl": "/public/",
   "themeColor": "#0f5257",
   "themeColorDark": "#0a3a3e",
-  "webManifestUrl": "https://YOUR-DOMAIN/public/manifest.json"
+  "webManifestUrl": "https://YOUR-DOMAIN/public/manifest.json",
+  "fileHandlers": [
+    {
+      "action": "/public/tools/universal-file-opener.html",
+      "accept": {
+        "application/pdf": [
+          ".pdf"
+        ],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+          ".docx"
+        ],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+          ".xlsx"
+        ],
+        "application/vnd.ms-excel": [
+          ".xls"
+        ],
+        "application/vnd.oasis.opendocument.spreadsheet": [
+          ".ods"
+        ],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [
+          ".pptx"
+        ],
+        "text/plain": [
+          ".txt",
+          ".log"
+        ],
+        "text/csv": [
+          ".csv"
+        ],
+        "application/json": [
+          ".json"
+        ],
+        "text/markdown": [
+          ".md"
+        ],
+        "image/png": [
+          ".png"
+        ],
+        "image/jpeg": [
+          ".jpg",
+          ".jpeg"
+        ],
+        "image/gif": [
+          ".gif"
+        ],
+        "image/webp": [
+          ".webp"
+        ],
+        "image/svg+xml": [
+          ".svg"
+        ],
+        "audio/mpeg": [
+          ".mp3"
+        ],
+        "audio/wav": [
+          ".wav"
+        ],
+        "audio/ogg": [
+          ".ogg"
+        ],
+        "video/mp4": [
+          ".mp4"
+        ],
+        "video/webm": [
+          ".webm"
+        ],
+        "video/quicktime": [
+          ".mov"
+        ],
+        "application/zip": [
+          ".zip"
+        ],
+        "application/epub+zip": [
+          ".epub"
+        ]
+      }
+    }
+  ],
+  "_intentFiltersNote": "Bubblewrap generates AndroidManifest intent-filters from fileHandlers (VIEW/SEND, DEFAULT+BROWSABLE, mimeTypes above) so YourTool appears in Android 'Open with'. Verify generated AndroidManifest.xml after bubblewrap init/update; add android:scheme content/file if missing."
 }
