@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="YourTool — Free PDF and everyday tools that run in your browser">
+  <rect width="1200" height="630" fill="#0f5257"/>
+  <g transform="translate(150 165) scale(4.6875)">
+    <rect width="64" height="64" rx="14" fill="#0a3a3e"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5">
+      <path d="M14 17 L22 29 L30 17 M22 29 L22 47" stroke="#ffffff"/>
+      <path d="M37 17 L51 17 M44 17 L44 47" stroke="#e8a33d"/>
+    </g>
+  </g>
+  <text x="520" y="300" font-family="Arial, Helvetica, sans-serif" font-size="96" font-weight="700" fill="#ffffff">YourTool</text>
+  <text x="524" y="372" font-family="Arial, Helvetica, sans-serif" font-size="36" fill="#cfe4e4">Free PDF and everyday tools</text>
+  <text x="524" y="422" font-family="Arial, Helvetica, sans-serif" font-size="36" fill="#cfe4e4">that run in your browser</text>
+</svg>

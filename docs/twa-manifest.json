@@ -1,0 +1,58 @@
+{
+  "_comment": "Bubblewrap TWA template for YourTool. Replace every YOUR-DOMAIN placeholder with the real custom domain after it is connected, set a real packageId, and fill in the signing key details locally. Never commit the keystore file or its passwords. Generate the real file with: bubblewrap init --manifest https://YOUR-DOMAIN/public/manifest.json (drop /public if the site moves to the domain root). See docs/launch-accounts.md section 5.",
+  "additionalTrustedOrigins": [],
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "appVersionCode": 1,
+  "appVersionName": "1.0.0",
+  "backgroundColor": "#f7f9f9",
+  "display": "standalone",
+  "displayOverride": [],
+  "enableNotifications": false,
+  "enableSiteSettingsShortcut": true,
+  "fallbackType": "customtabs",
+  "features": {},
+  "fingerprints": [],
+  "fullScopeUrl": "https://YOUR-DOMAIN/public/",
+  "generatorApp": "bubblewrap-cli",
+  "host": "YOUR-DOMAIN",
+  "iconUrl": "https://YOUR-DOMAIN/public/icons/icon-512.png",
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "launcherName": "YourTool",
+  "maskableIconUrl": "https://YOUR-DOMAIN/public/icons/icon-maskable-512.png",
+  "minSdkVersion": 19,
+  "monochromeIconUrl": "https://YOUR-DOMAIN/public/icons/icon-512.png",
+  "name": "YourTool",
+  "navigationColor": "#0f5257",
+  "navigationColorDark": "#0a3a3e",
+  "navigationDividerColor": "#0f5257",
+  "navigationDividerColorDark": "#0a3a3e",
+  "orientation": "any",
+  "packageId": "com.example.yourtool",
+  "retainedBundles": [],
+  "shortcuts": [
+    {
+      "chosenIconUrl": "https://YOUR-DOMAIN/public/icons/icon-192.png",
+      "name": "Tools Hub",
+      "shortName": "Tools Hub",
+      "url": "/public/tools-hub.html"
+    },
+    {
+      "chosenIconUrl": "https://YOUR-DOMAIN/public/icons/icon-192.png",
+      "name": "Merge PDF",
+      "shortName": "Merge PDF",
+      "url": "/public/tools/merge.html"
+    }
+  ],
+  "signingKey": {
+    "alias": "android",
+    "path": "./android.keystore"
+  },
+  "splashScreenFadeOutDuration": 300,
+  "startUrl": "/public/",
+  "themeColor": "#0f5257",
+  "themeColorDark": "#0a3a3e",
+  "webManifestUrl": "https://YOUR-DOMAIN/public/manifest.json"
+}

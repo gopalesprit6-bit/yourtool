@@ -1,5 +1,5 @@
-// Site boot: theme, language and the installable app. Loaded on
-// every public page (and the admin portal, for the theme).
+// Site boot: theme, language, branding and the installable app.
+// Loaded on every public page.
 //
 // Theme: light is the default and keeps the existing brand teal.
 // Dark is a CSS-variable override (see style.css [data-theme="dark"]).
@@ -8,12 +8,25 @@
 // <head> applies the saved/OS theme before first paint, so the page
 // never flashes the wrong theme — this module only handles toggling.
 //
-// PWA: registers the service worker (app shell + static assets
-// cached, so the browser tools work offline after the first visit),
-// and shows the "Install app" button when the browser offers the
-// install prompt. Full installability needs HTTPS, which only
-// exists after go-live on the domain — localhost counts as a secure
-// context, so the same code works there.
+// Branding: the YT logo mark is added next to the YourTool wordmark in
+// the header and footer, an apple-touch-icon link is added for iOS
+// home screens, and an Advertise link is added to the footer. Doing
+// it here means every page (including all tool pages) stays in step
+// without editing each page by hand — the same reason the header
+// controls are built by i18n.js.
+//
+// PWA: registers the service worker (app shell precached, pages
+// cached as they are visited, so the browser tools work offline),
+// shows the "Install app" button when the browser offers the install
+// prompt, shows add-to-home-screen instructions on iOS (which has no
+// install prompt), and offers an update when a new service worker is
+// waiting. The manifest and service worker paths are resolved
+// relative to this file, so they work under any folder the site is
+// served from (today /yourtool/public/, later the custom domain).
+//
+// Analytics and advertising are controlled by js/site-config.js,
+// which only the repository owner can edit. Both are off by default;
+// while they are off, nothing extra loads.
 
 import {
   initI18n,
@@ -21,6 +34,8 @@ import {
   showInstallButton,
   t,
 } from './i18n.js';
+import { initAnalytics, trackEvent } from './analytics.js';
+import { initCampaigns } from './campaigns.js';
 
 const THEME_KEY = 'yourtool_theme';
 
@@ -61,10 +76,46 @@ function toggleTheme() {
   applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
 }
 
-// The offline banner: server-side tools (convert, OCR, PDF to Word)
-// need the network, so when the browser goes offline the banner says
-// so plainly instead of letting a conversion fail silently. The
-// browser tools keep working offline — the banner says that too.
+// Paths relative to this module (public/js/), so they are correct
+// from the homepage, from public/tools/* and from the admin folder.
+function siteUrl(path) {
+  return new URL(path, import.meta.url).href;
+}
+
+function addBranding() {
+  // YT mark beside the wordmark, header and footer.
+  document.querySelectorAll('.logo').forEach((logo) => {
+    if (logo.querySelector('.logo-mark')) return;
+    const img = document.createElement('img');
+    img.className = 'logo-mark';
+    img.src = siteUrl('../logo.svg');
+    img.alt = '';
+    img.width = 30;
+    img.height = 30;
+    logo.prepend(img);
+  });
+  // iOS home-screen icon (pages that already link one keep theirs).
+  if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+    const link = document.createElement('link');
+    link.rel = 'apple-touch-icon';
+    link.href = siteUrl('../icons/apple-touch-icon.png');
+    document.head.appendChild(link);
+  }
+  // Advertise link in the footer's YourTool column.
+  const footerLinks = document.querySelector('.site-footer .footer-col:last-of-type ul');
+  if (footerLinks && !footerLinks.querySelector('a[href$="advertise.html"]')) {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = siteUrl('../advertise.html');
+    link.textContent = 'Advertise';
+    item.appendChild(link);
+    footerLinks.appendChild(item);
+  }
+}
+
+// The offline banner: when the browser goes offline the banner says
+// so plainly instead of letting a tool fail silently. Tools already
+// loaded keep working offline — the banner says that too.
 function buildOfflineBanner() {
   const banner = document.createElement('div');
   banner.id = 'offline-banner';
@@ -84,10 +135,48 @@ function buildOfflineBanner() {
   update();
 }
 
+function isStandalone() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function isIos() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+// iOS has no beforeinstallprompt: Safari installs web apps through
+// Share > Add to Home Screen. Show the same Install button, and on
+// tap explain those steps instead of doing nothing.
+function showIosInstallHelp() {
+  if (document.getElementById('install-help')) return;
+  const help = document.createElement('div');
+  help.id = 'install-help';
+  help.className = 'install-help';
+  help.setAttribute('role', 'dialog');
+  help.setAttribute('aria-label', 'Install YourTool');
+  const text = document.createElement('p');
+  text.textContent =
+    'To install YourTool on this device: tap the Share button in ' +
+    'Safari, then choose "Add to Home Screen". The tools then open ' +
+    'like an app and keep working offline.';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'btn-secondary';
+  close.textContent = 'Close';
+  close.addEventListener('click', () => help.remove());
+  help.append(text, close);
+  document.body.appendChild(help);
+}
+
 // Install prompt: the browser fires beforeinstallprompt when the
 // app is installable. We keep the event, show the header button,
 // and prompt from the button click (browsers only allow the prompt
-// from a user gesture).
+// from a user gesture). Installs are reported to analytics when it
+// is switched on (see analytics.js); with analytics off, nothing is
+// recorded anywhere.
 let deferredPrompt = null;
 function watchInstallPrompt() {
   window.addEventListener('beforeinstallprompt', (event) => {
@@ -96,7 +185,10 @@ function watchInstallPrompt() {
     showInstallButton(async () => {
       if (!deferredPrompt) return;
       deferredPrompt.prompt();
-      await deferredPrompt.userChoice.catch(() => {});
+      const choice = await deferredPrompt.userChoice.catch(() => null);
+      if (choice) {
+        trackEvent('pwa_install_prompt', { outcome: choice.outcome });
+      }
       deferredPrompt = null;
       const btn = document.getElementById('install-btn');
       if (btn) btn.hidden = true;
@@ -104,17 +196,86 @@ function watchInstallPrompt() {
   });
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
+    trackEvent('pwa_install', {});
     const btn = document.getElementById('install-btn');
     if (btn) btn.hidden = true;
   });
+  if (isIos() && !isStandalone()) {
+    showInstallButton(showIosInstallHelp);
+  }
+}
+
+// When a new service worker is waiting, offer the update instead of
+// reloading under the visitor: a tool may hold unsaved work. Tapping
+// Update tells the waiting worker to take over, then the page
+// reloads once, onto the new version.
+function offerUpdate(registration) {
+  if (document.getElementById('update-banner')) return;
+  const banner = document.createElement('div');
+  banner.id = 'update-banner';
+  banner.className = 'update-banner';
+  banner.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = 'A new version of YourTool is ready.';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn-primary';
+  button.textContent = 'Update';
+  button.addEventListener('click', () => {
+    if (registration.waiting) {
+      registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    }
+    banner.remove();
+  });
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.className = 'btn-secondary';
+  dismiss.textContent = 'Later';
+  dismiss.addEventListener('click', () => banner.remove());
+  banner.append(text, button, dismiss);
+  document.body.appendChild(banner);
 }
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  const register = () => {
-    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch(() => {
+  let reloading = false;
+  // On a first install the worker claiming the page also fires
+  // controllerchange; that is not an update, so do not reload then.
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+  const register = async () => {
+    try {
+      // Resolved from this module, so the worker (and its scope)
+      // always sits at the site root folder, wherever that is.
+      const registration = await navigator.serviceWorker.register(
+        new URL('../sw.js', import.meta.url),
+      );
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        offerUpdate(registration);
+      }
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+            offerUpdate(registration);
+          }
+        });
+      });
+      // Check for a newer worker on each visit, so updates are
+      // offered promptly instead of on the browser's own schedule.
+      registration.update().catch(() => {});
+    } catch {
       // Offline support is a bonus; the site works without it.
-    });
+    }
   };
   // This module top-level-awaits the language load, so by the time
   // this runs the window load event may already have fired — in that
@@ -124,22 +285,21 @@ function registerServiceWorker() {
 }
 
 await initI18n({ onThemeToggle: toggleTheme });
-// Ads (AdSense + pasted network code) start here, not from a
-// per-page script tag: site.js already runs on every public page,
-// so one call covers the home page, every tool page and the legal
-// pages — the same pages the slots live on. initAds is a no-op on
-// /admin (the portal loads site.js only for the theme) and does
-// nothing until the admin switches ads on and the visitor accepts
-// the cookie banner (see adsense.js).
+addBranding();
 buildOfflineBanner();
 watchInstallPrompt();
 registerServiceWorker();
 
-// Ads: controlled by js/site-config.js, which only the repository
-// owner can edit. While ads are off (the default) nothing loads.
-async function initAdsFromConfig() {
+// Analytics, direct campaigns and ad-network slots all read the one
+// config file. Each is off by default and independent: analytics
+// needs a provider + id, a campaign needs its own enabled flag, and
+// network ad code needs ads.enabled plus pasted slot code.
+async function initFromConfig() {
   try {
     const { SITE_CONFIG } = await import('./site-config.js');
+    initAnalytics(SITE_CONFIG.analytics);
+    initCampaigns(SITE_CONFIG.ads);
+
     const ads = SITE_CONFIG.ads;
     if (!ads?.enabled) return;
     const isHome = /(^|\/)(index\.html)?$/.test(location.pathname) && !location.pathname.includes('/tools/');
@@ -160,7 +320,8 @@ async function initAdsFromConfig() {
       old.replaceWith(script);
     });
   } catch {
-    // Ads are optional; a config problem must never break a tool.
+    // Analytics and ads are optional; a config problem must never
+    // break a tool.
   }
 }
-initAdsFromConfig();
+initFromConfig();

@@ -773,3 +773,42 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
 /* Right-to-left languages (Arabic, Urdu): the header select just
    reads right; the flex layout mirrors on its own. */
 [dir="rtl"] .header-controls select { text-align: right; }
+
+/* YT logo mark beside the wordmark (added by site.js, and written
+   directly into the homepage header/footer). */
+.logo { display: inline-flex; align-items: center; gap: 0.5rem; }
+.logo-mark { width: 30px; height: 30px; border-radius: 7px; flex: none; }
+.footer-brand .logo-mark { width: 26px; height: 26px; }
+
+/* Direct advertising campaigns (js/campaigns.js). The card reuses the
+   custom-ad styles above; these rules add the headline and spacing. */
+.campaigns { max-width: 960px; margin: 2rem auto 0; padding: 0 1.25rem; }
+.campaign-card { margin: 0 auto; }
+.campaign-headline { padding: 0.6rem 0.9rem; font-weight: 600; text-align: center; }
+.campaigns a { text-decoration: none; color: inherit; display: block; }
+
+/* "Update available" bar for a waiting service worker (site.js). */
+.update-banner {
+  position: sticky; bottom: 0; z-index: 70;
+  display: flex; gap: 0.75rem; align-items: center; justify-content: center;
+  flex-wrap: wrap; padding: 0.7rem 1rem;
+  background: var(--teal-dark, #0a3a3e); color: #fff; font-weight: 600;
+}
+
+/* iOS add-to-home-screen instructions (site.js). */
+.install-help {
+  position: fixed; left: 1rem; right: 1rem; bottom: 1rem; z-index: 80;
+  max-width: 480px; margin: 0 auto; padding: 1rem 1.25rem;
+  background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); line-height: 1.55;
+}
+.install-help p { margin: 0 0 0.75rem; }
+
+/* Simple tables on the Advertise and admin pages. */
+.rate-table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+.rate-table th, .rate-table td {
+  border: 1px solid var(--line); padding: 0.6rem 0.8rem;
+  text-align: left; vertical-align: top;
+}
+.rate-table th { background: var(--card); }

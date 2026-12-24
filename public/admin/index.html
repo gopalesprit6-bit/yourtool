@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ad settings — YourTool</title>
+<title>Site settings — YourTool</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../css/style.css">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
 <script>
   try {
     var saved = localStorage.getItem('yourtool_theme');
@@ -16,11 +18,12 @@
 </head>
 <body>
 <main>
-  <h1>Ad settings</h1>
-  <p class="lede">YourTool is a static site, so ads are controlled from one
-  settings file in the GitHub repository — not from a login on this page.
-  Only someone with access to the repository can change it, and that is
-  what keeps the settings safe.</p>
+  <h1>Site settings</h1>
+  <p class="lede">YourTool is a static site, so analytics and advertising
+  are controlled from one settings file in the GitHub repository — not
+  from a login on this page. Only someone with access to the repository
+  can change it, and that is what keeps the settings safe. This page
+  shows what is currently switched on and where to see the results.</p>
 
   <section class="options">
     <h2>Current settings</h2>
@@ -61,6 +64,84 @@
     </ol>
     <p>Full checklist: <code>docs/seo-launch.md</code> in the repository.</p>
   </section>
+  <section class="how-it-works">
+    <h2>Analytics: daily visitors, installs and operating systems</h2>
+    <p id="analytics-current">Reading the settings file…</p>
+    <p>Analytics is off until a provider and ID are set in
+    <code>public/js/site-config.js</code> (<code>analytics.provider</code>
+    and <code>analytics.id</code>). While it is off, no analytics script
+    loads and there are no visitor numbers to show — the placeholders
+    below stay empty until an account is connected. Even when it is on,
+    the script only loads after a visitor accepts the cookie banner, so
+    counts miss visitors who decline. That is deliberate.</p>
+    <h3>Where to see the numbers</h3>
+    <table class="rate-table">
+      <tr><th>What</th><th>Google Analytics 4</th><th>GoatCounter / Plausible</th></tr>
+      <tr><td>Daily visitors</td>
+          <td>Reports &gt; Engagement &gt; Overview (users per day); Reports &gt; Realtime for today so far.</td>
+          <td>The dashboard's daily visitor chart.</td></tr>
+      <tr><td>App installs</td>
+          <td>Reports &gt; Engagement &gt; Events: <code>pwa_install</code> (installed) and <code>pwa_install_prompt</code> (prompt accepted or dismissed).</td>
+          <td>Events list: <code>pwa_install</code> and <code>pwa_install_prompt</code>.</td></tr>
+      <tr><td>Operating systems</td>
+          <td>Reports &gt; Tech &gt; Tech details (operating system), plus the <code>os</code> parameter on the events above and the once-per-session <code>visit_os</code> event.</td>
+          <td>The <code>visit_os</code> event; in GoatCounter the OS is in the event title, in Plausible it is an event property.</td></tr>
+    </table>
+    <h3>Set up Google Analytics 4 (free)</h3>
+    <ol>
+      <li>Go to <a href="https://analytics.google.com">analytics.google.com</a>
+      and sign in with the Google account that should own the data
+      (gopalkumar7967184@gmail.com).</li>
+      <li>Create an account (name: YourTool), then a property
+      (name: YourTool, time zone: India, currency: INR).</li>
+      <li>Add a <strong>Web</strong> data stream for the site address
+      (the custom domain once it is connected, or the current
+      github.io address until then).</li>
+      <li>Copy the Measurement ID — it looks like <code>G-XXXXXXXXXX</code>.</li>
+      <li>Open <a href="https://github.com/gopalesprit6-bit/yourtool/edit/main/public/js/site-config.js">public/js/site-config.js on GitHub</a>,
+      set <code>provider: 'ga4'</code> and paste the ID as
+      <code>id: 'G-XXXXXXXXXX'</code>, then commit. No other file changes.</li>
+      <li>Visit the site, accept the cookie banner, and check GA4
+      Reports &gt; Realtime — your visit should appear within a minute
+      or two. Daily reports fill in from the next day.</li>
+    </ol>
+    <p>GoatCounter and Plausible work the same way: create the site in
+    their dashboard, then set <code>provider: 'goatcounter'</code> with
+    your site code as the ID, or <code>provider: 'plausible'</code> with
+    your domain as the ID. Both are cookieless; GA4 sets cookies, which
+    the Privacy page already explains.</p>
+  </section>
+
+  <section class="how-it-works">
+    <h2>Direct advertising campaigns</h2>
+    <p id="campaigns-current">Reading the settings file…</p>
+    <p>Campaigns you sell yourself live in the <code>ads.campaigns</code>
+    list in <code>public/js/site-config.js</code>. Adding one campaign
+    object with <code>enabled: true</code> is the only change needed —
+    it then shows on the website and in the installed app together.
+    Each campaign sets its type (image, video or text), media URL,
+    headline, link, start and end dates, placement
+    (<code>homepage</code>, <code>belowTool</code> or <code>both</code>)
+    and frequency (<code>always</code>, <code>once-per-session</code> or
+    <code>once-per-day</code>). Campaigns outside their dates never
+    show, and every campaign is labelled "Ad". The public
+    <a href="../advertise.html">Advertise page</a> explains the
+    placements to advertisers; its rate card stays a placeholder until
+    traffic data makes fair pricing possible.</p>
+  </section>
+
+  <section class="how-it-works">
+    <h2>Installed app (PWA)</h2>
+    <p>The site is installable: <code>public/manifest.json</code> names
+    the app and its icons, and <code>public/sw.js</code> caches the app
+    shell and visited tool pages for offline use, with an offline page
+    for anything not yet cached. Visitors get an "Install app" button
+    when their browser offers one; on iPhone/iPad the button explains
+    Share &gt; Add to Home Screen. When a new version is ready,
+    visitors are offered an update instead of being reloaded mid-task.
+    Install counts appear in analytics (above) once it is connected.</p>
+  </section>
+
   <p><a href="../index.html">Back to YourTool</a></p>
 </main>
 <script type="module">
@@ -68,8 +149,18 @@
   const ads = SITE_CONFIG.ads;
   const filled = Object.entries(ads.slots).filter(([, code]) => code.trim());
   document.getElementById('current').textContent = ads.enabled
-    ? `Ads are ON. ${filled.length} slot(s) have code: ${filled.map(([name]) => name).join(', ') || 'none yet'}. Max ${ads.maxPerPage} per page.`
-    : 'Ads are OFF. No ad code loads on any page.';
+    ? `Ad-network code is ON. ${filled.length} slot(s) have code: ${filled.map(([name]) => name).join(', ') || 'none yet'}. Max ${ads.maxPerPage} per page.`
+    : 'Ad-network code is OFF. No network ad code loads on any page.';
+  const analytics = SITE_CONFIG.analytics || {};
+  document.getElementById('analytics-current').textContent =
+    analytics.provider && analytics.id
+      ? `Analytics is ON: ${analytics.provider} (${analytics.id}). It loads only after a visitor accepts the cookie banner.`
+      : 'Analytics is OFF — not connected yet. Daily visitors: — · App installs: — · Operating systems: — (placeholders until a provider and ID are set below).';
+  const campaigns = Array.isArray(ads.campaigns) ? ads.campaigns : [];
+  const live = campaigns.filter((c) => c && c.enabled === true);
+  document.getElementById('campaigns-current').textContent = live.length
+    ? `${live.length} direct campaign(s) enabled: ${live.map((c) => c.headline || c.type || 'untitled').join('; ')}.`
+    : 'No direct campaigns are running. Add one to ads.campaigns in the settings file to start.';
 </script>
 </body>
 </html>

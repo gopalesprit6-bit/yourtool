@@ -1,18 +1,72 @@
 {
-  "name": "YourTool \u2014 Free PDF & Everyday Tools",
-  "short_name": "YourTool",
-  "description": "Free PDF and everyday tools that run in your browser. Your files stay on your device.",
-  "start_url": ".",
-  "scope": ".",
-  "display": "standalone",
   "background_color": "#f7f9f9",
-  "theme_color": "#0f5257",
+  "categories": [
+    "utilities",
+    "productivity"
+  ],
+  "description": "Free PDF and everyday tools that run in your browser. Your files stay on your device.",
+  "dir": "ltr",
+  "display": "standalone",
   "icons": [
     {
-      "src": "favicon.svg",
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icons/icon-maskable-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
+      "src": "favicon.svg",
+      "type": "image/svg+xml"
     }
-  ]
+  ],
+  "id": "./",
+  "lang": "en",
+  "name": "YourTool",
+  "orientation": "any",
+  "scope": "./",
+  "short_name": "YourTool",
+  "shortcuts": [
+    {
+      "description": "Everyday browser tools: images, text, calculators and more.",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "src": "icons/icon-192.png",
+          "type": "image/png"
+        }
+      ],
+      "name": "Tools Hub",
+      "short_name": "Tools Hub",
+      "url": "./tools-hub.html"
+    },
+    {
+      "description": "Combine several PDFs into one file, in your browser.",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "src": "icons/icon-192.png",
+          "type": "image/png"
+        }
+      ],
+      "name": "Merge PDF",
+      "short_name": "Merge PDF",
+      "url": "./tools/merge.html"
+    }
+  ],
+  "start_url": "./",
+  "theme_color": "#0f5257"
 }

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>You are offline — YourTool</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0f5257">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0;
+      background: #f7f9f9; color: #1c2b2b; }
+    main { max-width: 560px; margin: 0 auto; padding: 3rem 1.25rem; text-align: center; }
+    img { width: 72px; height: 72px; }
+    h1 { font-size: 1.6rem; margin: 1rem 0 0.5rem; }
+    p { line-height: 1.55; }
+    .tools { text-align: left; margin: 1.5rem auto; max-width: 340px; line-height: 1.9; }
+    a { color: #0f5257; }
+    button { font: inherit; font-weight: 600; background: #0f5257; color: #fff;
+      border: 0; border-radius: 8px; padding: 0.7rem 1.4rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="logo.svg" alt="YourTool">
+    <h1>You are offline</h1>
+    <p>This page has not been saved on your device yet, so it cannot load
+    without a connection. Tools you have already opened keep working in
+    your browser, even offline.</p>
+    <ul class="tools">
+      <li><a href="index.html">YourTool home</a></li>
+      <li><a href="tools-hub.html">Tools Hub</a></li>
+      <li><a href="tools/merge.html">Merge PDF</a></li>
+      <li><a href="tools/compress.html">Compress PDF</a></li>
+      <li><a href="tools/split.html">Split PDF</a></li>
+    </ul>
+    <p><button type="button" onclick="location.reload()">Try again</button></p>
+  </main>
+</body>
+</html>

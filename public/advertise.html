@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Advertise With Us — YourTool</title>
-  <meta name="description" content="Reach people who work with PDFs every day — advertise on YourTool's home page, tool pages, or a custom panel. Weekly rates, paid by UPI.">
+  <meta name="description" content="Advertise on YourTool: direct image, video and text placements on the homepage and below free PDF and everyday tools, on the website and in the installed app.">
   <script>
   // Apply the saved/OS theme before first paint, so the page never
   // flashes the wrong theme. The full theme code lives in js/site.js.
@@ -14,15 +14,17 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f5257">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/advertise.html">
   <meta property="og:title" content="Advertise With Us — YourTool">
-  <meta property="og:description" content="Reach people who work with PDFs every day — advertise on YourTool's home page, tool pages, or a custom panel. Weekly rates, paid by UPI.">
+  <meta property="og:description" content="Direct image, video and text placements on the homepage and below free PDF and everyday tools, on the website and in the installed app.">
+  <meta property="og:image" content="https://gopalesprit6-bit.github.io/yourtool/public/og-image.png">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/advertise.html">
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="index.html">YourTool</a>
+  <a class="logo" href="index.html"><img class="logo-mark" src="logo.svg" alt="" width="30" height="30">YourTool</a>
   <nav>
     <a href="index.html" data-i18n="nav.home">Home</a>
     <a href="tools-hub.html">Tools Hub</a>
@@ -35,13 +37,40 @@
 </header>
   <main>
     <h1>Advertise With Us</h1>
-    <p class="lede">YourTool is a free tools site used by people who work with PDFs and everyday files. Advertising placements are not open yet.</p>
-    <p>If you would like to be first to know when placements open, write to <a href="mailto:gopalesprit6@gmail.com">gopalesprit6@gmail.com</a> with a line about your product.</p>
+    <p class="lede">YourTool offers free PDF and everyday tools that run in the visitor's browser — no uploads, no sign-up. Direct advertising placements are available on this site and in the installed app, which share the same pages.</p>
+
+    <h2>Placements</h2>
+    <table class="rate-table">
+      <tr><th>Placement</th><th>Where it appears</th><th>Rate</th></tr>
+      <tr><td>Homepage</td><td>Near the bottom of the home page, above the footer.</td><td rowspan="2">Rates are published once enough traffic data is available to price them fairly. Contact us for current availability.</td></tr>
+      <tr><td>Below tool</td><td>Below the tool on tool pages and the Tools Hub, above the footer.</td></tr>
+    </table>
+    <p>At most one direct campaign is shown per page, so your ad is never competing with another direct ad on the same screen. Every placement is clearly labelled "Ad".</p>
+
+    <h2>Ad formats</h2>
+    <ul>
+      <li><strong>Image</strong> — a banner image (PNG, JPG or WebP) with a headline and a link. Wide banners work best; the image is scaled to fit the page width.</li>
+      <li><strong>Video</strong> — a short muted looping video (MP4 or WebM) with an optional poster image, headline and link. Videos play without sound and never with audio turned on.</li>
+      <li><strong>Text</strong> — a headline with a link, for a simple, fast-loading placement.</li>
+    </ul>
+    <p>Campaigns run between agreed start and end dates, and can be limited to once per visit or once per day per visitor if you prefer.</p>
+
+    <h2>How booking works</h2>
+    <ol>
+      <li>Write to us with your product, the placement and format you want, and your preferred dates.</li>
+      <li>We confirm availability and the price, and agree the creative (image, video or headline) and the link it should point to.</li>
+      <li>Payment is made directly to the site owner; the payment details are shared with the booking confirmation. No payment details are published on this page.</li>
+      <li>Your campaign goes live on the agreed date, on the website and in the installed app at the same time, and ends automatically after the agreed end date.</li>
+    </ol>
+    <p>We only accept advertising that is legal and suitable for a general audience, and we may decline or remove a campaign that does not fit the site.</p>
+
+    <h2>Contact</h2>
+    <p>For advertising enquiries, write to <a href="mailto:gopalesprit6@gmail.com">gopalesprit6@gmail.com</a> with a line about your product and the dates you have in mind.</p>
   </main>
 <footer class="site-footer">
   <div class="footer-inner">
     <div class="footer-brand">
-      <a class="logo" href="index.html">Your<span>Tool</span></a>
+      <a class="logo" href="index.html"><img class="logo-mark" src="logo.svg" alt="" width="26" height="26">Your<span>Tool</span></a>
       <p data-i18n="footer.tagline">Free tools that run in your browser. Your files stay on your device.</p>
     </div>
     <nav class="footer-col" aria-label="Tools">
@@ -60,6 +89,7 @@
         <li><a href="contact.html" data-i18n="footer.contact">Contact</a></li>
         <li><a href="privacy.html" data-i18n="footer.privacy">Privacy</a></li>
         <li><a href="terms.html" data-i18n="footer.terms">Terms</a></li>
+        <li><a href="advertise.html">Advertise</a></li>
       </ul>
     </nav>
   </div>
@@ -70,88 +100,7 @@
 </footer>
   <script type="module">
     import { applyBrand } from 'js/common.js';
-    import { englishReady, t } from 'js/i18n.js';
     applyBrand();
-    // Advertising rates, UPI ID and contact email come from
-    // GET /api/site (settings.adSales). Everything ships empty/off,
-    // so the page must stay honest with nothing set: a missing rate
-    // shows "Contact for pricing" (never a zero price or a blank), a missing
-    // UPI ID hides the pay block, and a missing email hides the
-    // mailto line. The static HTML already carries those fallbacks,
-    // so the page reads right before this fetch lands — and the
-    // price lines keep their height either way, so filling a rate
-    // in late does not shift the layout.
-    //
-    // The price lines have no data-i18n attribute on purpose: the
-    // language loader would overwrite a filled-in rate with the
-    // fallback text on every language change. Instead this render
-    // runs again on yourtool:language (fired after the loader has
-    // applied the new strings), so a rate always shows in the
-    // visitor's language.
-    let adSales = null;
-    function formatRate(value) {
-      if (!Number.isFinite(value) || value <= 0) return t('advertise.contactPricing');
-      return t('advertise.perWeek', { price: Math.round(value).toLocaleString('en-IN') });
-    }
-    function renderAdSales() {
-      const sales = adSales || {};
-      document.getElementById('rate-home').textContent = formatRate(Number(sales.rateHomeWeek));
-      document.getElementById('rate-tool').textContent = formatRate(Number(sales.rateToolWeek));
-      document.getElementById('rate-panel').textContent = formatRate(Number(sales.ratePanelWeek));
-      const upiId = typeof sales.upiId === 'string' ? sales.upiId.trim() : '';
-      document.getElementById('ads-pay-block').hidden = !upiId;
-      document.getElementById('ads-pay-soon').hidden = !!upiId;
-      if (upiId) {
-        document.getElementById('ads-upi-id').textContent = upiId;
-        document.getElementById('ads-upi-link').href =
-          `upi://pay?pa=${encodeURIComponent(upiId)}&pn=YourTool&cu=INR`;
-      }
-      const email = typeof sales.contactEmail === 'string' ? sales.contactEmail.trim() : '';
-      document.getElementById('ads-contact-line').hidden = !email;
-      document.getElementById('ads-contact-soon').hidden = !!email;
-      if (email) {
-        const link = document.getElementById('ads-contact-email');
-        link.textContent = email;
-        link.href = `mailto:${email}`;
-      }
-    }
-    document.getElementById('ads-copy-upi').addEventListener('click', async (event) => {
-      const upiId = document.getElementById('ads-upi-id').textContent;
-      if (!upiId) return;
-      const button = event.currentTarget;
-      try {
-        await navigator.clipboard.writeText(upiId);
-      } catch {
-        // Clipboard blocked (old browser, no permission): select the
-        // ID text instead, so the visitor can still copy it by hand.
-        const range = document.createRange();
-        range.selectNodeContents(document.getElementById('ads-upi-id'));
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-        return;
-      }
-      const label = button.textContent;
-      button.textContent = t('advertise.copied');
-      setTimeout(() => { button.textContent = label; }, 2000);
-    });
-    // Wait for the English strings (the t() fallback) before the
-    // first render; the yourtool:language listener re-renders after
-    // the loader applies a picked language.
-    englishReady.then(async () => {
-      try {
-        const res = await fetch('/api/site');
-        if (res.ok) {
-          const site = await res.json();
-          adSales = site.adSales || null;
-        }
-      } catch {
-        // Unreachable or no adSales yet (the server worker adds it):
-        // the static fallbacks stand.
-      }
-      renderAdSales();
-    });
-    document.addEventListener('yourtool:language', renderAdSales);
   </script>
 <script type="module" src="js/site.js"></script>
 </body>

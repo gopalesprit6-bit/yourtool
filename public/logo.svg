@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="YourTool">
+  <rect width="64" height="64" rx="14" fill="#0f5257"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5">
+    <path d="M14 17 L22 29 L30 17 M22 29 L22 47" stroke="#ffffff"/>
+    <path d="M37 17 L51 17 M44 17 L44 47" stroke="#e8a33d"/>
+  </g>
+</svg>

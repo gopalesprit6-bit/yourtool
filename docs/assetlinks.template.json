@@ -1,0 +1,15 @@
+[
+  {
+    "_comment": "Digital Asset Links template. After the Bubblewrap build, copy this file to .well-known/assetlinks.json at the domain root (repo root .well-known/assetlinks.json if the domain serves the repo root), replace the package name with the real packageId from docs/twa-manifest.json, and replace the fingerprint with the SHA-256 fingerprint Bubblewrap prints for the signing key (for Play, use the Play App Signing fingerprint from Play Console). Remove this _comment field in the real file. See docs/launch-accounts.md section 5.",
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.yourtool",
+      "sha256_cert_fingerprints": [
+        "REPLACE:WITH:YOUR:SHA256:FINGERPRINT"
+      ]
+    }
+  }
+]
