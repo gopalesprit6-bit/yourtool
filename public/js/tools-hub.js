@@ -10089,6 +10089,649 @@ const BATCH13 = [
 ];
 TOOLS.push(...BATCH13);
 for (const t of BATCH13) SLUGS[t.id] = t.page;
+// ---------- batch 14 tools ----------
+// __PURE_START__
+const b14MetreToFeet = (m) => { const feet = m / 0.3048; const fi = Math.floor(feet); return { feet, feetInt: fi, inchesRem: (feet - fi) * 12, inches: m / 0.0254, cm: m * 100 }; };
+const b14FeetToMetre = (ft) => ft * 0.3048;
+const b14GramToKg = (g) => ({ kg: g / 1000, mg: g * 1000, lb: g / 453.59237, oz: g / 28.349523125 });
+const b14KgToGram = (kg) => kg * 1000;
+const b14MlToLitre = (ml) => ({ litre: ml / 1000, cl: ml / 10, cup: ml / 236.5882365, tbsp: ml / 14.7867648, tsp: ml / 4.92892159 });
+const b14LitreToMl = (l) => l * 1000;
+const b14KmhToMph = (kmh) => kmh / 1.609344;
+const b14MphToKmh = (mph) => mph * 1.609344;
+const b14GallonToLitre = (g) => ({ usLitre: g * 3.785411784, imperialLitre: g * 4.54609, usMl: g * 3785.411784 });
+const b14LitreToGallon = (l) => ({ us: l / 3.785411784, imperial: l / 4.54609 });
+function b14NetProfit(revenue, cogs, expenses, taxPct) {
+  const gross = revenue - cogs;
+  const preTax = gross - expenses;
+  const tax = preTax > 0 ? preTax * taxPct / 100 : 0;
+  const net = preTax - tax;
+  const pct = (v) => revenue !== 0 ? v / revenue * 100 : NaN;
+  return { gross, grossMargin: pct(gross), preTax, tax, net, netMargin: pct(net) };
+}
+function b14PlotArea(sqft) {
+  return { sqft, gaj: sqft / 9, sqm: sqft * 0.09290304, acre: sqft / 43560,
+    hectare: sqft / 107639.104, bighaBengal: sqft / 14400, bighaUp: sqft / 27000, bighaBihar: sqft / 27225 };
+}
+function b14GearRatio(driverTeeth, drivenTeeth, inputRpm, inputTorque) {
+  const ratio = driverTeeth > 0 ? drivenTeeth / driverTeeth : NaN;
+  return { ratio, outputRpm: ratio > 0 ? inputRpm / ratio : NaN,
+    outputTorque: isFinite(ratio) ? inputTorque * ratio : NaN,
+    speedChangePct: ratio > 0 ? (1 / ratio - 1) * 100 : NaN };
+}
+function b14FuelEfficiency(distanceKm, litres, pricePerLitre) {
+  const kmpl = litres > 0 ? distanceKm / litres : NaN;
+  const totalCost = litres * pricePerLitre;
+  return { kmpl, litresPer100km: distanceKm > 0 ? litres / distanceKm * 100 : NaN,
+    mpgUs: isFinite(kmpl) ? kmpl * 2.35214583 : NaN, mpgImperial: isFinite(kmpl) ? kmpl * 2.82480936 : NaN,
+    totalCost, costPerKm: distanceKm > 0 ? totalCost / distanceKm : NaN };
+}
+function b14OmrScore(total, correct, wrong, marksPer, negative) {
+  const attempted = correct + wrong;
+  const score = correct * marksPer - wrong * negative;
+  const max = total * marksPer;
+  return { attempted, unattempted: total - attempted, score, max,
+    pct: max !== 0 ? score / max * 100 : NaN, accuracy: attempted > 0 ? correct / attempted * 100 : NaN,
+    valid: total >= 0 && correct >= 0 && wrong >= 0 && attempted <= total };
+}
+function b14ScriptTimer(text, wpm) {
+  const words = (String(text).trim().match(/\S+/g) || []).length;
+  const minutes = wpm > 0 ? words / wpm : NaN;
+  const totalSec = isFinite(minutes) ? Math.round(minutes * 60) : NaN;
+  return { words, chars: String(text).length, minutes, totalSec,
+    clock: isFinite(totalSec) ? Math.floor(totalSec / 60) + ':' + String(totalSec % 60).padStart(2, '0') : '—',
+    pages: words / 250 };
+}
+function b14Hashtags(text) {
+  const tags = String(text).match(/#[\p{L}\p{N}_]+/gu) || [];
+  const counts = {};
+  for (const t of tags) { const k = t.toLowerCase(); counts[k] = (counts[k] || 0) + 1; }
+  const unique = Object.keys(counts);
+  return { tags, total: tags.length, unique: unique.length,
+    duplicates: unique.filter((k) => counts[k] > 1), overInstagramLimit: tags.length > 30 };
+}
+function b14Micr(code) {
+  const s = String(code).replace(/[\s-]/g, '');
+  if (!/^\d{9}$/.test(s)) return { valid: false, error: 'A MICR code is exactly 9 digits. Count the digits and try again.' };
+  return { valid: true, city: s.slice(0, 3), bank: s.slice(3, 6), branch: s.slice(6, 9),
+    note: 'Format is correct: city ' + s.slice(0, 3) + ' · bank ' + s.slice(3, 6) + ' · branch ' + s.slice(6, 9) +
+      '. This checks the 9-digit structure only — it cannot confirm the code belongs to a real branch.' };
+}
+function b14Bibliography(text, style) {
+  const rows = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
+    const p = line.split('|').map((x) => x.trim());
+    return { author: p[0] || '', title: p[1] || '', source: p[2] || '', year: p[3] || '', extra: p[4] || '' };
+  }).filter((r) => r.title || r.author);
+  const fmt = (r) => {
+    if (style === 'mla') return [r.author ? r.author + '.' : '', r.title ? '"' + r.title + '."' : '',
+      r.source ? '*' + r.source + '*,' : '', r.year ? r.year + '.' : '', r.extra].filter(Boolean).join(' ');
+    if (style === 'chicago') return [r.author ? r.author + '.' : '', r.title ? '"' + r.title + '."' : '',
+      r.source, r.year ? '(' + r.year + ').' : '', r.extra].filter(Boolean).join(' ');
+    return [r.author ? r.author + (r.year ? ' (' + r.year + ').' : '.') : (r.year ? '(' + r.year + ').' : ''),
+      r.title ? r.title + '.' : '', r.source ? r.source + '.' : '', r.extra].filter(Boolean).join(' ');
+  };
+  return rows.map(fmt).sort((a, b) => a.localeCompare(b));
+}
+function b14Toc(text) {
+  const counters = [0, 0, 0, 0, 0, 0];
+  const out = [];
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim()) continue;
+    const m = /^(#{1,6})\s+(.*)$/.exec(line.trim());
+    const indent = m ? m[1].length - 1 : Math.min(5, Math.floor((line.length - line.trimStart().length) / 2));
+    const title = m ? m[2].trim() : line.trim();
+    counters[indent]++;
+    for (let i = indent + 1; i < 6; i++) counters[i] = 0;
+    const num = counters.slice(0, indent + 1).map((c) => c || 1).join('.');
+    out.push('  '.repeat(indent) + num + '  ' + title);
+  }
+  return out;
+}
+function b14Maze(cols, rows, seed) {
+  cols = Math.max(2, Math.min(60, Math.round(cols))); rows = Math.max(2, Math.min(60, Math.round(rows)));
+  let s = (seed >>> 0) || 1;
+  const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const cells = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++)
+    cells.push({ x, y, walls: [true, true, true, true], seen: false }); // N E S W
+  const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows) ? null : cells[y * cols + x];
+  const stack = [cells[0]]; cells[0].seen = true;
+  const dirs = [[0, -1, 0, 2], [1, 0, 1, 3], [0, 1, 2, 0], [-1, 0, 3, 1]];
+  while (stack.length) {
+    const cur = stack[stack.length - 1];
+    const options = dirs.map(([dx, dy, w, ow]) => ({ n: at(cur.x + dx, cur.y + dy), w, ow })).filter((o) => o.n && !o.n.seen);
+    if (!options.length) { stack.pop(); continue; }
+    const pick = options[Math.floor(rnd() * options.length)];
+    cur.walls[pick.w] = false; pick.n.walls[pick.ow] = false; pick.n.seen = true; stack.push(pick.n);
+  }
+  // BFS solution from (0,0) to (cols-1, rows-1)
+  const prev = new Map([[0, -1]]); const queue = [0];
+  while (queue.length) {
+    const i = queue.shift(); const c = cells[i];
+    if (i === cells.length - 1) break;
+    dirs.forEach(([dx, dy, w]) => {
+      const n = at(c.x + dx, c.y + dy);
+      if (n && !c.walls[w] && !prev.has(n.y * cols + n.x)) { prev.set(n.y * cols + n.x, i); queue.push(n.y * cols + n.x); }
+    });
+  }
+  const solution = []; let cur = cells.length - 1;
+  while (cur !== -1 && cur != null) { solution.unshift(cur); cur = prev.get(cur); }
+  return { cols, rows, cells, solution };
+}
+function b14Hangman(word, guessed) {
+  const w = String(word).toUpperCase();
+  const set = new Set(String(guessed).toUpperCase().split(''));
+  const masked = w.split('').map((ch) => (/[A-Z]/.test(ch) ? (set.has(ch) ? ch : '_') : ch)).join(' ');
+  const wrong = [...set].filter((ch) => /[A-Z]/.test(ch) && !w.includes(ch));
+  const won = w.split('').every((ch) => !/[A-Z]/.test(ch) || set.has(ch));
+  return { masked, wrong, wrongCount: wrong.length, won, lost: wrong.length >= 6 && !won };
+}
+const b14ElementData = 'H Hydrogen 1.008;He Helium 4.003;Li Lithium 6.94;Be Beryllium 9.012;B Boron 10.81;C Carbon 12.011;N Nitrogen 14.007;O Oxygen 15.999;F Fluorine 18.998;Ne Neon 20.180;Na Sodium 22.990;Mg Magnesium 24.305;Al Aluminium 26.982;Si Silicon 28.085;P Phosphorus 30.974;S Sulfur 32.06;Cl Chlorine 35.45;Ar Argon 39.948;K Potassium 39.098;Ca Calcium 40.078;Sc Scandium 44.956;Ti Titanium 47.867;V Vanadium 50.942;Cr Chromium 51.996;Mn Manganese 54.938;Fe Iron 55.845;Co Cobalt 58.933;Ni Nickel 58.693;Cu Copper 63.546;Zn Zinc 65.38;Ga Gallium 69.723;Ge Germanium 72.630;As Arsenic 74.922;Se Selenium 78.971;Br Bromine 79.904;Kr Krypton 83.798;Rb Rubidium 85.468;Sr Strontium 87.62;Y Yttrium 88.906;Zr Zirconium 91.224;Nb Niobium 92.906;Mo Molybdenum 95.95;Tc Technetium 98;Ru Ruthenium 101.07;Rh Rhodium 102.91;Pd Palladium 106.42;Ag Silver 107.87;Cd Cadmium 112.41;In Indium 114.82;Sn Tin 118.71;Sb Antimony 121.76;Te Tellurium 127.60;I Iodine 126.90;Xe Xenon 131.29;Cs Caesium 132.91;Ba Barium 137.33;La Lanthanum 138.91;Ce Cerium 140.12;Pr Praseodymium 140.91;Nd Neodymium 144.24;Pm Promethium 145;Sm Samarium 150.36;Eu Europium 151.96;Gd Gadolinium 157.25;Tb Terbium 158.93;Dy Dysprosium 162.50;Ho Holmium 164.93;Er Erbium 167.26;Tm Thulium 168.93;Yb Ytterbium 173.05;Lu Lutetium 174.97;Hf Hafnium 178.49;Ta Tantalum 180.95;W Tungsten 183.84;Re Rhenium 186.21;Os Osmium 190.23;Ir Iridium 192.22;Pt Platinum 195.08;Au Gold 196.97;Hg Mercury 200.59;Tl Thallium 204.38;Pb Lead 207.2;Bi Bismuth 208.98;Po Polonium 209;At Astatine 210;Rn Radon 222;Fr Francium 223;Ra Radium 226;Ac Actinium 227;Th Thorium 232.04;Pa Protactinium 231.04;U Uranium 238.03;Np Neptunium 237;Pu Plutonium 244;Am Americium 243;Cm Curium 247;Bk Berkelium 247;Cf Californium 251;Es Einsteinium 252;Fm Fermium 257;Md Mendelevium 258;No Nobelium 259;Lr Lawrencium 266;Rf Rutherfordium 267;Db Dubnium 268;Sg Seaborgium 269;Bh Bohrium 270;Hs Hassium 277;Mt Meitnerium 278;Ds Darmstadtium 281;Rg Roentgenium 282;Cn Copernicium 285;Nh Nihonium 286;Fl Flerovium 289;Mc Moscovium 290;Lv Livermorium 293;Ts Tennessine 294;Og Oganesson 294';
+const b14Elements = b14ElementData.split(';').map((row, i) => {
+  const p = row.split(' '); return { z: i + 1, symbol: p[0], name: p[1], mass: parseFloat(p[2]) };
+});
+function b14ElementLookup(query) {
+  const q = String(query).trim().toLowerCase();
+  if (!q) return [];
+  return b14Elements.filter((e) => String(e.z) === q || e.symbol.toLowerCase() === q || e.name.toLowerCase().includes(q));
+}
+function b14Dilution(c1, v1, c2) {
+  const v2 = c2 > 0 ? c1 * v1 / c2 : NaN;
+  return { v2, solventToAdd: isFinite(v2) ? v2 - v1 : NaN, factor: c2 > 0 ? c1 / c2 : NaN };
+}
+function b14Molarity(massG, molarMass, volumeL) {
+  const moles = molarMass > 0 ? massG / molarMass : NaN;
+  return { moles, molarity: volumeL > 0 && isFinite(moles) ? moles / volumeL : NaN,
+    gramsPerLitre: volumeL > 0 ? massG / volumeL : NaN };
+}
+function b14Capacitor(code) {
+  const m = /^(\d{2,3})([A-Z])?$/i.exec(String(code).trim());
+  if (!m) return { error: 'Enter a 2 or 3 digit capacitor code, for example 104 or 473J.' };
+  const digits = m[1]; let pf;
+  if (digits.length === 2) pf = parseInt(digits, 10);
+  else {
+    const base = parseInt(digits.slice(0, 2), 10); const mult = parseInt(digits[2], 10);
+    pf = mult === 8 ? base * 0.01 : mult === 9 ? base * 0.1 : base * Math.pow(10, mult);
+  }
+  const tol = { B: '±0.1 pF', C: '±0.25 pF', D: '±0.5%', F: '±1%', G: '±2%', J: '±5%', K: '±10%', M: '±20%', Z: '+80% / −20%' };
+  return { pf, nf: pf / 1000, uf: pf / 1e6, tolerance: m[2] ? (tol[m[2].toUpperCase()] || 'unknown letter') : null };
+}
+function b14VoltageDivider(vin, r1, r2) {
+  const total = r1 + r2;
+  const current = total > 0 ? vin / total : NaN;
+  return { vout: total > 0 ? vin * r2 / total : NaN, currentMa: isFinite(current) ? current * 1000 : NaN,
+    powerMw: isFinite(current) ? vin * current * 1000 : NaN };
+}
+function b14Battery(mah, voltage, loadW, efficiencyPct) {
+  const wh = mah / 1000 * voltage;
+  const usable = wh * efficiencyPct / 100;
+  return { wh, usableWh: usable, ah: mah / 1000, runtimeH: loadW > 0 ? usable / loadW : NaN };
+}
+function b14HeatIndex(tempC, rh) {
+  const t = tempC * 9 / 5 + 32, r = Math.max(0, Math.min(100, rh));
+  let hi = 0.5 * (t + 61 + (t - 68) * 1.2 + r * 0.094);
+  if (hi >= 80) {
+    hi = -42.379 + 2.04901523 * t + 10.14333127 * r - 0.22475541 * t * r - 0.00683783 * t * t
+      - 0.05481717 * r * r + 0.00122874 * t * t * r + 0.00085282 * t * r * r - 0.00000199 * t * t * r * r;
+    if (r < 13 && t >= 80 && t <= 112) hi -= ((13 - r) / 4) * Math.sqrt((17 - Math.abs(t - 95)) / 17);
+    if (r > 85 && t >= 80 && t <= 87) hi += ((r - 85) / 10) * ((87 - t) / 5);
+  }
+  const hiC = (hi - 32) * 5 / 9;
+  const category = hiC < 27 ? 'Generally comfortable' : hiC < 32 ? 'Caution — fatigue possible with long exposure'
+    : hiC < 41 ? 'Extreme caution — heat cramps and exhaustion possible'
+    : hiC < 54 ? 'Danger — heatstroke likely with continued exposure' : 'Extreme danger — heatstroke imminent';
+  return { hiC, hiF: hi, category };
+}
+function b14WindChill(tempC, kmh) {
+  const v = Math.pow(Math.max(0, kmh), 0.16);
+  const chill = 13.12 + 0.6215 * tempC - 11.37 * v + 0.3965 * tempC * v;
+  return { chill, valid: tempC <= 10 && kmh > 4.8 };
+}
+function b14FreqWavelength(freqHz) {
+  const c = 299792458;
+  return { lambdaM: freqHz > 0 ? c / freqHz : NaN, periodS: freqHz > 0 ? 1 / freqHz : NaN };
+}
+function b14Projectile(speed, angleDeg, height) {
+  const g = 9.81, a = angleDeg * Math.PI / 180;
+  const vx = speed * Math.cos(a), vy = speed * Math.sin(a);
+  const time = (vy + Math.sqrt(vy * vy + 2 * g * Math.max(0, height))) / g;
+  return { vx, vy, time, range: vx * time, maxHeight: Math.max(0, height) + vy * vy / (2 * g),
+    impactSpeed: Math.sqrt(vx * vx + Math.pow(vy - g * time, 2)) };
+}
+function b14CropRect(srcW, srcH, aspect) {
+  let w = srcW, h = srcW / aspect;
+  if (h > srcH) { h = srcH; w = srcH * aspect; }
+  return { x: (srcW - w) / 2, y: (srcH - h) / 2, w, h };
+}
+function b14ScannerValue(r, g, b, threshold, contrast) {
+  let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+  gray = (gray - 128) * contrast + 128;
+  if (threshold > 0) gray = gray >= threshold ? 255 : 0;
+  return Math.max(0, Math.min(255, Math.round(gray)));
+}
+// __PURE_END__
+
+const b14Num = (b, label, value, step) => b5Field(b, label, { type: 'number', value: String(value), step: step || 'any' });
+const b14Text = (b, label, value, placeholder) => b5Field(b, label, { type: 'text', value: value || '', placeholder: placeholder || '' });
+const b14Calc = (b, fields, render) => { const out = b8Out(b); b6Listen(fields, () => render(out)); render(out); return out; };
+const b14Area = (b, label, rows, placeholder, value) => {
+  const t = el('textarea', { rows: String(rows || 6), placeholder: placeholder || '' });
+  if (value) t.value = value;
+  b.append(el('label', {}, label), t);
+  return t;
+};
+
+const BATCH14 = [
+  { id: 'metre-to-feet-converter', cat: 'Calculators', name: 'Metre to Feet Converter', desc: 'Convert metres to feet and inches, and feet back to metres.', page: 'metre-to-feet-converter', run: (b) => {
+      const m = b14Num(b, 'Length (metres)', 1.75);
+      const ft = b14Num(b, 'Or length in feet — converted back to metres', 5.75);
+      b14Calc(b, [m, ft], (out) => {
+        const r = b14MetreToFeet(num(m.value));
+        out.textContent = b6Fmt(num(m.value)) + ' m = ' + r.feet.toFixed(3) + ' ft (' + r.feetInt + ' ft ' + r.inchesRem.toFixed(1) + ' in, ' + r.inches.toFixed(1) + ' inches, ' + b6Fmt(r.cm, 1) + ' cm)\n' +
+          b6Fmt(num(ft.value)) + ' ft = ' + b14FeetToMetre(num(ft.value)).toFixed(4) + ' m\n\n1 metre = 3.28084 feet; 1 foot is exactly 0.3048 m.';
+      });
+    } },
+  { id: 'gram-to-kg-converter', cat: 'Calculators', name: 'Gram to KG Converter', desc: 'Convert grams to kilograms, pounds and ounces, and back.', page: 'gram-to-kg-converter', run: (b) => {
+      const g = b14Num(b, 'Weight (grams)', 750);
+      const kg = b14Num(b, 'Or weight in kg — converted back to grams', 2.5);
+      b14Calc(b, [g, kg], (out) => {
+        const r = b14GramToKg(num(g.value));
+        out.textContent = b6Fmt(num(g.value)) + ' g = ' + r.kg.toFixed(4) + ' kg (' + b6Fmt(r.mg, 0) + ' mg, ' + r.lb.toFixed(3) + ' lb, ' + r.oz.toFixed(2) + ' oz)\n' +
+          b6Fmt(num(kg.value)) + ' kg = ' + b6Fmt(b14KgToGram(num(kg.value)), 0) + ' g\n\nDivide grams by 1,000 to get kilograms.';
+      });
+    } },
+  { id: 'ml-to-litre-converter', cat: 'Calculators', name: 'ML to Litre Converter', desc: 'Convert millilitres to litres, cups and spoons, and back.', page: 'ml-to-litre-converter', run: (b) => {
+      const ml = b14Num(b, 'Volume (ml)', 750);
+      const l = b14Num(b, 'Or volume in litres — converted back to ml', 1.5);
+      b14Calc(b, [ml, l], (out) => {
+        const r = b14MlToLitre(num(ml.value));
+        out.textContent = b6Fmt(num(ml.value)) + ' ml = ' + r.litre.toFixed(4) + ' litres (' + r.cl.toFixed(1) + ' cl, ' + r.cup.toFixed(2) + ' US cups, ' + r.tbsp.toFixed(1) + ' tbsp, ' + r.tsp.toFixed(1) + ' tsp)\n' +
+          b6Fmt(num(l.value)) + ' litres = ' + b6Fmt(b14LitreToMl(num(l.value)), 0) + ' ml\n\nDivide ml by 1,000 to get litres. Cup and spoon figures use US measures.';
+      });
+    } },
+  { id: 'kmh-to-mph-converter', cat: 'Calculators', name: 'KM/H to MPH Converter', desc: 'Convert kilometres per hour to miles per hour and back.', page: 'kmh-to-mph-converter', run: (b) => {
+      const kmh = b14Num(b, 'Speed (km/h)', 100);
+      const mph = b14Num(b, 'Or speed in mph — converted back to km/h', 60);
+      b14Calc(b, [kmh, mph], (out) => {
+        out.textContent = b6Fmt(num(kmh.value)) + ' km/h = ' + b14KmhToMph(num(kmh.value)).toFixed(2) + ' mph\n' +
+          b6Fmt(num(mph.value)) + ' mph = ' + b14MphToKmh(num(mph.value)).toFixed(2) + ' km/h\n\n' +
+          'Common limits: 50 km/h = 31 mph · 80 km/h = 50 mph · 100 km/h = 62 mph · 120 km/h = 75 mph.';
+      });
+    } },
+  { id: 'gallon-to-litre-converter', cat: 'Calculators', name: 'Gallon to Litre Converter', desc: 'Convert US and imperial gallons to litres, and back.', page: 'gallon-to-litre-converter', run: (b) => {
+      const g = b14Num(b, 'Volume (gallons)', 5);
+      const l = b14Num(b, 'Or volume in litres — converted back to gallons', 20);
+      b14Calc(b, [g, l], (out) => {
+        const r = b14GallonToLitre(num(g.value)), back = b14LitreToGallon(num(l.value));
+        out.textContent = b6Fmt(num(g.value)) + ' US gallons = ' + r.usLitre.toFixed(3) + ' litres\n' +
+          b6Fmt(num(g.value)) + ' imperial gallons = ' + r.imperialLitre.toFixed(3) + ' litres\n\n' +
+          b6Fmt(num(l.value)) + ' litres = ' + back.us.toFixed(3) + ' US gallons = ' + back.imperial.toFixed(3) + ' imperial gallons\n\n' +
+          'The two gallons differ: US = 3.785 L, imperial (UK) = 4.546 L. Check which one your source uses.';
+      });
+    } },
+  { id: 'net-profit-calculator', cat: 'Business', name: 'Net Profit Calculator', desc: 'Gross profit, tax and net profit with margins from your figures.', page: 'net-profit-calculator', run: (b) => {
+      const rev = b14Num(b, 'Revenue / sales (₹)', 1000000);
+      const cogs = b14Num(b, 'Cost of goods sold (₹)', 600000);
+      const exp = b14Num(b, 'Operating expenses — rent, salaries, ads (₹)', 250000);
+      const tax = b14Num(b, 'Tax on profit (%)', 25);
+      b14Calc(b, [rev, cogs, exp, tax], (out) => {
+        const r = b14NetProfit(num(rev.value), num(cogs.value), num(exp.value), num(tax.value));
+        out.textContent = 'Gross profit: ' + b6Money(r.gross) + ' (' + r.grossMargin.toFixed(1) + '% margin)\n' +
+          'Profit before tax: ' + b6Money(r.preTax) + '\nTax: ' + b6Money(r.tax) + '\n' +
+          'Net profit: ' + b6Money(r.net) + ' (' + r.netMargin.toFixed(1) + '% net margin)\n\n' +
+          'A simple estimate from the figures you enter. Real accounts also include depreciation, interest and other income — your accountant\u2019s figure is the official one.';
+      });
+    } },
+  { id: 'plot-area-converter', cat: 'Calculators', name: 'Plot Area Converter', desc: 'Convert plot area between sq ft, gaj, acre, hectare and bigha.', page: 'plot-area-converter', run: (b) => {
+      const val = b14Num(b, 'Plot area', 1800);
+      const unit = b5Select(b, 'Unit', [['sqft', 'Square feet'], ['gaj', 'Gaj / square yards'], ['sqm', 'Square metres'], ['acre', 'Acre'], ['hectare', 'Hectare']]);
+      b14Calc(b, [val, unit], (out) => {
+        const toSqft = { sqft: 1, gaj: 9, sqm: 10.7639104, acre: 43560, hectare: 107639.104 };
+        const r = b14PlotArea(num(val.value) * toSqft[unit.value]);
+        out.textContent = '• ' + b6Fmt(r.sqft, 1) + ' square feet\n• ' + b6Fmt(r.gaj, 1) + ' gaj (square yards)\n• ' +
+          b6Fmt(r.sqm, 1) + ' square metres\n• ' + r.acre.toFixed(4) + ' acre\n• ' + r.hectare.toFixed(4) + ' hectare\n\n' +
+          'Bigha differs by state: this plot is ' + r.bighaBengal.toFixed(3) + ' bigha (Bengal, 14,400 sq ft), ' +
+          r.bighaUp.toFixed(3) + ' bigha (UP pucca, 27,000 sq ft) or ' + r.bighaBihar.toFixed(3) +
+          ' bigha (Bihar, 27,225 sq ft). Confirm the local definition before any deal.';
+      });
+    } },
+  { id: 'gear-ratio-calculator', cat: 'Calculators', name: 'Gear Ratio Calculator', desc: 'Gear ratio, output speed and torque from teeth counts.', page: 'gear-ratio-calculator', run: (b) => {
+      const driver = b14Num(b, 'Driver gear teeth (input)', 20);
+      const driven = b14Num(b, 'Driven gear teeth (output)', 60);
+      const rpm = b14Num(b, 'Input speed (rpm)', 1500);
+      const torque = b14Num(b, 'Input torque (Nm)', 10);
+      b14Calc(b, [driver, driven, rpm, torque], (out) => {
+        const r = b14GearRatio(num(driver.value), num(driven.value), num(rpm.value), num(torque.value));
+        out.textContent = 'Gear ratio: ' + r.ratio.toFixed(3) + ' : 1\nOutput speed: ' + b6Fmt(r.outputRpm, 1) + ' rpm (' +
+          (r.speedChangePct >= 0 ? '+' : '') + r.speedChangePct.toFixed(1) + '% vs input)\n' +
+          'Output torque (ideal, before losses): ' + r.outputTorque.toFixed(2) + ' Nm\n\n' +
+          'A bigger driven gear slows the output and multiplies torque; a smaller one does the reverse. Real gearboxes lose a few percent to friction.';
+      });
+    } },
+  { id: 'fuel-efficiency-calculator', cat: 'Calculators', name: 'Fuel Efficiency Calculator', desc: 'Mileage in km/l, L/100km and mpg, plus cost per km.', page: 'fuel-efficiency-calculator', run: (b) => {
+      const dist = b14Num(b, 'Distance travelled (km)', 450);
+      const litres = b14Num(b, 'Fuel used (litres)', 30);
+      const price = b14Num(b, 'Fuel price (₹ per litre)', 105);
+      b14Calc(b, [dist, litres, price], (out) => {
+        const r = b14FuelEfficiency(num(dist.value), num(litres.value), num(price.value));
+        out.textContent = 'Mileage: ' + r.kmpl.toFixed(2) + ' km/l\nConsumption: ' + r.litresPer100km.toFixed(2) + ' litres per 100 km\n' +
+          'In mpg: ' + r.mpgUs.toFixed(1) + ' mpg (US) · ' + r.mpgImperial.toFixed(1) + ' mpg (imperial)\n' +
+          'Fuel cost: ' + b6Money(r.totalCost) + ' total, ₹' + r.costPerKm.toFixed(2) + ' per km\n\n' +
+          'For a true figure, fill the tank, note the odometer, drive, then refill to full — litres added and km driven go in the boxes.';
+      });
+    } },
+  { id: 'omr-score-calculator', cat: 'Education', name: 'OMR Score Calculator', desc: 'Exam score from correct and wrong answers with negative marking.', page: 'omr-score-calculator', run: (b) => {
+      const total = b14Num(b, 'Total questions', 100);
+      const correct = b14Num(b, 'Correct answers', 62);
+      const wrong = b14Num(b, 'Wrong answers', 18);
+      const marks = b14Num(b, 'Marks per correct answer', 4);
+      const neg = b14Num(b, 'Negative marks per wrong answer', 1);
+      b14Calc(b, [total, correct, wrong, marks, neg], (out) => {
+        const r = b14OmrScore(num(total.value), num(correct.value), num(wrong.value), num(marks.value), num(neg.value));
+        out.textContent = !r.valid ? '✗ Correct + wrong cannot be more than the total questions. Check the numbers.'
+          : 'Your score: ' + b6Fmt(r.score, 2) + ' out of ' + b6Fmt(r.max, 0) + ' (' + r.pct.toFixed(1) + '%)\n' +
+            'Attempted: ' + r.attempted + ' · Left blank: ' + r.unattempted + ' · Accuracy: ' + r.accuracy.toFixed(1) + '% of attempts\n\n' +
+            'Blank answers score zero here — if your exam penalises blanks too, add them to the wrong count with that penalty instead.';
+      });
+    } },
+  { id: 'script-timer', cat: 'Creator', name: 'Script Timer', desc: 'How long your video or speech script takes to read aloud.', page: 'script-timer', run: (b) => {
+      const text = b14Area(b, 'Paste your script', 8, 'Paste the words you will speak…',
+        'Welcome back to the channel. Today we are looking at five simple habits that make studying easier, and the first one takes less than two minutes a day.');
+      const wpm = b5Select(b, 'Speaking pace', [['130', 'Slow and clear — 130 words/min'], ['150', 'Normal video pace — 150 words/min'], ['170', 'Fast — 170 words/min'], ['110', 'Presentation with pauses — 110 words/min']], '150');
+      b14Calc(b, [text, wpm], (out) => {
+        const r = b14ScriptTimer(text.value, num(wpm.value));
+        out.textContent = r.words + ' words · about ' + r.clock + ' minutes:seconds at ' + wpm.value + ' words per minute\n' +
+          'Roughly ' + r.pages.toFixed(1) + ' typed pages. Add time for pauses, B-roll and retakes — most creators record 1.5× the script time.';
+      });
+    } },
+  { id: 'hashtag-counter', cat: 'Creator', name: 'Hashtag Counter', desc: 'Count hashtags in a caption and spot duplicates and overuse.', page: 'hashtag-counter', run: (b) => {
+      const text = b14Area(b, 'Paste your caption', 6, 'Paste the caption with hashtags…',
+        'Morning ride through the hills #travel #india #travel #bike #nature');
+      b14Calc(b, [text], (out) => {
+        const r = b14Hashtags(text.value);
+        out.textContent = r.total + ' hashtags, ' + r.unique + ' unique' +
+          (r.duplicates.length ? '\nDuplicates: ' + r.duplicates.join(', ') : '\nNo duplicates.') +
+          (r.overInstagramLimit ? '\n⚠ Over Instagram\u2019s 30-hashtag limit — the extra ones are ignored or can block the caption.' : '\nWithin Instagram\u2019s 30-hashtag limit.') +
+          (r.tags.length ? '\n\n' + r.tags.join(' ') : '');
+      });
+    } },
+  { id: 'us-passport-photo-maker', cat: 'Images', name: 'US Passport Photo Maker', desc: 'Crop a photo to the US 2×2 inch passport size, 600×600 px.', page: 'us-passport-photo-maker', run: (b) => {
+      const f = b5ImageInput(b, 'Your photo (face centred, plain background)');
+      const zoom = b5Field(b, 'Zoom', { type: 'range', min: '60', max: '160', value: '100' });
+      const out = el('output', {}, 'Pick a photo. It is centre-cropped to a square and saved at 600×600 px (2×2 inch at 300 dpi). Nothing is uploaded.');
+      const canvas = b5Canvas(600, 600); const img = el('img', { alt: 'US passport photo preview' }); img.style.maxWidth = '220px';
+      let bmp = null;
+      const draw = () => {
+        if (!bmp) return;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 600, 600);
+        const rect = b14CropRect(bmp.width, bmp.height, 1);
+        const z = num(zoom.value) / 100;
+        const w = rect.w / z, h = rect.h / z;
+        ctx.drawImage(bmp, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2, w, h, 0, 0, 600, 600);
+      };
+      f.addEventListener('change', async () => { const r = await b5Bitmap(f, out); if (r) { bmp = r.bmp; draw(); out.textContent = 'Adjust zoom so your head fills most of the frame, then download. Check the official photo rules before submitting — background, glasses and expression rules still apply.'; } });
+      zoom.addEventListener('input', draw);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        if (!bmp) { out.textContent = 'Pick a photo first.'; return; }
+        draw(); canvas.toBlob((blob) => { download(blob, 'us-passport-photo.jpg'); img.src = URL.createObjectURL(blob); out.textContent = 'Done — 600×600 px JPEG downloaded. Print at 2×2 inches without stretching.'; }, 'image/jpeg', 0.95);
+      } }, 'Download 2×2 inch photo'), out, canvas, img);
+    } },
+  { id: 'document-scanner-effect', cat: 'Images', name: 'Document Scanner Effect', desc: 'Turn a photo of a page into a clean black-and-white scan.', page: 'document-scanner-effect', run: (b) => {
+      const f = b5ImageInput(b, 'Photo of the document');
+      const mode = b5Select(b, 'Effect', [['bw', 'Black & white (sharpest text)'], ['gray', 'Grayscale with contrast']]);
+      const level = b5Field(b, 'Threshold / contrast strength', { type: 'range', min: '0', max: '100', value: '55' });
+      const out = el('output', {}, 'Pick a photo of a page. Shadows become white and text turns crisp, like a scanner. Nothing is uploaded.');
+      const canvas = b5Canvas(800, 1000); const img = el('img', { alt: 'Scanned document preview' }); img.style.maxWidth = '100%';
+      let bmp = null;
+      const draw = () => {
+        if (!bmp) return;
+        const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = data.data;
+        const threshold = mode.value === 'bw' ? 80 + num(level.value) * 1.4 : 0;
+        const contrast = mode.value === 'gray' ? 0.8 + num(level.value) / 50 : 1;
+        for (let i = 0; i < d.length; i += 4) {
+          const v = b14ScannerValue(d[i], d[i + 1], d[i + 2], threshold, contrast);
+          d[i] = d[i + 1] = d[i + 2] = v;
+        }
+        ctx.putImageData(data, 0, 0);
+      };
+      f.addEventListener('change', async () => { const r = await b5Bitmap(f, out); if (r) { bmp = r.bmp; draw(); out.textContent = 'Adjust the slider until the text is clear and the background is white, then download.'; } });
+      b6Listen([mode, level], draw);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        if (!bmp) { out.textContent = 'Pick a photo first.'; return; }
+        draw(); b5Save(canvas, 'scanned-document.png', out, img);
+      } }, 'Download scan (PNG)'), out, canvas, img);
+    } },
+  { id: 'micr-code-validator', cat: 'Business', name: 'MICR Code Validator', desc: 'Check a 9-digit MICR code and split city, bank and branch parts.', page: 'micr-code-validator', run: (b) => {
+      const code = b14Text(b, 'MICR code (9 digits, printed on the cheque leaf)', '110002001');
+      b14Calc(b, [code], (out) => {
+        const r = b14Micr(code.value);
+        out.textContent = r.valid ? '✓ ' + r.note : '✗ ' + r.error;
+      });
+    } },
+  { id: 'bibliography-generator', cat: 'Education', name: 'Bibliography Generator', desc: 'Sorted APA, MLA or Chicago bibliography from your source list.', page: 'bibliography-generator', run: (b) => {
+      const text = b14Area(b, 'One source per line: Author | Title | Publisher or Journal | Year | Pages or URL', 7, '',
+        'Sharma, Ritu | Effects of Sleep on Memory | Journal of Learning Research | 2024 | pp. 45-61\nKhan, Sara | Deep Work Habits | Pearson | 2020 |');
+      const style = b5Select(b, 'Style', [['apa', 'APA 7th (simplified)'], ['mla', 'MLA 9th (simplified)'], ['chicago', 'Chicago (simplified)']]);
+      const out = b14Calc(b, [text, style], (o) => {
+        const rows = b14Bibliography(text.value, style.value);
+        o.textContent = rows.length ? rows.join('\n\n') + '\n\nSorted alphabetically. Simplified styles — check your institution\u2019s exact format for DOIs, editions and multiple authors.' : 'Add at least one source line above.';
+      });
+      b.append(copyBtn(() => out.textContent));
+    } },
+  { id: 'table-of-contents-generator', cat: 'Text', name: 'Table of Contents Generator', desc: 'Numbered contents list from your headings, Markdown or plain.', page: 'table-of-contents-generator', run: (b) => {
+      const text = b14Area(b, 'Headings — use # for levels, or indent with two spaces', 8, '',
+        '# Introduction\n## Background\n## Aim of the study\n# Methodology\n## Data collection\n## Analysis\n# Results\n# Conclusion');
+      const out = b14Calc(b, [text], (o) => {
+        const rows = b14Toc(text.value);
+        o.textContent = rows.length ? rows.join('\n') : 'Type your headings above — one per line.';
+      });
+      b.append(copyBtn(() => out.textContent), b7DownloadText('contents.txt', () => out.textContent));
+    } },
+  { id: 'handwriting-practice-sheet-generator', cat: 'Education', name: 'Handwriting Practice Sheet Generator', desc: 'Printable ruled sheet with faint trace-over letters and words.', page: 'handwriting-practice-sheet-generator', run: (b) => {
+      const text = b14Text(b, 'Letters or words to practise', 'Aa Bb Cc Dd Ee Ff Gg');
+      const size = b5Select(b, 'Letter size', [['64', 'Large (young children)'], ['44', 'Medium'], ['32', 'Small']], '44');
+      const canvas = b5Canvas(1240, 1754);
+      const out = el('output', {}, 'The sheet updates as you type. Download and print on A4, or practise on a tablet.');
+      const draw = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1240, 1754);
+        const fs = num(size.value), rowH = fs * 2.1;
+        ctx.font = fs + 'px Georgia, serif'; ctx.textBaseline = 'alphabetic';
+        const words = (text.value.trim() || 'Aa Bb Cc').split(/\s+/);
+        for (let y = 140, row = 0; y < 1680; y += rowH, row++) {
+          ctx.strokeStyle = '#c9d6e3'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(1170, y); ctx.stroke();
+          ctx.strokeStyle = '#e8b4b8'; ctx.setLineDash([8, 8]);
+          ctx.beginPath(); ctx.moveTo(70, y - fs * 0.72); ctx.lineTo(1170, y - fs * 0.72); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = row % 2 === 0 ? 'rgba(60,90,130,0.28)' : 'rgba(60,90,130,0.10)';
+          let line = '';
+          while (ctx.measureText(line).width < 1020) line += words.join('  ') + '  ';
+          ctx.fillText(line.trim(), 80, y - 6);
+        }
+      };
+      b6Listen([text, size], draw); draw();
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => { draw(); b5Save(canvas, 'handwriting-practice.png', out, null); } }, 'Download practice sheet (A4 PNG)'), out, canvas);
+    } },
+  { id: 'maze-generator', cat: 'Games', name: 'Maze Generator', desc: 'Random printable mazes with an optional solution path.', page: 'maze-generator', run: (b) => {
+      const cols = b14Num(b, 'Columns', 20);
+      const rows = b14Num(b, 'Rows', 20);
+      const showSolution = b5Select(b, 'Solution path', [['no', 'Hide solution'], ['yes', 'Show solution']]);
+      const canvas = b5Canvas(900, 900);
+      const out = el('output', {}, 'Every maze is solvable — enter at the top-left, exit at the bottom-right.');
+      let seed = Math.floor(Math.random() * 1e9);
+      const draw = () => {
+        const maze = b14Maze(num(cols.value), num(rows.value), seed);
+        const cell = Math.floor(880 / Math.max(maze.cols, maze.rows));
+        canvas.width = cell * maze.cols + 20; canvas.height = cell * maze.rows + 20;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (showSolution.value === 'yes') {
+          ctx.strokeStyle = '#e05252'; ctx.lineWidth = Math.max(2, cell / 5); ctx.beginPath();
+          maze.solution.forEach((i, k) => {
+            const c = maze.cells[i], x = 10 + c.x * cell + cell / 2, y = 10 + c.y * cell + cell / 2;
+            if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#22303c'; ctx.lineWidth = 3; ctx.beginPath();
+        for (const c of maze.cells) {
+          const x = 10 + c.x * cell, y = 10 + c.y * cell;
+          if (c.walls[0] && !(c.x === 0 && c.y === 0)) { ctx.moveTo(x, y); ctx.lineTo(x + cell, y); }
+          if (c.walls[1]) { ctx.moveTo(x + cell, y); ctx.lineTo(x + cell, y + cell); }
+          if (c.walls[2] && !(c.x === maze.cols - 1 && c.y === maze.rows - 1)) { ctx.moveTo(x, y + cell); ctx.lineTo(x + cell, y + cell); }
+          if (c.walls[3]) { ctx.moveTo(x, y); ctx.lineTo(x, y + cell); }
+        }
+        ctx.stroke();
+        ctx.fillStyle = '#1d7a4f'; ctx.font = 'bold ' + Math.max(12, cell * 0.6) + 'px sans-serif';
+        ctx.fillText('S', 14, 10 + cell * 0.75);
+        ctx.fillStyle = '#b03a3a';
+        ctx.fillText('F', 10 + (maze.cols - 1) * cell + 4, 10 + maze.rows * cell - 4);
+      };
+      b6Listen([cols, rows, showSolution], draw); draw();
+      b.append(el('button', { type: 'button', onclick: () => { seed = Math.floor(Math.random() * 1e9); draw(); } }, 'New maze'),
+        el('button', { class: 'primary', type: 'button', onclick: () => { draw(); b5Save(canvas, 'maze.png', out, null); } }, 'Download maze (PNG)'), out, canvas);
+    } },
+  { id: 'hangman-game', cat: 'Games', name: 'Hangman Game', desc: 'Guess the hidden word letter by letter — six wrong guesses allowed.', page: 'hangman-game', run: (b) => {
+      const words = ['ELEPHANT', 'COMPUTER', 'MOUNTAIN', 'LIBRARY', 'CRICKET', 'RAINBOW', 'PYRAMID', 'GUITAR', 'JOURNEY', 'DIAMOND', 'VOLCANO', 'BUTTERFLY', 'HARBOUR', 'KANGAROO', 'TELESCOPE', 'WATERFALL'];
+      const out = el('output');
+      const letters = el('div');
+      let word = '', guessed = '';
+      const render = () => {
+        const r = b14Hangman(word, guessed);
+        out.textContent = r.masked + '\nWrong guesses (' + r.wrongCount + '/6): ' + (r.wrong.join(', ') || 'none') +
+          (r.won ? '\n🎉 You win! The word was ' + word + '.' : r.lost ? '\n💀 Out of guesses — the word was ' + word + '.' : '');
+        [...letters.children].forEach((btn) => { btn.disabled = guessed.includes(btn.textContent) || r.won || r.lost; });
+      };
+      const start = () => { word = words[Math.floor(Math.random() * words.length)]; guessed = ''; render(); };
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((ch) => {
+        const btn = el('button', { type: 'button', onclick: () => { if (!guessed.includes(ch)) { guessed += ch; render(); } } }, ch);
+        btn.style.margin = '2px'; btn.style.minWidth = '2.2rem';
+        letters.append(btn);
+      });
+      b.append(letters, el('button', { class: 'primary', type: 'button', onclick: start }, 'New word'), out);
+      start();
+    } },
+  { id: 'periodic-table', cat: 'Education', name: 'Periodic Table — Element Lookup', desc: 'Search all 118 elements by name, symbol or atomic number.', page: 'periodic-table', run: (b) => {
+      const q = b14Text(b, 'Search element (name, symbol or number)', 'Fe', 'e.g. oxygen, Au, 26');
+      b14Calc(b, [q], (out) => {
+        const found = b14ElementLookup(q.value);
+        out.textContent = !q.value.trim() ? 'Type an element name, symbol or atomic number. All 118 elements are included.'
+          : found.length ? found.map((e) => e.z + '. ' + e.name + ' (' + e.symbol + ') — atomic mass ≈ ' + e.mass + ' u').join('\n') +
+            '\n\nMasses are standard atomic weights, rounded; bracketed-mass elements use their most stable isotope.'
+          : 'No element matches "' + q.value + '". Try a name like iron, a symbol like Fe, or a number like 26.';
+      });
+    } },
+  { id: 'dilution-calculator', cat: 'Education', name: 'Dilution Calculator', desc: 'C1V1 = C2V2 — final volume and solvent to add for any dilution.', page: 'dilution-calculator', run: (b) => {
+      const c1 = b14Num(b, 'Starting concentration C1 (mol/L or %)', 5);
+      const v1 = b14Num(b, 'Starting volume V1 (ml)', 10);
+      const c2 = b14Num(b, 'Target concentration C2 (same unit as C1)', 0.5);
+      b14Calc(b, [c1, v1, c2], (out) => {
+        const r = b14Dilution(num(c1.value), num(v1.value), num(c2.value));
+        out.textContent = !isFinite(r.v2) || r.v2 <= 0 ? 'Enter a target concentration above zero.'
+          : 'Dilute to a final volume V2 of ' + b6Fmt(r.v2, 2) + ' ml\nAdd about ' + b6Fmt(Math.max(0, r.solventToAdd), 2) + ' ml of solvent\nDilution factor: ' + r.factor.toFixed(2) + '×\n\n' +
+            (r.solventToAdd < 0 ? '⚠ The target is stronger than the starting solution — dilution alone cannot do that.\n' : '') +
+            'Formula: C1 × V1 = C2 × V2. In the lab, add solvent to the mark in a volumetric flask rather than trusting added volumes exactly.';
+      });
+    } },
+  { id: 'molarity-calculator', cat: 'Education', name: 'Molarity Calculator', desc: 'Moles and molarity from mass, molar mass and solution volume.', page: 'molarity-calculator', run: (b) => {
+      const mass = b14Num(b, 'Mass of solute (grams)', 58.44);
+      const mm = b14Num(b, 'Molar mass (g/mol) — NaCl is 58.44', 58.44);
+      const vol = b14Num(b, 'Solution volume (litres)', 0.5);
+      b14Calc(b, [mass, mm, vol], (out) => {
+        const r = b14Molarity(num(mass.value), num(mm.value), num(vol.value));
+        out.textContent = 'Moles of solute: ' + r.moles.toFixed(4) + ' mol\nMolarity: ' + r.molarity.toFixed(4) + ' mol/L (M)\n' +
+          'Strength: ' + r.gramsPerLitre.toFixed(2) + ' grams per litre\n\nMolarity = moles ÷ litres of solution. Need a molar mass? The molar mass calculator on this site adds up any formula.';
+      });
+    } },
+  { id: 'capacitor-code-decoder', cat: 'Developer', name: 'Capacitor Code Decoder', desc: 'Decode 104, 473J and other ceramic capacitor codes to µF.', page: 'capacitor-code-decoder', run: (b) => {
+      const code = b14Text(b, 'Code printed on the capacitor', '104');
+      b14Calc(b, [code], (out) => {
+        const r = b14Capacitor(code.value);
+        out.textContent = r.error ? '✗ ' + r.error
+          : code.value.trim().toUpperCase() + ' = ' + b6Fmt(r.pf, 2) + ' pF = ' + b6Fmt(r.nf, 4) + ' nF = ' + b6Fmt(r.uf, 6) + ' µF' +
+            (r.tolerance ? '\nTolerance: ' + r.tolerance : '') +
+            '\n\nFirst two digits are the value, the third is the number of zeros in picofarads: 104 = 10 followed by 4 zeros = 100,000 pF = 0.1 µF.';
+      });
+    } },
+  { id: 'voltage-divider-calculator', cat: 'Developer', name: 'Voltage Divider Calculator', desc: 'Output voltage, current and power for a two-resistor divider.', page: 'voltage-divider-calculator', run: (b) => {
+      const vin = b14Num(b, 'Input voltage Vin (V)', 12);
+      const r1 = b14Num(b, 'R1 — top resistor (Ω)', 10000);
+      const r2 = b14Num(b, 'R2 — bottom resistor, output across it (Ω)', 4700);
+      b14Calc(b, [vin, r1, r2], (out) => {
+        const r = b14VoltageDivider(num(vin.value), num(r1.value), num(r2.value));
+        out.textContent = 'Output voltage Vout: ' + r.vout.toFixed(3) + ' V\nDivider current: ' + r.currentMa.toFixed(3) + ' mA\nPower used: ' + r.powerMw.toFixed(2) + ' mW\n\n' +
+          'Vout = Vin × R2 ÷ (R1 + R2), with nothing else connected. A real load in parallel with R2 pulls the voltage down — use a regulator or buffer for powering anything.';
+      });
+    } },
+  { id: 'battery-capacity-calculator', cat: 'Calculators', name: 'Battery Capacity Calculator', desc: 'Watt-hours and runtime from mAh, voltage and your load.', page: 'battery-capacity-calculator', run: (b) => {
+      const mah = b14Num(b, 'Battery capacity (mAh)', 20000);
+      const volt = b14Num(b, 'Battery voltage (V)', 3.7);
+      const load = b14Num(b, 'Load / device power (W)', 10);
+      const eff = b14Num(b, 'Usable efficiency (%)', 85);
+      b14Calc(b, [mah, volt, load, eff], (out) => {
+        const r = b14Battery(num(mah.value), num(volt.value), num(load.value), num(eff.value));
+        out.textContent = 'Energy: ' + r.wh.toFixed(1) + ' Wh (' + r.ah.toFixed(2) + ' Ah at ' + b6Fmt(num(volt.value)) + ' V)\n' +
+          'Usable after losses: ' + r.usableWh.toFixed(1) + ' Wh\nRuntime at ' + b6Fmt(num(load.value)) + ' W: about ' +
+          (isFinite(r.runtimeH) ? r.runtimeH.toFixed(2) + ' hours (' + Math.floor(r.runtimeH) + ' h ' + Math.round((r.runtimeH % 1) * 60) + ' min)' : '—') +
+          '\n\nPower banks quote mAh at the 3.7 V cell voltage, so a 20,000 mAh bank holds about 74 Wh — not 100 Wh as the 5 V output suggests.';
+      });
+    } },
+  { id: 'heat-index-calculator', cat: 'Calculators', name: 'Heat Index Calculator', desc: 'Feels-like temperature from heat and humidity, with risk level.', page: 'heat-index-calculator', run: (b) => {
+      const temp = b14Num(b, 'Air temperature (°C)', 35);
+      const rh = b14Num(b, 'Relative humidity (%)', 70);
+      b14Calc(b, [temp, rh], (out) => {
+        const r = b14HeatIndex(num(temp.value), num(rh.value));
+        out.textContent = 'Feels like: ' + r.hiC.toFixed(1) + '°C (' + r.hiF.toFixed(0) + '°F)\nRisk: ' + r.category + '\n\n' +
+          'Humidity slows sweat evaporation, so the same temperature feels far hotter. The heat index assumes shade and light wind — direct sun adds several degrees.';
+      });
+    } },
+  { id: 'wind-chill-calculator', cat: 'Calculators', name: 'Wind Chill Calculator', desc: 'Feels-like cold from temperature and wind speed.', page: 'wind-chill-calculator', run: (b) => {
+      const temp = b14Num(b, 'Air temperature (°C)', 0);
+      const wind = b14Num(b, 'Wind speed (km/h)', 30);
+      b14Calc(b, [temp, wind], (out) => {
+        const r = b14WindChill(num(temp.value), num(wind.value));
+        out.textContent = 'Feels like: ' + r.chill.toFixed(1) + '°C on exposed skin\n' +
+          (r.valid ? '' : 'Note: wind chill is only defined at or below 10°C with wind above 4.8 km/h, so treat this figure as rough.\n') +
+          '\nWind strips away the warm air layer next to skin. Cover exposed skin in strong cold wind — frostbite risk rises quickly below −25°C wind chill.';
+      });
+    } },
+  { id: 'frequency-wavelength-calculator', cat: 'Education', name: 'Frequency to Wavelength Calculator', desc: 'Convert frequency to wavelength and back at the speed of light.', page: 'frequency-wavelength-calculator', run: (b) => {
+      const freq = b14Num(b, 'Frequency', 100);
+      const unit = b5Select(b, 'Frequency unit', [['1', 'Hz'], ['1000', 'kHz'], ['1000000', 'MHz'], ['1000000000', 'GHz']], '1000000');
+      const lambda = b14Num(b, 'Or wavelength (metres) — converted back to frequency', 3);
+      b14Calc(b, [freq, unit, lambda], (out) => {
+        const hz = num(freq.value) * num(unit.value);
+        const r = b14FreqWavelength(hz);
+        const backHz = num(lambda.value) > 0 ? 299792458 / num(lambda.value) : NaN;
+        out.textContent = b6Fmt(num(freq.value)) + ' ' + unit.options[unit.selectedIndex].text + ' → wavelength ' +
+          (r.lambdaM >= 1 ? r.lambdaM.toFixed(3) + ' m' : r.lambdaM >= 0.01 ? (r.lambdaM * 100).toFixed(2) + ' cm' : (r.lambdaM * 1000).toFixed(2) + ' mm') +
+          ', period ' + r.periodS.toExponential(2) + ' s\n' +
+          b6Fmt(num(lambda.value)) + ' m wavelength → ' + (backHz >= 1e6 ? (backHz / 1e6).toFixed(3) + ' MHz' : b6Fmt(backHz, 0) + ' Hz') +
+          '\n\nλ = c ÷ f with c = 299,792,458 m/s. A 100 MHz FM signal has a wavelength of about 3 m — which is why FM antennas are that long.';
+      });
+    } },
+  { id: 'projectile-motion-calculator', cat: 'Education', name: 'Projectile Motion Calculator', desc: 'Range, flight time and peak height for a launched projectile.', page: 'projectile-motion-calculator', run: (b) => {
+      const speed = b14Num(b, 'Launch speed (m/s)', 30);
+      const angle = b14Num(b, 'Launch angle (degrees)', 45);
+      const height = b14Num(b, 'Launch height above ground (m)', 0);
+      b14Calc(b, [speed, angle, height], (out) => {
+        const r = b14Projectile(num(speed.value), num(angle.value), num(height.value));
+        out.textContent = 'Range: ' + r.range.toFixed(2) + ' m\nFlight time: ' + r.time.toFixed(2) + ' s\nPeak height: ' + r.maxHeight.toFixed(2) + ' m\n' +
+          'Speed components: horizontal ' + r.vx.toFixed(2) + ' m/s, vertical ' + r.vy.toFixed(2) + ' m/s\nImpact speed: ' + r.impactSpeed.toFixed(2) + ' m/s\n\n' +
+          'Ideal physics with g = 9.81 m/s² and no air resistance. From ground level, 45° gives the longest range.';
+      });
+    } },
+];
+TOOLS.push(...BATCH14);
+for (const t of BATCH14) SLUGS[t.id] = t.page;
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
