@@ -8549,6 +8549,675 @@ const BATCH11 = [
 TOOLS.push(...BATCH11);
 for (const t of BATCH11) SLUGS[t.id] = t.page;
 
+// ---------- batch 12 tools ----------
+// __PURE_START__
+const b12CmToFeet = (cm) => {
+  const totalInches = cm / 2.54;
+  const feet = Math.floor(totalInches / 12);
+  return { feetDecimal: cm / 30.48, feet, inches: totalInches - feet * 12, totalInches };
+};
+const b12KgToLbs = (kg) => {
+  const lbs = kg * 2.2046226218;
+  const whole = Math.floor(lbs);
+  return { lbs, whole, ounces: (lbs - whole) * 16 };
+};
+const b12CToF = (c) => c * 9 / 5 + 32;
+const b12FToC = (f) => (f - 32) * 5 / 9;
+const b12InchToCm = (inch) => inch * 2.54;
+const b12Acre = (acres) => ({ sqft: acres * 43560, sqyd: acres * 4840,
+  hectares: acres * 0.40468564224, sqm: acres * 4046.8564224 });
+const b12Emi = (p, annualRate, months) => {
+  const r = annualRate / 1200;
+  return r === 0 ? p / months : p * r * Math.pow(1 + r, months) / (Math.pow(1 + r, months) - 1);
+};
+function b12Prepay(p, annualRate, months, extraMonthly, lump, lumpMonth) {
+  const r = annualRate / 1200;
+  const emi = b12Emi(p, annualRate, months);
+  const simulate = (extra, lumpAmt) => {
+    let bal = p, interest = 0, m = 0;
+    while (bal > 0.005 && m < months + 600) {
+      m++;
+      const i = bal * r;
+      interest += i;
+      let pay = emi + extra - i;
+      if (lumpAmt && m === lumpMonth) pay += lumpAmt;
+      bal -= Math.min(pay, bal);
+    }
+    return { months: m, interest };
+  };
+  const base = simulate(0, 0);
+  const fast = simulate(extraMonthly, lump);
+  return { emi, baseMonths: base.months, baseInterest: base.interest,
+    newMonths: fast.months, newInterest: fast.interest,
+    monthsSaved: base.months - fast.months, interestSaved: base.interest - fast.interest };
+}
+function b12CardEmi(amount, annualRate, months, feePct) {
+  const emi = b12Emi(amount, annualRate, months);
+  const fee = amount * feePct / 100;
+  return { emi, interest: emi * months - amount, fee, total: emi * months + fee };
+}
+const b12WorkingCapital = (ca, cl) => ({ wc: ca - cl, ratio: cl > 0 ? ca / cl : NaN });
+const b12CurrentRatio = (ca, inventory, cl) => ({
+  current: cl > 0 ? ca / cl : NaN, quick: cl > 0 ? (ca - inventory) / cl : NaN });
+const b12DebtEquity = (debt, equity) => equity !== 0 ? debt / equity : NaN;
+function b12Ebitda(netProfit, interest, tax, depreciation, amortisation, revenue) {
+  const ebitda = netProfit + interest + tax + depreciation + amortisation;
+  return { ebitda, margin: revenue > 0 ? ebitda / revenue * 100 : NaN };
+}
+function b12Tax(amount, ratePct, mode) {
+  if (mode === 'remove') {
+    const net = amount / (1 + ratePct / 100);
+    return { net, tax: amount - net, gross: amount };
+  }
+  const tax = amount * ratePct / 100;
+  return { net: amount, tax, gross: amount + tax };
+}
+function b12GoldMaking(weightG, ratePerGram24k, karat, makingPct, wastagePct, gstPct) {
+  const goldValue = weightG * ratePerGram24k * karat / 24;
+  const making = goldValue * makingPct / 100;
+  const wastage = goldValue * wastagePct / 100;
+  const subtotal = goldValue + making + wastage;
+  const gst = subtotal * gstPct / 100;
+  return { goldValue, making, wastage, subtotal, gst, total: subtotal + gst };
+}
+const b12Nsc = (p, ratePct, years) => {
+  const maturity = p * Math.pow(1 + ratePct / 100, years || 5);
+  return { maturity, interest: maturity - p };
+};
+function b12Ssy(yearlyDeposit, ratePct, depositYears, totalYears) {
+  const dy = depositYears || 15, ty = totalYears || 21;
+  let balance = 0;
+  for (let y = 1; y <= ty; y++) {
+    if (y <= dy) balance += yearlyDeposit;
+    balance *= (1 + ratePct / 100);
+  }
+  const deposits = yearlyDeposit * dy;
+  return { deposits, maturity: balance, interest: balance - deposits };
+}
+const B12_IBAN_LENGTHS = { GB: 22, DE: 22, FR: 27, AE: 23, SA: 24, CH: 21, NL: 18,
+  ES: 24, IT: 27, BE: 16, IE: 22, QA: 29, KW: 30, PK: 24, SG: 0, AU: 0 };
+function b12Iban(input) {
+  const s = String(input).replace(/[\s-]/g, '').toUpperCase();
+  const formatted = s.replace(/(.{4})/g, '$1 ').trim();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{4,30}$/.test(s)) {
+    return { valid: false, formatted, reason: 'An IBAN starts with a 2-letter country code and 2 check digits, followed by the account number (letters and digits only).' };
+  }
+  const country = s.slice(0, 2);
+  const expected = B12_IBAN_LENGTHS[country];
+  if (expected === 0) return { valid: false, formatted, country, reason: country + ' does not use IBAN — ask the bank for the local account format (for example BSB + account number in Australia).' };
+  if (expected && s.length !== expected) {
+    return { valid: false, formatted, country, reason: 'A ' + country + ' IBAN is ' + expected + ' characters; this one is ' + s.length + '.' };
+  }
+  const rearranged = s.slice(4) + s.slice(0, 4);
+  let remainder = 0;
+  for (const ch of rearranged) {
+    const code = ch >= 'A' && ch <= 'Z' ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const digit of code) remainder = (remainder * 10 + (+digit)) % 97;
+  }
+  const valid = remainder === 1;
+  return { valid, formatted, country,
+    reason: valid ? 'Length and mod-97 check digits are correct.' :
+      'Check digits do not match — a character is likely mistyped. Re-copy the IBAN from the source document.' };
+}
+function b12Isbn(input) {
+  const s = String(input).replace(/[\s-]/g, '').toUpperCase();
+  if (/^\d{9}[\dX]$/.test(s)) {
+    let sum = 0;
+    for (let i = 0; i < 10; i++) sum += (10 - i) * (s[i] === 'X' ? 10 : +s[i]);
+    const valid = sum % 11 === 0;
+    let isbn13 = null;
+    if (valid) {
+      const core = '978' + s.slice(0, 9);
+      let t = 0;
+      for (let i = 0; i < 12; i++) t += (+core[i]) * (i % 2 ? 3 : 1);
+      isbn13 = core + ((10 - t % 10) % 10);
+    }
+    return { valid, type: 'ISBN-10', isbn13 };
+  }
+  if (/^\d{13}$/.test(s)) {
+    let t = 0;
+    for (let i = 0; i < 13; i++) t += (+s[i]) * (i % 2 ? 3 : 1);
+    return { valid: t % 10 === 0, type: 'ISBN-13', isbn13: s,
+      prefixOk: s.startsWith('978') || s.startsWith('979') };
+  }
+  return { valid: false, type: null, reason: 'Enter 10 or 13 characters (digits, hyphens allowed; ISBN-10 may end in X).' };
+}
+function b12Apa(o) {
+  const authors = String(o.authors || '').split('\n').map((a) => a.trim()).filter(Boolean);
+  let authorStr = '';
+  if (authors.length === 1) authorStr = authors[0];
+  else if (authors.length > 1) {
+    authorStr = authors.slice(0, -1).join(', ') + ', & ' + authors[authors.length - 1];
+  }
+  const year = '(' + (o.year || 'n.d.') + ').';
+  const title = String(o.title || '').trim();
+  const sentenceTitle = title ? title.charAt(0).toUpperCase() + title.slice(1) : '';
+  if (o.type === 'journal') {
+    let out = authorStr + ' ' + year + ' ' + sentenceTitle + '. *' + (o.source || '') + '*';
+    if (o.volume) out += ', *' + o.volume + '*';
+    if (o.issue) out += '(' + o.issue + ')';
+    if (o.pages) out += ', ' + o.pages;
+    out += '.';
+    if (o.doi) out += ' https://doi.org/' + String(o.doi).replace(/^https?:\/\/doi\.org\//, '');
+    return out;
+  }
+  if (o.type === 'website') {
+    let out = authorStr + ' ' + year + ' *' + sentenceTitle + '*. ' + (o.source || '') + '.';
+    if (o.url) out += ' ' + o.url;
+    return out;
+  }
+  let out = authorStr + ' ' + year + ' *' + sentenceTitle + '*.';
+  if (o.source) out += ' ' + o.source + '.';
+  return out;
+}
+const b12TimesTable = (n, upto) =>
+  Array.from({ length: upto }, (_, i) => n + ' × ' + (i + 1) + ' = ' + n * (i + 1));
+function b12Rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function b12Worksheet(op, count, min, max, seed) {
+  const rand = b12Rng(seed || 1);
+  const pick = () => min + Math.floor(rand() * (max - min + 1));
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    let a = pick(), b = pick(), q, ans;
+    if (op === 'add') { q = a + ' + ' + b; ans = a + b; }
+    else if (op === 'sub') { if (b > a) [a, b] = [b, a]; q = a + ' − ' + b; ans = a - b; }
+    else if (op === 'mul') { q = a + ' × ' + b; ans = a * b; }
+    else { b = Math.max(2, b); ans = a; q = (a * b) + ' ÷ ' + b; }
+    out.push({ q, a: ans });
+  }
+  return out;
+}
+function b12Scramble(word, seed) {
+  const rand = b12Rng(seed || 7);
+  const letters = String(word).split('');
+  if (letters.length < 2) return word;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const arr = letters.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    if (arr.join('') !== word) return arr.join('');
+  }
+  return letters.slice().reverse().join('');
+}
+function b12Anagrams(word) {
+  const s = String(word).toLowerCase().replace(/[^a-z]/g, '');
+  if (!s || s.length > 8) return [];
+  const results = new Set();
+  const used = new Array(s.length).fill(false);
+  const build = (prefix) => {
+    if (prefix.length === s.length) { results.add(prefix); return; }
+    for (let i = 0; i < s.length; i++) {
+      if (used[i]) continue;
+      used[i] = true; build(prefix + s[i]); used[i] = false;
+    }
+  };
+  build('');
+  return [...results].sort();
+}
+const B12_ELEMENTS = { H: 1.008, He: 4.003, Li: 6.94, Be: 9.012, B: 10.81, C: 12.011,
+  N: 14.007, O: 15.999, F: 18.998, Ne: 20.18, Na: 22.99, Mg: 24.305, Al: 26.982,
+  Si: 28.085, P: 30.974, S: 32.06, Cl: 35.45, Ar: 39.948, K: 39.098, Ca: 40.078,
+  Cr: 51.996, Mn: 54.938, Fe: 55.845, Co: 58.933, Ni: 58.693, Cu: 63.546, Zn: 65.38,
+  Br: 79.904, Ag: 107.868, Sn: 118.71, I: 126.904, Ba: 137.327, Au: 196.967,
+  Hg: 200.592, Pb: 207.2 };
+function b12MolarMass(formula) {
+  const s = String(formula).replace(/\s/g, '');
+  let pos = 0;
+  const counts = {};
+  const parseNumber = () => {
+    let n = '';
+    while (pos < s.length && /\d/.test(s[pos])) n += s[pos++];
+    return n ? parseInt(n, 10) : 1;
+  };
+  const parseGroup = (multiplier) => {
+    while (pos < s.length && s[pos] !== ')') {
+      if (s[pos] === '(') {
+        pos++;
+        const start = pos;
+        let depth = 1;
+        while (pos < s.length && depth > 0) {
+          if (s[pos] === '(') depth++;
+          else if (s[pos] === ')') depth--;
+          pos++;
+        }
+        const inner = s.slice(start, pos - 1);
+        const mult = parseNumber();
+        const sub = b12MolarMass(inner);
+        if (sub.error) throw new Error(sub.error);
+        for (const [el, c] of Object.entries(sub.counts)) {
+          counts[el] = (counts[el] || 0) + c * mult * multiplier;
+        }
+      } else if (/[A-Z]/.test(s[pos])) {
+        let el = s[pos++];
+        if (pos < s.length && /[a-z]/.test(s[pos])) el += s[pos++];
+        if (!(el in B12_ELEMENTS)) throw new Error('Unknown element symbol: ' + el);
+        counts[el] = (counts[el] || 0) + parseNumber() * multiplier;
+      } else {
+        throw new Error('Unexpected character "' + s[pos] + '" in formula.');
+      }
+    }
+  };
+  try {
+    if (!s) return { error: 'Enter a formula like H2SO4 or Ca(OH)2.' };
+    parseGroup(1);
+    if (pos < s.length) return { error: 'Unbalanced brackets in formula.' };
+  } catch (e) { return { error: e.message }; }
+  let total = 0;
+  const parts = Object.entries(counts).map(([el, c]) => {
+    const mass = B12_ELEMENTS[el] * c;
+    total += mass;
+    return { el, count: c, mass };
+  });
+  return { total, counts, parts };
+}
+function b12Ph(mode, value) {
+  let ph, h;
+  if (mode === 'conc') { h = value; ph = -Math.log10(value); }
+  else { ph = value; h = Math.pow(10, -value); }
+  const kind = ph < 6.95 ? 'Acidic' : ph > 7.05 ? 'Alkaline (basic)' : 'Neutral';
+  return { ph, poh: 14 - ph, h, oh: Math.pow(10, -(14 - ph)), kind };
+}
+function b12Led(supplyV, ledV, currentMa, seriesCount) {
+  const headroom = supplyV - ledV * (seriesCount || 1);
+  const amps = currentMa / 1000;
+  if (headroom <= 0 || amps <= 0) return { error: 'Supply voltage must be higher than the total LED forward voltage.' };
+  const ohms = headroom / amps;
+  const e12 = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+  let standard = null;
+  for (let decade = 1; decade <= 100000 && !standard; decade *= 10) {
+    for (const v of e12) if (v * decade >= ohms) { standard = v * decade; break; }
+  }
+  const actualMa = headroom / standard * 1000;
+  const watts = headroom * (actualMa / 1000);
+  const rating = watts <= 0.125 ? '1/4 W (0.25 W)' : watts <= 0.25 ? '1/2 W (0.5 W)' :
+    watts <= 0.5 ? '1 W' : '2 W or higher';
+  return { ohms, standard, actualMa, watts, rating };
+}
+function b12DewPoint(tempC, rhPct) {
+  const a = 17.27, b = 237.7;
+  const alpha = Math.log(rhPct / 100) + a * tempC / (b + tempC);
+  const dew = b * alpha / (a - alpha);
+  const saturation = 6.112 * Math.exp(a * tempC / (b + tempC));
+  const absHumidity = 216.7 * (rhPct / 100 * saturation) / (273.15 + tempC);
+  return { dew, absHumidity };
+}
+// __PURE_END__
+
+const b12Num = (b, label, value, step) => b5Field(b, label, { type: 'number', value: String(value), step: step || 'any' });
+const b12Calc = (b, fields, render) => { const out = b8Out(b); b6Listen(fields, () => render(out)); render(out); return out; };
+
+const BATCH12 = [
+  { id: 'signature-resize-to-10kb', cat: 'Images', name: 'Signature Resize to 10 KB', desc: 'Shrink a signature scan under 10 KB for exam forms.', page: 'signature-resize-to-10kb', run: (b) => b4TargetKb(b, 10) },
+  { id: 'signature-resize-to-20kb', cat: 'Images', name: 'Signature Resize to 20 KB', desc: 'Shrink a signature scan under 20 KB for exam forms.', page: 'signature-resize-to-20kb', run: (b) => b4TargetKb(b, 20) },
+  { id: 'cm-to-feet-converter', cat: 'Calculators', name: 'Cm to Feet Converter', desc: 'Convert centimetres to feet and inches for height entries.', page: 'cm-to-feet-converter', run: (b) => {
+      const cm = b12Num(b, 'Length (cm)', 170);
+      b12Calc(b, [cm], (out) => {
+        const r = b12CmToFeet(num(cm.value));
+        out.textContent = b6Fmt(num(cm.value)) + ' cm = ' + r.feetDecimal.toFixed(2) + ' feet\n' +
+          '= ' + r.feet + ' feet ' + r.inches.toFixed(1) + ' inches (' + r.feet + '′' + Math.round(r.inches) + '″ rounded)\n' +
+          '= ' + r.totalInches.toFixed(2) + ' inches total\n\n1 foot = 30.48 cm exactly. For height on forms, feet + inches is the format usually asked.';
+      });
+    } },
+  { id: 'kg-to-lbs-converter', cat: 'Calculators', name: 'Kg to Lbs Converter', desc: 'Convert kilograms to pounds and ounces, and back.', page: 'kg-to-lbs-converter', run: (b) => {
+      const kg = b12Num(b, 'Weight (kg)', 70);
+      const lbsIn = b12Num(b, 'Or weight in pounds (lb) — converted back to kg', 154);
+      b12Calc(b, [kg, lbsIn], (out) => {
+        const r = b12KgToLbs(num(kg.value));
+        out.textContent = b6Fmt(num(kg.value)) + ' kg = ' + r.lbs.toFixed(2) + ' lb (' + r.whole + ' lb ' + r.ounces.toFixed(1) + ' oz)\n' +
+          b6Fmt(num(lbsIn.value)) + ' lb = ' + (num(lbsIn.value) * 0.45359237).toFixed(2) + ' kg\n\n1 kg = 2.20462 lb; 1 lb = 0.45359237 kg exactly.';
+      });
+    } },
+  { id: 'celsius-to-fahrenheit-converter', cat: 'Calculators', name: 'Celsius to Fahrenheit Converter', desc: 'Convert °C to °F and back, with weather and fever references.', page: 'celsius-to-fahrenheit-converter', run: (b) => {
+      const c = b12Num(b, 'Temperature (°C)', 37);
+      const f = b12Num(b, 'Or temperature in °F — converted back to °C', 98.6);
+      b12Calc(b, [c, f], (out) => {
+        out.textContent = b6Fmt(num(c.value)) + '°C = ' + b12CToF(num(c.value)).toFixed(1) + '°F\n' +
+          b6Fmt(num(f.value)) + '°F = ' + b12FToC(num(f.value)).toFixed(1) + '°C\n\n' +
+          'Quick references: 0°C = 32°F (freezing) · 20°C = 68°F (room) · 37°C = 98.6°F (body) · 100°C = 212°F (boiling).\nFormula: °F = °C × 9/5 + 32.';
+      });
+    } },
+  { id: 'inch-to-cm-converter', cat: 'Calculators', name: 'Inch to Cm Converter', desc: 'Convert inches to centimetres and millimetres, and back.', page: 'inch-to-cm-converter', run: (b) => {
+      const inch = b12Num(b, 'Length (inches)', 6);
+      const cmIn = b12Num(b, 'Or length in cm — converted back to inches', 15);
+      b12Calc(b, [inch, cmIn], (out) => {
+        const cm = b12InchToCm(num(inch.value));
+        out.textContent = b6Fmt(num(inch.value)) + ' inches = ' + cm.toFixed(2) + ' cm (' + (cm * 10).toFixed(1) + ' mm)\n' +
+          b6Fmt(num(cmIn.value)) + ' cm = ' + (num(cmIn.value) / 2.54).toFixed(2) + ' inches\n\n1 inch = 2.54 cm exactly. Fractions as decimals: ½ = 0.5, ¼ = 0.25, ¾ = 0.75.';
+      });
+    } },
+  { id: 'acre-to-square-feet-converter', cat: 'Calculators', name: 'Acre to Square Feet Converter', desc: 'Acres to square feet, gaj, hectares and square metres.', page: 'acre-to-square-feet-converter', run: (b) => {
+      const acres = b12Num(b, 'Area (acres)', 1);
+      const sqftIn = b12Num(b, 'Or area in square feet — converted back to acres', 43560);
+      b12Calc(b, [acres, sqftIn], (out) => {
+        const r = b12Acre(num(acres.value));
+        out.textContent = b6Fmt(num(acres.value)) + ' acre(s) =\n• ' + b6Fmt(r.sqft, 0) + ' square feet\n• ' +
+          b6Fmt(r.sqyd, 0) + ' square yards (gaj)\n• ' + r.hectares.toFixed(4) + ' hectares\n• ' + b6Fmt(r.sqm, 0) + ' square metres\n\n' +
+          b6Fmt(num(sqftIn.value), 0) + ' sq ft = ' + (num(sqftIn.value) / 43560).toFixed(4) + ' acres.\n1 acre = 43,560 sq ft exactly.';
+      });
+    } },
+  { id: 'loan-prepayment-calculator', cat: 'Calculators', name: 'Loan Prepayment Calculator', desc: 'Interest and time saved by extra EMI or a lump-sum prepayment.', page: 'loan-prepayment-calculator', run: (b) => {
+      const p = b12Num(b, 'Outstanding loan amount (₹)', 3000000);
+      const rate = b12Num(b, 'Interest rate (% per year)', 8.7);
+      const years = b12Num(b, 'Remaining tenure (years)', 15);
+      const extra = b12Num(b, 'Extra payment every month (₹)', 5000);
+      const lump = b12Num(b, 'One-time lump sum (₹, optional)', 0);
+      const lumpMonth = b12Num(b, 'Lump sum paid in month number', 12);
+      b12Calc(b, [p, rate, years, extra, lump, lumpMonth], (out) => {
+        const r = b12Prepay(num(p.value), num(rate.value), Math.max(1, Math.round(num(years.value) * 12)),
+          num(extra.value), num(lump.value), Math.max(1, Math.round(num(lumpMonth.value))));
+        out.textContent = 'Current EMI: ' + b6Money(r.emi) +
+          '\nWithout prepayment: ' + r.baseMonths + ' months, interest ' + b6Money(r.baseInterest) +
+          '\nWith your extra payments: ' + r.newMonths + ' months, interest ' + b6Money(r.newInterest) +
+          '\n\nYou save ' + b6Money(r.interestSaved) + ' in interest and finish ' + r.monthsSaved + ' months early.' +
+          '\nAssumes the EMI stays the same and extra money reduces principal. Check your loan agreement for prepayment charges.';
+      });
+    } },
+  { id: 'credit-card-emi-calculator', cat: 'Calculators', name: 'Credit Card EMI Calculator', desc: 'Monthly instalment and true cost of converting a card purchase to EMI.', page: 'credit-card-emi-calculator', run: (b) => {
+      const amt = b12Num(b, 'Purchase amount (₹)', 60000);
+      const rate = b12Num(b, 'EMI interest rate (% per year)', 16);
+      const months = b5Select(b, 'Tenure', [['3', '3 months'], ['6', '6 months'], ['9', '9 months'], ['12', '12 months'], ['18', '18 months'], ['24', '24 months']], '12');
+      const fee = b12Num(b, 'Processing fee (% of amount)', 1.5);
+      b12Calc(b, [amt, rate, months, fee], (out) => {
+        const r = b12CardEmi(num(amt.value), num(rate.value), +months.value, num(fee.value));
+        out.textContent = 'Monthly EMI: ' + b6Money(r.emi) + ' × ' + months.value + ' months' +
+          '\nTotal interest: ' + b6Money(r.interest) +
+          '\nProcessing fee: ' + b6Money(r.fee) + ' (plus GST on fee and interest)' +
+          '\nTotal you pay: ' + b6Money(r.total) + ' for a ' + b6Money(num(amt.value)) + ' purchase' +
+          '\n\nFor "no-cost EMI", the interest is usually offset by a discount you give up — compare the total payable with paying in full.';
+      });
+    } },
+  { id: 'working-capital-calculator', cat: 'Business', name: 'Working Capital Calculator', desc: 'Net working capital from current assets and current liabilities.', page: 'working-capital-calculator', run: (b) => {
+      const ca = b12Num(b, 'Total current assets (₹)', 1800000);
+      const cl = b12Num(b, 'Total current liabilities (₹)', 1100000);
+      b12Calc(b, [ca, cl], (out) => {
+        const r = b12WorkingCapital(num(ca.value), num(cl.value));
+        out.textContent = 'Net working capital: ' + b6Money(r.wc) +
+          '\nCurrent ratio: ' + r.ratio.toFixed(2) + ' : 1' +
+          '\n\n' + (r.wc < 0 ? 'Negative working capital: short-term bills exceed short-term assets. Unless your business collects cash before paying suppliers, this needs attention.'
+            : r.ratio < 1.2 ? 'Positive but thin. A current ratio of 1.5–2 is a common comfort zone for lenders.'
+            : r.ratio <= 2.5 ? 'In the commonly comfortable range (current ratio 1.5–2).'
+            : 'Very high — check for idle cash, slow inventory or receivables that could be put to work.');
+      });
+    } },
+  { id: 'current-ratio-calculator', cat: 'Business', name: 'Current Ratio Calculator', desc: 'Current ratio and quick (acid-test) ratio with interpretation.', page: 'current-ratio-calculator', run: (b) => {
+      const ca = b12Num(b, 'Current assets (₹)', 1800000);
+      const inv = b12Num(b, 'Inventory inside current assets (₹)', 700000);
+      const cl = b12Num(b, 'Current liabilities (₹)', 1100000);
+      b12Calc(b, [ca, inv, cl], (out) => {
+        const r = b12CurrentRatio(num(ca.value), num(inv.value), num(cl.value));
+        out.textContent = 'Current ratio: ' + r.current.toFixed(2) + ' : 1' +
+          '\nQuick (acid-test) ratio: ' + r.quick.toFixed(2) + ' : 1' +
+          '\n\nCurrent ratio 1.5–2 and quick ratio around 1 are common benchmarks. ' +
+          (r.quick < 1 ? 'Your quick ratio is below 1: without selling inventory, short-term assets do not cover short-term bills.'
+            : 'Your quick ratio covers short-term bills even without selling inventory.') +
+          ' Benchmarks vary by industry — compare with similar businesses.';
+      });
+    } },
+  { id: 'debt-to-equity-calculator', cat: 'Business', name: 'Debt to Equity Ratio Calculator', desc: 'Leverage ratio from total debt and shareholders’ equity.', page: 'debt-to-equity-calculator', run: (b) => {
+      const debt = b12Num(b, 'Total debt / total liabilities (₹)', 2500000);
+      const equity = b12Num(b, 'Shareholders’ equity (₹)', 2000000);
+      b12Calc(b, [debt, equity], (out) => {
+        const r = b12DebtEquity(num(debt.value), num(equity.value));
+        out.textContent = 'Debt-to-equity ratio: ' + r.toFixed(2) + ' : 1' +
+          '\nDebt is ' + (num(debt.value) / (num(debt.value) + num(equity.value)) * 100).toFixed(0) + '% of total capital (debt + equity).' +
+          '\n\n' + (r < 0 ? 'Negative equity — liabilities exceed assets, a serious warning sign.'
+            : r < 1 ? 'Conservative leverage for most industries.'
+            : r <= 2 ? 'Moderate-to-high leverage; common in capital-heavy industries, watched closely by lenders.'
+            : 'High leverage. Banks and NBFCs run higher by nature; for other businesses this raises repayment risk.') +
+          ' State whether you used total liabilities or only interest-bearing debt when comparing.';
+      });
+    } },
+  { id: 'ebitda-calculator', cat: 'Business', name: 'EBITDA Calculator', desc: 'EBITDA and margin from net profit, interest, tax and depreciation.', page: 'ebitda-calculator', run: (b) => {
+      const np = b12Num(b, 'Net profit (₹)', 1200000);
+      const interest = b12Num(b, 'Interest expense (₹)', 400000);
+      const tax = b12Num(b, 'Tax expense (₹)', 350000);
+      const dep = b12Num(b, 'Depreciation (₹)', 300000);
+      const amort = b12Num(b, 'Amortisation (₹)', 50000);
+      const rev = b12Num(b, 'Revenue (₹, for margin)', 15000000);
+      b12Calc(b, [np, interest, tax, dep, amort, rev], (out) => {
+        const r = b12Ebitda(num(np.value), num(interest.value), num(tax.value), num(dep.value), num(amort.value), num(rev.value));
+        out.textContent = 'EBITDA: ' + b6Money(r.ebitda) +
+          (isNaN(r.margin) ? '' : '\nEBITDA margin: ' + r.margin.toFixed(1) + '% of revenue') +
+          '\n\nEBITDA = net profit + interest + tax + depreciation + amortisation. It compares core operating performance across companies with different loans, tax and asset ages — but it is not cash flow: working capital and capex still need funding.';
+      });
+    } },
+  { id: 'sales-tax-calculator', cat: 'Business', name: 'Sales Tax Calculator', desc: 'Add sales tax to a price or extract it from a total, at any rate.', page: 'sales-tax-calculator', run: (b) => {
+      const amt = b12Num(b, 'Amount', 100);
+      const rate = b12Num(b, 'Combined sales tax rate (%)', 8.25);
+      const mode = b5Select(b, 'Calculation', [['add', 'Add tax to this price'], ['remove', 'Remove tax from this total']], 'add');
+      b12Calc(b, [amt, rate, mode], (out) => {
+        const r = b12Tax(num(amt.value), num(rate.value), mode.value);
+        out.textContent = 'Price before tax: ' + r.net.toFixed(2) +
+          '\nSales tax (' + num(rate.value) + '%): ' + r.tax.toFixed(2) +
+          '\nTotal with tax: ' + r.gross.toFixed(2) +
+          '\n\nUS sales tax combines state, county and city rates — enter the combined rate where the sale happens.';
+      });
+    } },
+  { id: 'vat-calculator', cat: 'Business', name: 'VAT Calculator', desc: 'Add or remove VAT at any rate — UK, EU, UAE and more.', page: 'vat-calculator', run: (b) => {
+      const amt = b12Num(b, 'Amount', 120);
+      const rate = b12Num(b, 'VAT rate (%)', 20);
+      const mode = b5Select(b, 'Calculation', [['remove', 'This amount includes VAT (extract it)'], ['add', 'Add VAT to this net amount']], 'remove');
+      b12Calc(b, [amt, rate, mode], (out) => {
+        const r = b12Tax(num(amt.value), num(rate.value), mode.value);
+        out.textContent = 'Net amount: ' + r.net.toFixed(2) +
+          '\nVAT (' + num(rate.value) + '%): ' + r.tax.toFixed(2) +
+          '\nGross amount: ' + r.gross.toFixed(2) +
+          '\n\nCommon rates: UK 20%, UAE 5%, EU standard rates about 17–27%. Confirm the current rate for your country and product.';
+      });
+    } },
+  { id: 'gold-making-charges-calculator', cat: 'Calculators', name: 'Gold Making Charges Calculator', desc: 'Jewellery bill breakdown: gold value, making, wastage and GST.', page: 'gold-making-charges-calculator', run: (b) => {
+      const weight = b12Num(b, 'Jewellery weight (grams)', 10);
+      const rateG = b12Num(b, 'Today’s 24K gold rate (₹ per gram)', 7800);
+      const karat = b5Select(b, 'Purity', [['22', '22 karat (most jewellery)'], ['24', '24 karat'], ['18', '18 karat'], ['14', '14 karat']], '22');
+      const making = b12Num(b, 'Making charges (% of gold value)', 12);
+      const wastage = b12Num(b, 'Wastage (% if quoted, else 0)', 0);
+      const gst = b12Num(b, 'GST (%)', 3);
+      b12Calc(b, [weight, rateG, karat, making, wastage, gst], (out) => {
+        const r = b12GoldMaking(num(weight.value), num(rateG.value), +karat.value, num(making.value), num(wastage.value), num(gst.value));
+        out.textContent = 'Gold value: ' + b6Money(r.goldValue) +
+          '\nMaking charges: ' + b6Money(r.making) +
+          (r.wastage ? '\nWastage: ' + b6Money(r.wastage) : '') +
+          '\nSubtotal: ' + b6Money(r.subtotal) +
+          '\nGST (' + num(gst.value) + '%): ' + b6Money(r.gst) +
+          '\nTotal payable: ' + b6Money(r.total) +
+          '\nEffective price per gram: ' + b6Money(r.total / Math.max(0.001, num(weight.value))) +
+          '\n\nEnter today’s rate from your jeweller. Compare shops on total price for the same weight and purity — making-charge percentages alone can mislead. Stones are charged separately.';
+      });
+    } },
+  { id: 'nsc-calculator', cat: 'Calculators', name: 'NSC Calculator', desc: 'National Savings Certificate maturity value after 5 years.', page: 'nsc-calculator', run: (b) => {
+      const p = b12Num(b, 'Investment amount (₹)', 150000);
+      const rate = b12Num(b, 'NSC interest rate (% per year)', 7.7);
+      b12Calc(b, [p, rate], (out) => {
+        const r = b12Nsc(num(p.value), num(rate.value), 5);
+        out.textContent = 'Maturity value after 5 years: ' + b6Money(r.maturity) +
+          '\nTotal interest: ' + b6Money(r.interest) +
+          '\n\nInterest compounds annually and is paid at maturity. Rates are revised by the government — enter the current NSC rate from India Post. NSC qualifies for 80C up to ₹1.5 lakh a year in the old tax regime; interest is taxable.';
+      });
+    } },
+  { id: 'ssy-calculator', cat: 'Calculators', name: 'SSY Calculator', desc: 'Sukanya Samriddhi maturity from yearly deposits over 15 years.', page: 'ssy-calculator', run: (b) => {
+      const yearly = b12Num(b, 'Deposit every year (₹)', 100000);
+      const rate = b12Num(b, 'SSY interest rate (% per year)', 8.2);
+      b12Calc(b, [yearly, rate], (out) => {
+        const r = b12Ssy(num(yearly.value), num(rate.value), 15, 21);
+        out.textContent = 'Total deposits (15 years): ' + b6Money(r.deposits) +
+          '\nEstimated interest: ' + b6Money(r.interest) +
+          '\nEstimated maturity (21st year): ' + b6Money(r.maturity) +
+          '\n\nAssumes one deposit at the start of each year and a constant rate — SSY rates are revised quarterly, and interest is calculated monthly on balances, so the actual maturity will differ somewhat. Deposits are capped at ₹1.5 lakh a year.';
+      });
+    } },
+  { id: 'iban-validator', cat: 'Business', name: 'IBAN Validator', desc: 'Check IBAN country, length and mod-97 check digits locally.', page: 'iban-validator', run: (b) => {
+      const t = b5Field(b, 'IBAN', { type: 'text', value: 'GB29 NWBK 6016 1331 9268 19' });
+      b12Calc(b, [t], (out) => {
+        const r = b12Iban(t.value);
+        out.textContent = (r.valid ? '✓ Valid IBAN format' : '✗ Not a valid IBAN') +
+          (r.country ? ' · country: ' + r.country : '') +
+          '\nFormatted: ' + r.formatted + '\n' + r.reason +
+          '\n\nThis checks structure and check digits only — it cannot confirm the account exists or belongs to your payee. The IBAN is never sent anywhere.';
+      });
+    } },
+  { id: 'isbn-validator', cat: 'Education', name: 'ISBN Validator', desc: 'Validate ISBN-10 and ISBN-13 check digits; convert 10 to 13.', page: 'isbn-validator', run: (b) => {
+      const t = b5Field(b, 'ISBN', { type: 'text', value: '978-0-13-468599-1' });
+      b12Calc(b, [t], (out) => {
+        const r = b12Isbn(t.value);
+        out.textContent = r.type
+          ? (r.valid ? '✓ Valid ' + r.type + ' check digit' : '✗ Invalid ' + r.type + ' check digit — a digit is mistyped') +
+            (r.isbn13 ? '\nISBN-13: ' + r.isbn13 : '') +
+            (r.type === 'ISBN-13' && !r.prefixOk ? '\nNote: ISBN-13 normally starts with 978 or 979.' : '') +
+            '\n\nA correct check digit proves the number is well-formed, not that the book exists.'
+          : '✗ ' + r.reason;
+      });
+    } },
+  { id: 'apa-citation-generator', cat: 'Education', name: 'APA Citation Generator', desc: 'APA 7th edition references for books, journals and websites.', page: 'apa-citation-generator', run: (b) => {
+      const type = b5Select(b, 'Source type', [['journal', 'Journal article'], ['book', 'Book'], ['website', 'Website']], 'journal');
+      const authors = b8Text(b, 'Authors — one per line, as Surname, Initials', 'Sharma, R. K.', 3);
+      authors.value = 'Sharma, R. K.\nPatel, A.';
+      const year = b5Field(b, 'Year', { type: 'text', value: '2024' });
+      const title = b5Field(b, 'Article / book / page title', { type: 'text', value: 'Effects of sleep on memory in students' });
+      const source = b5Field(b, 'Journal name / publisher / website name', { type: 'text', value: 'Journal of Learning Research' });
+      const volume = b5Field(b, 'Volume (journal only)', { type: 'text', value: '12' });
+      const issue = b5Field(b, 'Issue (journal only)', { type: 'text', value: '3' });
+      const pages = b5Field(b, 'Pages (journal only)', { type: 'text', value: '45–61' });
+      const doi = b5Field(b, 'DOI or URL (optional)', { type: 'text', value: '10.1000/xyz123' });
+      const out = b8Out(b);
+      const render = () => {
+        out.textContent = b12Apa({ type: type.value, authors: authors.value, year: year.value,
+          title: title.value, source: source.value, volume: volume.value, issue: issue.value,
+          pages: pages.value, doi: doi.value, url: doi.value }) +
+          '\n\nText between *asterisks* should be italic in your reference list (APA 7th). Sentence-case the title as shown.';
+      };
+      b6Listen([type, authors, year, title, source, volume, issue, pages, doi], render);
+      b.append(copyBtn(() => out.textContent.split('\n\n')[0]));
+      render();
+    } },
+  { id: 'multiplication-table-generator', cat: 'Education', name: 'Multiplication Table Generator', desc: 'Multiplication table for any number, ready to copy or download.', page: 'multiplication-table-generator', run: (b) => {
+      const n = b12Num(b, 'Table of', 17);
+      const upto = b5Select(b, 'Up to', [['10', '× 10'], ['12', '× 12'], ['20', '× 20'], ['50', '× 50'], ['100', '× 100']], '20');
+      const out = b8Out(b);
+      const render = () => { out.textContent = b12TimesTable(num(n.value), +upto.value).join('\n'); };
+      b6Listen([n, upto], render);
+      b.append(copyBtn(() => out.textContent),
+        el('button', { type: 'button', onclick: () => download(new Blob([out.textContent], { type: 'text/plain;charset=utf-8' }), 'table-of-' + num(n.value) + '.txt') }, 'Download table'));
+      render();
+    } },
+  { id: 'math-worksheet-generator', cat: 'Education', name: 'Math Worksheet Generator', desc: 'Printable practice questions with a separate answer key.', page: 'math-worksheet-generator', run: (b) => {
+      const op = b5Select(b, 'Operation', [['add', 'Addition'], ['sub', 'Subtraction'], ['mul', 'Multiplication'], ['div', 'Division (whole answers)']], 'mul');
+      const count = b5Select(b, 'Questions', [['10', '10'], ['20', '20'], ['30', '30'], ['50', '50']], '20');
+      const min = b12Num(b, 'Smallest number', 3);
+      const max = b12Num(b, 'Largest number', 12);
+      const out = b8Out(b);
+      let sheet = [];
+      const gen = () => {
+        sheet = b12Worksheet(op.value, +count.value, Math.max(0, num(min.value)),
+          Math.max(num(min.value) + 1, num(max.value)), Math.floor(Math.random() * 1e9));
+        out.textContent = sheet.map((s, i) => (i + 1) + '.  ' + s.q + ' = ____').join('\n');
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate new worksheet'),
+        el('button', { type: 'button', onclick: () => download(new Blob(
+          ['Math Worksheet\n\n' + sheet.map((s, i) => (i + 1) + '.  ' + s.q + ' = ____').join('\n')],
+          { type: 'text/plain;charset=utf-8' }), 'math-worksheet.txt') }, 'Download worksheet'),
+        el('button', { type: 'button', onclick: () => download(new Blob(
+          ['Answer Key\n\n' + sheet.map((s, i) => (i + 1) + '.  ' + s.q + ' = ' + s.a).join('\n')],
+          { type: 'text/plain;charset=utf-8' }), 'math-worksheet-answers.txt') }, 'Download answer key'));
+      b6Listen([op, count, min, max], gen);
+      gen();
+    } },
+  { id: 'word-scramble-generator', cat: 'Text', name: 'Word Scramble Generator', desc: 'Scramble word lists into unscramble puzzles, or list anagrams.', page: 'word-scramble-generator', run: (b) => {
+      const t = b8Text(b, 'Words — one per line', 'apple\nbanana', 6);
+      t.value = 'elephant\nguitar\nrainbow\npencil\nmountain';
+      const mode = b5Select(b, 'Mode', [['scramble', 'Scramble each word (puzzle)'], ['anagram', 'All anagram arrangements (up to 8 letters)']], 'scramble');
+      const out = b8Out(b);
+      const render = () => {
+        const words = t.value.split('\n').map((w) => w.trim()).filter(Boolean);
+        if (mode.value === 'anagram') {
+          out.textContent = words.map((w) => {
+            const all = b12Anagrams(w);
+            return w + ': ' + (all.length ? all.length + ' arrangements — ' + all.slice(0, 40).join(', ') +
+              (all.length > 40 ? ' …' : '') : 'too long (max 8 letters)');
+          }).join('\n\n');
+        } else {
+          const seed = Math.floor(Math.random() * 1e9);
+          out.textContent = words.map((w, i) => (i + 1) + '.  ' +
+            b12Scramble(w, seed + i * 31).split('').join(' ').toUpperCase()).join('\n') +
+            '\n\nAnswers: ' + words.join(', ');
+        }
+      };
+      b6Listen([t, mode], render);
+      b.append(el('button', { type: 'button', onclick: render }, 'Scramble again'), copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'molar-mass-calculator', cat: 'Calculators', name: 'Molar Mass Calculator', desc: 'Molar mass from a chemical formula, with element breakdown.', page: 'molar-mass-calculator', run: (b) => {
+      const t = b5Field(b, 'Chemical formula', { type: 'text', value: 'H2SO4' });
+      b12Calc(b, [t], (out) => {
+        const r = b12MolarMass(t.value);
+        out.textContent = r.error ? '✗ ' + r.error :
+          'Molar mass of ' + t.value.trim() + ': ' + r.total.toFixed(2) + ' g/mol\n\n' +
+          r.parts.map((p) => '• ' + p.el + ' × ' + p.count + ' = ' + p.mass.toFixed(2) + ' g/mol').join('\n') +
+          '\n\nUse brackets for groups, e.g. Ca(OH)2 or Al2(SO4)3. Atomic weights are standard textbook values.';
+      });
+    } },
+  { id: 'ph-calculator', cat: 'Calculators', name: 'pH Calculator', desc: 'pH, pOH and concentration conversions for acids and bases.', page: 'ph-calculator', run: (b) => {
+      const mode = b5Select(b, 'I know the…', [['conc', 'Hydrogen-ion concentration [H+] in mol/L'], ['ph', 'pH value']], 'conc');
+      const val = b5Field(b, 'Value (scientific notation allowed, e.g. 1e-3)', { type: 'text', value: '0.001' });
+      b12Calc(b, [mode, val], (out) => {
+        const v = parseFloat(val.value);
+        if (isNaN(v) || (mode.value === 'conc' && v <= 0)) {
+          out.textContent = 'Enter a positive concentration like 0.001 or 2.5e-5, or switch mode and enter a pH value.';
+          return;
+        }
+        const r = b12Ph(mode.value, v);
+        out.textContent = 'pH: ' + r.ph.toFixed(2) + ' — ' + r.kind +
+          '\npOH: ' + r.poh.toFixed(2) +
+          '\n[H+]: ' + r.h.toExponential(2) + ' mol/L' +
+          '\n[OH−]: ' + r.oh.toExponential(2) + ' mol/L' +
+          '\n\npH = −log10[H+]; each step is a tenfold change in acidity. Neutral is pH 7 at 25°C.';
+      });
+    } },
+  { id: 'led-resistor-calculator', cat: 'Calculators', name: 'LED Resistor Calculator', desc: 'Series resistor value and wattage for LED circuits.', page: 'led-resistor-calculator', run: (b) => {
+      const supply = b12Num(b, 'Supply voltage (V)', 5);
+      const ledV = b12Num(b, 'LED forward voltage (V)', 2.0);
+      const ma = b12Num(b, 'Desired LED current (mA)', 20);
+      const count = b12Num(b, 'LEDs in series', 1);
+      b12Calc(b, [supply, ledV, ma, count], (out) => {
+        const r = b12Led(num(supply.value), num(ledV.value), num(ma.value), Math.max(1, Math.round(num(count.value))));
+        out.textContent = r.error ? '✗ ' + r.error :
+          'Exact resistance: ' + r.ohms.toFixed(1) + ' Ω' +
+          '\nUse standard value: ' + r.standard + ' Ω (E12, next value up)' +
+          '\nActual LED current: ' + r.actualMa.toFixed(1) + ' mA' +
+          '\nPower in resistor: ' + r.watts.toFixed(2) + ' W — use a ' + r.rating + ' resistor' +
+          '\n\nTypical forward voltages: red 2.0 V, yellow/green 2.1 V, blue/white 3.2 V. Most 5 mm LEDs are happy at 10–20 mA.';
+      });
+    } },
+  { id: 'dew-point-calculator', cat: 'Calculators', name: 'Dew Point Calculator', desc: 'Dew point and absolute humidity from temperature and humidity.', page: 'dew-point-calculator', run: (b) => {
+      const temp = b12Num(b, 'Air temperature (°C)', 30);
+      const rh = b12Num(b, 'Relative humidity (%)', 70);
+      b12Calc(b, [temp, rh], (out) => {
+        const clamped = Math.min(100, Math.max(1, num(rh.value)));
+        const r = b12DewPoint(num(temp.value), clamped);
+        out.textContent = 'Dew point: ' + r.dew.toFixed(1) + '°C (' + b12CToF(r.dew).toFixed(1) + '°F)' +
+          '\nAbsolute humidity: ' + r.absHumidity.toFixed(1) + ' g/m³' +
+          '\n\n' + (r.dew < 10 ? 'Dry and comfortable air.' :
+            r.dew < 16 ? 'Comfortable for most people.' :
+            r.dew < 21 ? 'Muggy — you will feel the humidity.' :
+            'Oppressive humidity; condensation forms easily on cool surfaces.') +
+          ' Surfaces colder than ' + r.dew.toFixed(1) + '°C will collect condensation.';
+      });
+    } },
+];
+TOOLS.push(...BATCH12);
+for (const t of BATCH12) SLUGS[t.id] = t.page;
+PDF_TOOLS.push(
+  ['Compress PDF to 2 MB', 'Shrink a PDF under 2 MB for portals.', 'tools/compress-pdf-to-2mb.html'],
+  ['Compress PDF to 5 MB', 'Shrink a PDF under 5 MB for email.', 'tools/compress-pdf-to-5mb.html']);
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
