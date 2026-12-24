@@ -68,5 +68,10 @@
     }
   ],
   "start_url": "./",
-  "theme_color": "#0f5257"
+  "theme_color": "#0f5257",
+  "display_override": [
+    "standalone",
+    "minimal-ui",
+    "browser"
+  ]
 }

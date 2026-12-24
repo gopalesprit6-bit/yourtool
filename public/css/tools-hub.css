@@ -40,3 +40,36 @@
 .gs-subject{border:1px dashed var(--line);border-radius:10px;padding:.7rem;margin:.6rem 0}
 .gs-subject .row>*{min-width:120px}
 @media(max-width:560px){.gs-table{font-size:.82rem}.gs-table th,.gs-table td{padding:.3rem}}
+
+/* ---------- Responsive / device adaptation (hub) ---------- */
+.hub-hero h1{font-size:clamp(1.9rem,6vw,2.4rem)}
+#hub-search{min-height:52px}
+.hub-cats button{min-height:44px;padding:.55rem 1rem}
+.hub-card{min-height:44px}
+.tool-panel button.primary{min-height:44px}
+.gs-row button,.gs-editor>button,.gs-semester>button,.tool-panel button:not(.primary){min-height:44px}
+#panel-close{min-height:44px;padding:.4rem .6rem}
+.tool-panel input,.tool-panel select{min-height:44px}
+@media(max-width:767px){
+  .hub{padding:1rem .95rem 2.5rem}
+  .hub-hero{padding:1rem 0 .5rem}
+  #hub-search{width:100%;font-size:16px}
+  .hub-grid{grid-template-columns:1fr;gap:.75rem}
+  .tool-panel{padding:1rem .9rem}
+  .tool-panel .row>*{flex:1 1 100%;min-width:0}
+  .gs-subject .row>*{flex:1 1 45%;min-width:0}
+  .gs-table{display:block;overflow-x:auto}
+  .tool-panel input,.tool-panel select,.tool-panel textarea{font-size:16px}
+}
+@media(min-width:768px) and (max-width:1023px){
+  .hub-grid{grid-template-columns:repeat(3,1fr)}
+}
+@media(min-width:1024px){
+  .hub-grid{grid-template-columns:repeat(4,1fr)}
+}
+@media(min-width:1440px){
+  .hub{max-width:1200px}
+}
+@media(min-width:1920px){
+  .hub{max-width:1320px}
+}

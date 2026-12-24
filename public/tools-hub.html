@@ -14,6 +14,10 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/tools-hub.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f5257">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta property="og:image" content="https://gopalesprit6-bit.github.io/yourtool/public/og-image.png">
 </head>
 <body>
 <header class="site-header">
@@ -66,6 +70,7 @@
         <li><a href="contact.html" data-i18n="footer.contact">Contact</a></li>
         <li><a href="privacy.html" data-i18n="footer.privacy">Privacy</a></li>
         <li><a href="terms.html" data-i18n="footer.terms">Terms</a></li>
+        <li><a href="advertise.html">Advertise</a></li>
       </ul>
     </nav>
   </div>
@@ -75,6 +80,16 @@
   </div>
 </footer>
 <script type="module" src="js/tools-hub.js"></script>
+<script type="module">
+  // Arriving from the header search (tools-hub.html?q=...): fill the
+  // hub search box and run the same filter typing would.
+  const q = new URLSearchParams(location.search).get('q');
+  const search = document.getElementById('hub-search');
+  if (q && search) {
+    search.value = q;
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+</script>
 <script type="module" src="js/site.js"></script>
 </body>
 </html>

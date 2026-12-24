@@ -83,6 +83,34 @@ function siteUrl(path) {
 }
 
 function addBranding() {
+  // Let the layout use the full screen (notch included) in the
+  // installed app; the CSS pads with safe-area insets to match.
+  const viewport = document.querySelector('meta[name="viewport"]');
+  if (viewport && !viewport.content.includes('viewport-fit')) {
+    viewport.content += ', viewport-fit=cover';
+  }
+  // Tool search in the header, prominent on phones (its own row) and
+  // beside the nav on larger screens. It submits to the Tools Hub,
+  // which reads the q parameter. Skipped on the hub itself, which
+  // has its own larger search box.
+  const header = document.querySelector('.site-header');
+  if (header && !document.getElementById('hub-search') &&
+      !header.querySelector('.site-search')) {
+    const form = document.createElement('form');
+    form.className = 'site-search';
+    form.action = siteUrl('../tools-hub.html');
+    form.method = 'get';
+    form.setAttribute('role', 'search');
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.name = 'q';
+    input.placeholder = 'Search tools…';
+    input.setAttribute('aria-label', 'Search tools');
+    form.appendChild(input);
+    const controls = header.querySelector('.header-controls');
+    if (controls) controls.before(form);
+    else header.appendChild(form);
+  }
   // YT mark beside the wordmark, header and footer.
   document.querySelectorAll('.logo').forEach((logo) => {
     if (logo.querySelector('.logo-mark')) return;
