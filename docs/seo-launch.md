@@ -37,3 +37,47 @@ IndexNow key file: `d8aefdc7709cbd412e4f0204b24f0c53.txt` at the site root; subm
       tool directories) with honest descriptions.
 - [ ] Share tool pages where they genuinely help (forums, communities) —
       no spam, no bought links.
+
+## Google AdSense (monetisation)
+Ads stay OFF (`ads.enabled: false` in `public/js/site-config.js`) until a real
+publisher ID exists. Never invent a publisher ID or paste ad code early —
+showing ads before approval, or on an unapproved domain, risks a ban.
+
+Order matters:
+1. [ ] Custom domain first. AdSense generally does not approve sites on
+       shared subdomains like `github.io`, so connect the free Student Pack
+       domain (see above) and update canonicals/sitemap before applying.
+2. [ ] Owner signs up at https://adsense.google.com with his own Google
+       account (the account that will receive payment). Identity, address,
+       tax and bank/payment details are entered by the owner himself —
+       never share them in chat or commit them to this repo.
+3. [ ] Add the custom domain as a site in AdSense. Google gives a
+       verification snippet/meta tag; we insert it into the homepage head
+       and commit, then the owner clicks Verify / Request review.
+4. [ ] Wait for review. Approval typically takes a few days to 2-4 weeks.
+       Keep publishing real tools/content meanwhile; do not click your own
+       ads ever, and do not ask friends/family to click — invalid clicks
+       are the fastest way to lose the account permanently.
+5. [ ] After approval, add `ads.txt` at the domain root (repo root file
+       `ads.txt`, served as `https://<domain>/ads.txt`) with exactly one
+       line, replacing the placeholder with the real publisher ID:
+
+       google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
+
+       The `f08c47fec0942fa0` part is Google's fixed certification ID and
+       never changes. Without a correct ads.txt, Google may stop serving
+       ads or mark the inventory unauthorised.
+6. [ ] Create ad units in AdSense (or enable Auto ads), paste the code
+       into the `belowTool` / `homepage` slots in
+       `public/js/site-config.js`, set `ads.enabled: true`, commit.
+       Keep at most one slot per page and never place ads so close to
+       buttons that users click them by accident.
+7. [ ] Payouts: India threshold is US$100. When the balance reaches
+       US$10, Google mails a PIN to the owner's postal address; he enters
+       it in AdSense to verify the address. Payment is by bank transfer
+       (EFT) once the threshold is met, usually around the 21st-26th of
+       the following month. Complete the tax information form in AdSense
+       when asked.
+8. [ ] Privacy policy already discloses AdSense cookies and opt-out
+       links (Google Ads Settings, aboutads.info). If ad partners or
+       personalised ads change, update `public/privacy.html` first.

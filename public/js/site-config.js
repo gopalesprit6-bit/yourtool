@@ -10,6 +10,11 @@
 // Only people with access to the GitHub repository can change this
 // file, so that access is the real admin control. There is no login
 // on the website itself, and visitors never need an account.
+//
+// Google AdSense: keep enabled:false until the custom domain is
+// approved and a real publisher ID exists. After approval, add
+// ads.txt at the domain root (see docs/seo-launch.md), then paste
+// the AdSense ad unit code into the slots below.
 
 export const SITE_CONFIG = {
   ads: {

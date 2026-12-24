@@ -39,6 +39,28 @@
     </ol>
     <p>Visitors never need an account, whether ads are on or off.</p>
   </section>
+
+  <section class="how-it-works">
+    <h2>Google AdSense checklist</h2>
+    <ol>
+      <li>Connect a custom domain first — AdSense generally does not
+      approve <code>github.io</code> subdomains.</li>
+      <li>Sign up at adsense.google.com with the account that will receive
+      payment, add the domain, and insert the verification code Google
+      gives you into the homepage, then request review. Approval usually
+      takes a few days to a few weeks.</li>
+      <li>After approval, add an <code>ads.txt</code> file at the domain
+      root containing exactly one line (use your real publisher ID):
+      <br><code>google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0</code></li>
+      <li>Paste your AdSense ad unit code into the slots in
+      <code>public/js/site-config.js</code> and set
+      <code>enabled: true</code>. Until then ads stay off and no ad code
+      loads.</li>
+      <li>Never click your own ads. Payouts in India start at US$100,
+      after PIN address verification.</li>
+    </ol>
+    <p>Full checklist: <code>docs/seo-launch.md</code> in the repository.</p>
+  </section>
   <p><a href="../index.html">Back to YourTool</a></p>
 </main>
 <script type="module">
