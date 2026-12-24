@@ -32,8 +32,8 @@ export const SITE_CONFIG = {
   // keeps. Counts will therefore miss visitors who decline — that is
   // deliberate, and the Privacy page says so.
   analytics: {
-    provider: '',
-    id: '',
+    provider: 'ga4',
+    id: 'G-3T3DBKPPYE',
   },
 
   ads: {
