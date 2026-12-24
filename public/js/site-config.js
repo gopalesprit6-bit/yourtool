@@ -74,6 +74,10 @@ export const SITE_CONFIG = {
     //              Not needed for text campaigns.
     //   poster     optional poster image URL for video campaigns.
     //   headline   short text shown with the ad (required for text).
+    //   body       optional second line (text/poster campaigns).
+    //   cta        optional button text, e.g. 'Watch on YouTube'.
+    //   style      'poster' for a designed text card (no image file
+    //              needed); leave empty for a plain text card.
     //   link       where a click goes (https, or a path on this site).
     //   start/end  'YYYY-MM-DD' dates, both inclusive. Either may be
     //              left empty for no limit on that side.
@@ -97,6 +101,25 @@ export const SITE_CONFIG = {
     //   maxPerPage: 1,
     //   enabled: true,
     // },
-    campaigns: [],
+    campaigns: [
+      {
+        // Example house ad for the owner's own YouTube channel.
+        // Change headline/body/cta/link below to run a different ad,
+        // set enabled: false to pause it, or delete this whole
+        // object to remove it. See docs/custom-ads.md.
+        type: 'text',
+        style: 'poster',
+        headline: 'gopalesprit — a new English song every Monday',
+        body: 'Original English songs with sing-along Shorts through the week. Listen free on YouTube.',
+        cta: 'Watch on YouTube',
+        link: 'https://www.youtube.com/@gopalesprit',
+        start: '',
+        end: '',
+        placement: 'both',
+        frequency: 'once-per-day',
+        maxPerPage: 1,
+        enabled: true,
+      },
+    ],
   },
 };

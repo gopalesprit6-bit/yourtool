@@ -119,7 +119,10 @@ approve `github.io` subdomains.
 
 Direct ads you sell yourself need no AdSense approval: add a campaign
 to `ads.campaigns` in the same config file (see the comments there)
-and it shows on web and PWA together. The public Advertise page
+and it shows on web and PWA together. An example campaign for the
+gopalesprit YouTube channel is already running this way; the full
+guide to changing, pausing or removing a custom ad (text, image or
+video) is `docs/custom-ads.md`. The public Advertise page
 already explains placements; its rate card is a placeholder until
 analytics gives real traffic numbers to price from.
 

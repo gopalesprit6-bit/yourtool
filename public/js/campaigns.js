@@ -14,8 +14,10 @@
 //
 // Anything malformed is skipped silently: a broken campaign must
 // never leave an empty box or an error on a tool page. Every campaign
-// is labelled "Ad" and its link is rel="sponsored", as search engines
-// and honest advertising require.
+// is labelled "Advertisement", has a close button (dismissing hides
+// it on that device for a week), and its link is rel="sponsored", as
+// search engines and honest advertising require. Campaigns render
+// above the footer, below the tool, so they never cover the tool.
 
 const TYPES = ['image', 'video', 'text'];
 const PLACEMENTS = ['homepage', 'belowTool', 'both'];
@@ -60,6 +62,9 @@ export function normalizeCampaign(raw, today) {
     src,
     poster: safeUrl(raw.poster),
     headline,
+    body: typeof raw.body === 'string' ? raw.body.trim().slice(0, 240) : '',
+    cta: typeof raw.cta === 'string' ? raw.cta.trim().slice(0, 48) : '',
+    style: raw.style === 'poster' ? 'poster' : '',
     link: safeUrl(raw.link),
     start,
     end,
@@ -118,6 +123,28 @@ function frequencyAllows(campaign, today) {
   return true;
 }
 
+function dismissKey(campaign) {
+  return `${campaignKey(campaign)}_dismissed`;
+}
+
+// A visitor who closed the ad does not see it again for a week.
+function notDismissed(campaign) {
+  try {
+    const until = Number(localStorage.getItem(dismissKey(campaign)) || 0);
+    return !(until > Date.now());
+  } catch {
+    return true;
+  }
+}
+
+function rememberDismissed(campaign) {
+  try {
+    localStorage.setItem(dismissKey(campaign), String(Date.now() + 7 * 24 * 60 * 60 * 1000));
+  } catch {
+    // Dismissal simply will not stick; the ad still closed now.
+  }
+}
+
 function rememberShown(campaign, today) {
   try {
     if (campaign.frequency === 'once-per-session') {
@@ -130,14 +157,17 @@ function rememberShown(campaign, today) {
   }
 }
 
-// Builds the ad element: an "Ad" label, the media or headline, and a
-// caption. Wrapped in a sponsored link when the campaign has one.
+// Builds the ad element: an "Advertisement" label, the media or a
+// designed poster card (headline, body line, call-to-action button),
+// and a close button. The close button sits outside the link so
+// dismissing never opens the advertiser page.
 export function buildCampaignElement(campaign) {
   const card = document.createElement('figure');
-  card.className = 'custom-ad-card campaign-card';
+  card.className = 'custom-ad-card campaign-card' +
+    (campaign.style === 'poster' ? ' campaign-poster' : '');
   const badge = document.createElement('span');
   badge.className = 'custom-ad-badge';
-  badge.textContent = 'Ad';
+  badge.textContent = 'Advertisement';
   card.appendChild(badge);
 
   if (campaign.type === 'video') {
@@ -156,24 +186,64 @@ export function buildCampaignElement(campaign) {
     img.alt = campaign.headline || 'Advertisement';
     img.loading = 'lazy';
     card.appendChild(img);
+  } else if (campaign.style === 'poster') {
+    const art = document.createElement('div');
+    art.className = 'campaign-poster-art';
+    art.setAttribute('aria-hidden', 'true');
+    art.innerHTML =
+      '<svg viewBox="0 0 64 64" width="54" height="54" focusable="false">' +
+      '<circle cx="32" cy="32" r="30" fill="rgba(255,255,255,0.16)"/>' +
+      '<path d="M26 20 L47 32 L26 44 Z" fill="#ffffff"/></svg>';
+    card.appendChild(art);
   }
 
-  if (campaign.headline) {
+  if (campaign.headline || campaign.body || campaign.cta) {
     const caption = document.createElement('figcaption');
-    caption.className = 'campaign-headline';
-    caption.textContent = campaign.headline;
+    caption.className = 'campaign-copy';
+    if (campaign.headline) {
+      const head = document.createElement('span');
+      head.className = 'campaign-headline';
+      head.textContent = campaign.headline;
+      caption.appendChild(head);
+    }
+    if (campaign.body) {
+      const body = document.createElement('span');
+      body.className = 'campaign-body';
+      body.textContent = campaign.body;
+      caption.appendChild(body);
+    }
+    if (campaign.cta) {
+      const cta = document.createElement('span');
+      cta.className = 'campaign-cta';
+      cta.textContent = campaign.cta;
+      caption.appendChild(cta);
+    }
     card.appendChild(caption);
   }
 
+  const wrap = document.createElement('div');
+  wrap.className = 'campaign-wrap';
   if (campaign.link) {
     const link = document.createElement('a');
     link.href = campaign.link;
     link.target = '_blank';
     link.rel = 'sponsored noopener';
     link.appendChild(card);
-    return link;
+    wrap.appendChild(link);
+  } else {
+    wrap.appendChild(card);
   }
-  return card;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'campaign-close';
+  close.textContent = '\u00d7';
+  close.setAttribute('aria-label', 'Close advertisement');
+  close.addEventListener('click', () => {
+    rememberDismissed(campaign);
+    wrap.remove();
+  });
+  wrap.appendChild(close);
+  return wrap;
 }
 
 function localToday() {
@@ -191,7 +261,7 @@ export function initCampaigns(ads) {
   const placement = placementForPath(window.location.pathname);
   const today = localToday();
   const campaigns = pickCampaigns(ads?.campaigns, placement, today, ads?.maxPerPage)
-    .filter((campaign) => frequencyAllows(campaign, today));
+    .filter((campaign) => frequencyAllows(campaign, today) && notDismissed(campaign));
   if (!campaigns.length) return;
 
   const wrap = document.createElement('div');
