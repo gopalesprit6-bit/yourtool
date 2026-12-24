@@ -11676,6 +11676,929 @@ const BATCH15 = [
 ];
 TOOLS.push(...BATCH15);
 for (const t of BATCH15) SLUGS[t.id] = t.page;
+// ---------- batch 16 tools ----------
+// __PURE_START__
+function b16Semester(startISO, weeks, subjects) {
+  const start = new Date(startISO + 'T00:00:00Z');
+  if (isNaN(start) || !(weeks > 0)) return { error: 'Enter a valid start date and number of weeks.' };
+  const end = new Date(start.getTime() + (Math.round(weeks) * 7 - 1) * 86400000);
+  const weeklyHours = subjects.reduce((s, x) => s + (x.hours || 0), 0);
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10),
+    weeks: Math.round(weeks), weeklyHours, totalHours: weeklyHours * Math.round(weeks),
+    perSubject: subjects.map((x) => ({ name: x.name, weekly: x.hours, total: x.hours * Math.round(weeks) })) };
+}
+const b16MmToInch = (mm) => ({ inch: mm / 25.4, cm: mm / 10, feet: mm / 304.8 });
+const b16InchToMm = (inch) => inch * 25.4;
+const b16YardToMetre = (yd) => ({ metre: yd * 0.9144, cm: yd * 91.44, feet: yd * 3, km: yd * 0.0009144 });
+const b16MetreToYard = (m) => m / 0.9144;
+const b16StoneToKg = (st) => ({ kg: st * 6.35029318, lb: st * 14, grams: st * 6350.29318 });
+const b16KgToStone = (kg) => ({ stone: Math.floor(kg / 6.35029318), lbRemainder: (kg / 6.35029318 % 1) * 14, stoneDecimal: kg / 6.35029318 });
+const b16Kelvin = (k) => ({ celsius: k - 273.15, fahrenheit: (k - 273.15) * 9 / 5 + 32 });
+const b16CelsiusToKelvin = (c) => c + 273.15;
+function b16Lux(lumens, areaM2, targetLux) {
+  const lux = areaM2 > 0 ? lumens / areaM2 : NaN;
+  return { lux, footCandles: lux * 0.092903, lumensNeeded: (targetLux || 0) * areaM2 };
+}
+function b16Decibel(powerRatio, voltageRatio) {
+  return { powerDb: powerRatio > 0 ? 10 * Math.log10(powerRatio) : NaN,
+    voltageDb: voltageRatio > 0 ? 20 * Math.log10(voltageRatio) : NaN };
+}
+const b16AddDb = (levels) => 10 * Math.log10(levels.reduce((s, l) => s + Math.pow(10, l / 10), 0));
+function b16Dof(focalMm, fNumber, distanceM, cocMm) {
+  const f = focalMm, N = fNumber, s = distanceM * 1000, c = cocMm || 0.029;
+  if (!(f > 0 && N > 0 && s > f)) return { error: 'Enter focal length, f-number and a focus distance beyond the focal length.' };
+  const hyperfocal = f * f / (N * c) + f;
+  const near = s * (hyperfocal - f) / (hyperfocal + s - 2 * f);
+  const far = s >= hyperfocal ? Infinity : s * (hyperfocal - f) / (hyperfocal - s);
+  return { hyperfocalM: hyperfocal / 1000, nearM: near / 1000, farM: far === Infinity ? Infinity : far / 1000,
+    totalM: far === Infinity ? Infinity : (far - near) / 1000 };
+}
+const b16ShufflePick = (bank, count, rand) => {
+  const arr = [...bank];
+  for (let i = arr.length - 1; i > 0; i--) { const j = rand(i + 1); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  return arr.slice(0, Math.min(count, arr.length));
+};
+const b16WordBank = {
+  nature: 'river mountain forest ocean meadow valley glacier desert island waterfall breeze thunder meadowlark willow cedar harbor lagoon canyon prairie tundra monsoon horizon ember frost bloom petal stone cloud rain snow wind wave shore cliff cave lake pond fern moss oak pine rose tulip lotus jasmine marigold sunflower'.split(' '),
+  ideas: 'journey wonder courage harmony balance rhythm melody canvas puzzle compass lantern mirror garden bridge castle voyage treasure secret whisper echo dream memory future past present moment infinity paradox quest riddle legend myth fable poem story chapter verse chorus anthem signal beacon anchor sailor captain wizard dragon phoenix unicorn'.split(' '),
+  everyday: 'kitchen bicycle notebook pencil window doorway staircase market festival wedding birthday holiday picnic coffee breakfast dinner recipe garden party music dance theatre cinema library school college office station airport village city street bridge tunnel tower clock calendar letter parcel ticket wallet umbrella blanket pillow candle lantern basket bottle'.split(' '),
+};
+function b16PickWords(category, count, rand) {
+  return b16ShufflePick(b16WordBank[category] || b16WordBank.ideas, count, rand);
+}
+const b16BabyBank = {
+  girl: [['Aanya', 'graceful'], ['Aarohi', 'musical note'], ['Anaya', 'without a superior'], ['Diya', 'lamp'], ['Ira', 'earth'], ['Kavya', 'poetry'], ['Meera', 'devotee of Krishna'], ['Myra', 'beloved'], ['Navya', 'new'], ['Pari', 'fairy'], ['Riya', 'singer'], ['Saanvi', 'goddess Lakshmi'], ['Sara', 'princess'], ['Tara', 'star'], ['Vanya', 'gracious gift'], ['Zara', 'blooming flower'], ['Aisha', 'alive'], ['Kiara', 'bright'], ['Naina', 'eyes'], ['Priya', 'beloved']],
+  boy: [['Aarav', 'peaceful sound'], ['Advait', 'unique'], ['Arjun', 'bright, shining'], ['Dev', 'divine'], ['Ishaan', 'sun'], ['Kabir', 'great'], ['Krishna', 'dark, all-attractive'], ['Laksh', 'aim'], ['Manav', 'human'], ['Nirvaan', 'liberation'], ['Om', 'sacred syllable'], ['Pranav', 'sacred syllable Om'], ['Reyansh', 'ray of light'], ['Rohan', 'ascending'], ['Shaurya', 'bravery'], ['Vihaan', 'dawn'], ['Vivaan', 'full of life'], ['Yash', 'fame'], ['Aditya', 'sun'], ['Kunal', 'lotus']],
+  unisex: [['Ari', 'lion'], ['Dev', 'divine'], ['Harsh', 'joy'], ['Kiran', 'ray of light'], ['Noor', 'light'], ['Rumi', 'poet name'], ['Samar', 'evening conversation'], ['Shanaya', 'first ray of sun'], ['Tejas', 'radiance'], ['Veer', 'brave']],
+};
+function b16BabyNames(gender, letter, rand, count) {
+  let bank = b16BabyBank[gender] || b16BabyBank.girl;
+  if (letter) bank = bank.filter(([n]) => n.toLowerCase().startsWith(letter.toLowerCase()));
+  return b16ShufflePick(bank, count || 10, rand);
+}
+const b16PetBank = {
+  dog: 'Buddy Rocky Bruno Max Charlie Cooper Milo Teddy Sheru Moti Raja Simba Leo Oscar Coco Bella Luna Daisy Ruby Rosie Molly Pepper Biscuit Waffles Peanut Shadow Tiger Chotu Golu Tommy Jimmy'.split(' '),
+  cat: 'Milo Luna Oliver Leo Bella Simba Chloe Lily Max Coco Oreo Pepper Misty Shadow Smokey Ginger Pumpkin Mittens Willow Ivy Ruby Felix Oscar Charlie Kitty Munni Billu Sheru'.split(' '),
+  bird: 'Mithu Rio Sky Sunny Kiwi Mango Coco Pearl Ruby Angel Tweety Chirpy Sonu Chotu Raja Rani Piku Zazu Blu Echo Willow'.split(' '),
+  fish: 'Bubbles Goldie Nemo Dory Finn Coral Pearl Splash Sunny Ruby Azure Comet Flash Neptune Wave Pebble Sunny Mango Kiwi'.split(' '),
+};
+function b16PetNames(type, letter, rand, count) {
+  let bank = [...new Set(b16PetBank[type] || b16PetBank.dog)];
+  if (letter) bank = bank.filter((n) => n.toLowerCase().startsWith(letter.toLowerCase()));
+  return b16ShufflePick(bank, count || 12, rand);
+}
+function b16TeamNames(keyword, style, rand, count) {
+  const word = (keyword || 'Champions').trim().replace(/\s+/g, ' ') || 'Champions';
+  const pools = {
+    fierce: ['Warriors', 'Titans', 'Strikers', 'Blazers', 'Hunters', 'Storm', 'Thunder', 'Raptors', 'Vipers', 'Legends'],
+    fun: ['Banana Squad', 'Snack Attack', 'Couch Potatoes', 'Oops We Did It', 'No Idea', 'Ctrl Alt Defeat', 'Quiz-teama Aguilera', 'Risky Quizness', 'Tequila Mockingbird', 'Win Or Booze'],
+    professional: ['United', 'Collective', 'Works', 'Labs', 'Partners', 'Group', 'Alliance', 'Ventures', 'Studio', 'Network'],
+  };
+  const pool = pools[style] || pools.fierce;
+  const out = [], seen = new Set(); let guard = 0;
+  while (out.length < Math.min(count || 12, pool.length * 3) && guard++ < 500) {
+    const suffix = pool[rand(pool.length)];
+    const form = rand(3);
+    const name = style === 'fun' && form === 2 ? suffix : form === 0 ? word + ' ' + suffix : form === 1 ? 'The ' + word + ' ' + suffix : suffix + ' of ' + word;
+    if (!seen.has(name)) { seen.add(name); out.push(name); }
+  }
+  return out;
+}
+function b16GroupDuplicates(files) {
+  const byHash = {};
+  for (const f of files) { (byHash[f.hash] = byHash[f.hash] || []).push(f); }
+  const groups = Object.values(byHash).filter((g) => g.length > 1)
+    .map((g) => ({ files: g, size: g[0].size, wasted: g[0].size * (g.length - 1) }))
+    .sort((a, b) => b.wasted - a.wasted);
+  return { groups, duplicateFiles: groups.reduce((s, g) => s + g.files.length - 1, 0),
+    wastedBytes: groups.reduce((s, g) => s + g.wasted, 0) };
+}
+function b16FrameLayout(w, h, framePct) {
+  const f = Math.round(Math.min(w, h) * framePct / 100);
+  return { frame: f, inner: { x: f, y: f, w: w - 2 * f, h: h - 2 * f } };
+}
+const b16ColorDistance = (a, b) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+function b16BgBlend(pixel, fromColor, toColor, tolerance) {
+  const d = b16ColorDistance(pixel, fromColor);
+  if (d >= tolerance) return pixel;
+  const t = tolerance > 0 ? d / tolerance : 0; // 0 = fully replace, 1 = keep original
+  return [0, 1, 2].map((i) => Math.round(toColor[i] * (1 - t) + pixel[i] * t));
+}
+const b16TriviaBank = [
+  ['Which planet is known as the Red Planet?', 'Mars', ['Venus', 'Jupiter', 'Mercury']],
+  ['What is the chemical symbol for gold?', 'Au', ['Ag', 'Gd', 'Go']],
+  ['How many sides does a hexagon have?', '6', ['5', '7', '8']],
+  ['Who wrote the Indian national anthem?', 'Rabindranath Tagore', ['Bankim Chandra Chattopadhyay', 'Sarojini Naidu', 'Subhas Chandra Bose']],
+  ['What is the largest ocean on Earth?', 'Pacific Ocean', ['Atlantic Ocean', 'Indian Ocean', 'Arctic Ocean']],
+  ['Which gas do plants absorb for photosynthesis?', 'Carbon dioxide', ['Oxygen', 'Nitrogen', 'Hydrogen']],
+  ['In which year did India gain independence?', '1947', ['1950', '1942', '1935']],
+  ['What is the square root of 144?', '12', ['14', '16', '11']],
+  ['Which organ pumps blood through the body?', 'Heart', ['Liver', 'Lung', 'Kidney']],
+  ['What is the capital of Australia?', 'Canberra', ['Sydney', 'Melbourne', 'Perth']],
+  ['How many minutes are there in 2.5 hours?', '150', ['120', '140', '160']],
+  ['Which instrument measures temperature?', 'Thermometer', ['Barometer', 'Altimeter', 'Hygrometer']],
+  ['What is H2O commonly known as?', 'Water', ['Salt', 'Hydrogen peroxide', 'Oxygen']],
+  ['Which continent is the Sahara Desert on?', 'Africa', ['Asia', 'Australia', 'South America']],
+  ['How many players of one football team are on the field?', '11', ['9', '10', '12']],
+  ['What force keeps us on the ground?', 'Gravity', ['Magnetism', 'Friction', 'Inertia']],
+  ['Which is the smallest prime number?', '2', ['1', '3', '0']],
+  ['What is the main language of Brazil?', 'Portuguese', ['Spanish', 'French', 'Italian']],
+  ['Which metal is liquid at room temperature?', 'Mercury', ['Iron', 'Copper', 'Aluminium']],
+  ['How many continents are there?', '7', ['5', '6', '8']],
+  ['What do bees produce?', 'Honey', ['Milk', 'Silk', 'Wax candles']],
+  ['Which bird is a symbol of peace?', 'Dove', ['Eagle', 'Owl', 'Peacock']],
+  ['What is 15% of 200?', '30', ['20', '25', '35']],
+  ['Which river flows through Egypt?', 'Nile', ['Amazon', 'Danube', 'Euphrates']],
+];
+function b16TriviaQuestion(index, rand) {
+  const [q, answer, wrong] = b16TriviaBank[index % b16TriviaBank.length];
+  const options = [answer, ...wrong];
+  for (let i = options.length - 1; i > 0; i--) { const j = rand(i + 1); [options[i], options[j]] = [options[j], options[i]]; }
+  return { question: q, answer, options };
+}
+function b16Rainfall(mm, areaM2, runoffPct) {
+  const litres = mm * areaM2; // 1 mm over 1 m² = 1 litre
+  const harvested = litres * (runoffPct == null ? 100 : runoffPct) / 100;
+  return { litres, cubicMetres: litres / 1000, gallons: litres * 0.264172, harvestedLitres: harvested };
+}
+const b16PickVideoMime = (supported) => ['video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4']
+  .find((m) => supported.includes(m)) || '';
+const b16ConcatSamples = (parts) => {
+  const total = parts.reduce((s, p) => s + p.length, 0);
+  const out = new Float32Array(total); let offset = 0;
+  for (const p of parts) { out.set(p, offset); offset += p.length; }
+  return out;
+};
+function b16EncodeWav(channels, sampleRate) {
+  const nCh = channels.length, frames = channels[0].length;
+  const bytes = 44 + frames * nCh * 2;
+  const buf = new ArrayBuffer(bytes), view = new DataView(buf);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF'); view.setUint32(4, bytes - 8, true); writeStr(8, 'WAVE');
+  writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, nCh, true); view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * nCh * 2, true); view.setUint16(32, nCh * 2, true);
+  view.setUint16(34, 16, true); writeStr(36, 'data'); view.setUint32(40, frames * nCh * 2, true);
+  let off = 44;
+  for (let i = 0; i < frames; i++) for (let c = 0; c < nCh; c++) {
+    const s = Math.max(-1, Math.min(1, channels[c][i] || 0));
+    view.setInt16(off, s < 0 ? s * 32768 : s * 32767, true); off += 2;
+  }
+  return new Uint8Array(buf);
+}
+const b16SpeedDuration = (durationSec, speed) => speed > 0 ? durationSec / speed : NaN;
+function b16Resample(samples, speed) {
+  if (!(speed > 0)) return new Float32Array(0);
+  const outLen = Math.max(1, Math.floor(samples.length / speed));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * speed, lo = Math.floor(pos), hi = Math.min(samples.length - 1, lo + 1);
+    out[i] = samples[lo] + (samples[hi] - samples[lo]) * (pos - lo);
+  }
+  return out;
+}
+const b16StepMs = (bpm) => bpm > 0 ? 60000 / bpm / 4 : NaN; // 16th notes
+const b16Chords = {
+  C: [-1, 3, 2, 0, 1, 0], D: [-1, -1, 0, 2, 3, 2], E: [0, 2, 2, 1, 0, 0],
+  F: [1, 3, 3, 2, 1, 1], G: [3, 2, 0, 0, 0, 3], A: [-1, 0, 2, 2, 2, 0],
+  Am: [-1, 0, 2, 2, 1, 0], Dm: [-1, -1, 0, 2, 3, 1], Em: [0, 2, 2, 0, 0, 0],
+  G7: [3, 2, 0, 0, 0, 1], Cadd9: [-1, 3, 2, 0, 3, 3], Dsus4: [-1, -1, 0, 2, 3, 3],
+};
+const b16NoteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+function b16ChordNotes(frets) {
+  const openMidi = [40, 45, 50, 55, 59, 64]; // E A D G B e
+  return frets.map((f, i) => f < 0 ? '×' : b16NoteNames[(openMidi[i] + f) % 12]);
+}
+const b16NoteFreq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+function b16FreqToNote(freq) {
+  if (!(freq > 0)) return null;
+  const midiFloat = 69 + 12 * Math.log2(freq / 440);
+  const midi = Math.round(midiFloat);
+  return { midi, name: b16NoteNames[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1),
+    cents: Math.round((midiFloat - midi) * 100), exactFreq: b16NoteFreq(midi) };
+}
+function b16Tempo(bpm) {
+  if (!(bpm > 0)) return null;
+  const beatMs = 60000 / bpm;
+  return { beatMs, barMs: beatMs * 4, halfMs: beatMs / 2, quarterMs: beatMs,
+    eighthMs: beatMs / 2, dottedEighthMs: beatMs * 0.75, sixteenthMs: beatMs / 4, hz: bpm / 60 };
+}
+function b16TapBpm(times) {
+  if (!times || times.length < 2) return NaN;
+  const span = times[times.length - 1] - times[0];
+  return span > 0 ? (times.length - 1) * 60000 / span : NaN;
+}
+function b16VideoSize(videoMbps, audioKbps, minutes) {
+  const totalMbps = videoMbps + (audioKbps || 0) / 1000;
+  const megabytes = totalMbps * minutes * 60 / 8;
+  return { megabytes, gigabytes: megabytes / 1000, perHourGB: totalMbps * 3600 / 8 / 1000 };
+}
+const b16SafeArea = (w, h, safeW, safeH) => ({ x: (w - safeW) / 2, y: (h - safeH) / 2, w: safeW, h: safeH });
+function b16GstInvoice(items, intraState) {
+  const lines = items.map((it) => {
+    const taxable = it.qty * it.rate;
+    const gst = taxable * (it.gstPct || 0) / 100;
+    return { ...it, taxable, gst, cgst: intraState ? gst / 2 : 0, sgst: intraState ? gst / 2 : 0,
+      igst: intraState ? 0 : gst, total: taxable + gst };
+  });
+  const taxable = lines.reduce((s, l) => s + l.taxable, 0);
+  const gst = lines.reduce((s, l) => s + l.gst, 0);
+  const grand = taxable + gst;
+  return { lines, taxable, gst, cgst: intraState ? gst / 2 : 0, sgst: intraState ? gst / 2 : 0,
+    igst: intraState ? 0 : gst, grandTotal: grand, roundedTotal: Math.round(grand),
+    roundOff: Math.round(grand) - grand };
+}
+function b16LeaveLetter(f) {
+  return ['To,', f.to || 'The Manager', f.org || '', '', 'Subject: Application for leave from ' + (f.from || '—') + ' to ' + (f.toDate || '—'), '',
+    'Respected Sir/Madam,', '',
+    'I, ' + (f.name || '—') + (f.role ? ', ' + f.role : '') + ', request leave from ' + (f.from || '—') + ' to ' + (f.toDate || '—') +
+      (f.days ? ' (' + f.days + ' day(s))' : '') + ' due to ' + (f.reason || 'personal reasons') + '.',
+    'I will complete my pending work before leaving and hand over anything urgent to my team. I will be reachable on ' + (f.contact || 'my usual number') + ' in case of an emergency.',
+    '', 'Kindly grant me leave for the above period. I shall be grateful.', '',
+    'Yours sincerely,', f.name || '—', f.contact || ''].filter((l) => l !== '').join('\n');
+}
+function b16ResignationLetter(f) {
+  return ['To,', f.to || 'The Manager', f.org || '', '', 'Subject: Resignation from the position of ' + (f.role || '—'), '',
+    'Respected Sir/Madam,', '',
+    'I, ' + (f.name || '—') + ', am writing to resign from my position as ' + (f.role || '—') +
+      (f.org ? ' at ' + f.org : '') + '. My last working day will be ' + (f.lastDay || '—') +
+      (f.notice ? ', completing my notice period of ' + f.notice : '') + '.',
+    'Thank you for the opportunities for professional and personal growth that you have provided me. I have enjoyed working with the team and appreciate the support I received.',
+    'I will do everything I can to ensure a smooth handover of my responsibilities before my last day.',
+    '', 'Yours sincerely,', f.name || '—', f.contact || ''].filter((l) => l !== '').join('\n');
+}
+// __PURE_END__
+
+const b16Num = (b, label, value, step) => b5Field(b, label, { type: 'number', value: String(value), step: step || 'any' });
+const b16Text = (b, label, value, placeholder) => b5Field(b, label, { type: 'text', value: value || '', placeholder: placeholder || '' });
+const b16Calc = (b, fields, render) => { const out = b8Out(b); b6Listen(fields, () => render(out)); render(out); return out; };
+const b16Area = (b, label, rows, placeholder, value) => {
+  const t = el('textarea', { rows: String(rows || 6), placeholder: placeholder || '' });
+  if (value) t.value = value;
+  b.append(el('label', {}, label), t);
+  return t;
+};
+const b16Rand = (max) => { const buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0] % max; };
+const b16HexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+function b16DrawCover(ctx, img, w, h) {
+  const scale = Math.max(w / img.width, h / img.height);
+  const dw = img.width * scale, dh = img.height * scale;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
+function b16Gradient(ctx, w, h, from, to) {
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, from); g.addColorStop(1, to);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+}
+async function b16DecodeAudio(file) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const buffer = await ctx.decodeAudioData(await file.arrayBuffer());
+  return { ctx, buffer };
+}
+const b16Channels = (buffer) => Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+
+const BATCH16 = [
+  { id: 'semester-planner', cat: 'Education', name: 'Semester Planner', desc: 'Plan semester weeks, subjects and weekly study hours.', page: 'semester-planner', run: (b) => {
+      const start = b5Field(b, 'Semester start date', { type: 'date', value: new Date().toISOString().slice(0, 10) });
+      const weeks = b16Num(b, 'Number of teaching weeks', 16);
+      const subjects = b16Area(b, 'Subjects, one per line: Subject | study hours per week', 6, 'Data Structures | 6', 'Data Structures | 6\nOperating Systems | 4\nMaths | 4\nComputer Networks | 3');
+      const out = b8Out(b);
+      const render = () => {
+        const parsed = subjects.value.split(/\r?\n/).map((line) => {
+          const p = line.split('|').map((x) => x.trim());
+          return { name: p[0] || '', hours: num(p[1], 0) };
+        }).filter((s) => s.name);
+        const r = b16Semester(start.value, num(weeks.value), parsed);
+        if (r.error) { out.textContent = r.error; return; }
+        const lines = ['Semester: ' + r.start + ' to ' + r.end + ' (' + r.weeks + ' weeks)',
+          'Planned study: ' + r.weeklyHours + ' hours/week · ' + r.totalHours + ' hours in the semester', ''];
+        r.perSubject.forEach((s) => lines.push('• ' + s.name + ' — ' + s.weekly + ' h/week, ' + s.total + ' h total'));
+        lines.push('', 'Tip: keep the last week for revision only, and move one subject earlier if exams start right after week ' + r.weeks + '.');
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([start, weeks, subjects], render); render();
+      b.append(copyBtn(() => out.textContent), b7DownloadText('semester-plan.txt', () => out.textContent), out);
+    } },
+  { id: 'mm-to-inch-converter', cat: 'Calculators', name: 'MM to Inch Converter', desc: 'Convert millimetres to inches, cm and feet instantly.', page: 'mm-to-inch-converter', run: (b) => {
+      const mm = b16Num(b, 'Millimetres (mm)', 25.4);
+      const inch = b16Num(b, 'Or inches (in)', 1);
+      const out = b8Out(b);
+      const render = (fromMm) => {
+        if (fromMm) inch.value = b6Fmt(b16MmToInch(num(mm.value)).inch, 4);
+        else mm.value = b6Fmt(b16InchToMm(num(inch.value)), 2);
+        const r = b16MmToInch(num(mm.value));
+        out.textContent = b6Fmt(num(mm.value)) + ' mm = ' + b6Fmt(r.inch, 4) + ' inches\n= ' + b6Fmt(r.cm) + ' cm\n= ' + b6Fmt(r.feet, 4) + ' feet';
+      };
+      mm.addEventListener('input', () => render(true));
+      inch.addEventListener('input', () => render(false));
+      render(true); b.append(out);
+    } },
+  { id: 'yard-to-metre-converter', cat: 'Calculators', name: 'Yard to Metre Converter', desc: 'Convert yards to metres, feet and kilometres.', page: 'yard-to-metre-converter', run: (b) => {
+      const yd = b16Num(b, 'Yards (yd)', 100);
+      const m = b16Num(b, 'Or metres (m)', 91.44);
+      const out = b8Out(b);
+      const render = (fromYd) => {
+        if (fromYd) m.value = b6Fmt(b16YardToMetre(num(yd.value)).metre, 3);
+        else yd.value = b6Fmt(b16MetreToYard(num(m.value)), 3);
+        const r = b16YardToMetre(num(yd.value));
+        out.textContent = b6Fmt(num(yd.value)) + ' yards = ' + b6Fmt(r.metre, 3) + ' metres\n= ' + b6Fmt(r.feet) + ' feet\n= ' + b6Fmt(r.km, 4) + ' km';
+      };
+      yd.addEventListener('input', () => render(true));
+      m.addEventListener('input', () => render(false));
+      render(true); b.append(out);
+    } },
+  { id: 'stone-to-kg-converter', cat: 'Calculators', name: 'Stone to KG Converter', desc: 'Convert stones to kilograms and pounds, and back.', page: 'stone-to-kg-converter', run: (b) => {
+      const st = b16Num(b, 'Stone (st)', 10);
+      const kg = b16Num(b, 'Or kilograms (kg)', 63.5);
+      const out = b8Out(b);
+      const render = (fromSt) => {
+        if (fromSt) kg.value = b6Fmt(b16StoneToKg(num(st.value)).kg, 2);
+        else st.value = b6Fmt(b16KgToStone(num(kg.value)).stoneDecimal, 3);
+        const r = b16StoneToKg(num(st.value));
+        const back = b16KgToStone(num(kg.value));
+        out.textContent = b6Fmt(num(st.value)) + ' stone = ' + b6Fmt(r.kg, 2) + ' kg = ' + b6Fmt(r.lb, 1) + ' lb\n' +
+          b6Fmt(num(kg.value)) + ' kg = ' + back.stone + ' stone ' + b6Fmt(back.lbRemainder, 1) + ' lb';
+      };
+      st.addEventListener('input', () => render(true));
+      kg.addEventListener('input', () => render(false));
+      render(true); b.append(out);
+    } },
+  { id: 'kelvin-converter', cat: 'Calculators', name: 'Kelvin Converter', desc: 'Convert Kelvin to Celsius and Fahrenheit, and back.', page: 'kelvin-converter', run: (b) => {
+      const k = b16Num(b, 'Kelvin (K)', 300);
+      const c = b16Num(b, 'Or Celsius (°C)', 26.85);
+      const out = b8Out(b);
+      const render = (fromK) => {
+        if (fromK) c.value = b6Fmt(b16Kelvin(num(k.value)).celsius, 2);
+        else k.value = b6Fmt(b16CelsiusToKelvin(num(c.value)), 2);
+        const r = b16Kelvin(num(k.value));
+        out.textContent = b6Fmt(num(k.value)) + ' K = ' + b6Fmt(r.celsius, 2) + ' °C = ' + b6Fmt(r.fahrenheit, 2) + ' °F' +
+          (num(k.value) < 0 ? '\nNote: temperatures below 0 K do not exist.' : '');
+      };
+      k.addEventListener('input', () => render(true));
+      c.addEventListener('input', () => render(false));
+      render(true); b.append(out);
+    } },
+  { id: 'lux-calculator', cat: 'Calculators', name: 'Lux Calculator', desc: 'Light level in lux from lumens and room area.', page: 'lux-calculator', run: (b) => {
+      const lumens = b16Num(b, 'Total light output (lumens)', 4000);
+      const area = b16Num(b, 'Room area (m²)', 12);
+      const target = b16Num(b, 'Target brightness (lux)', 300);
+      b16Calc(b, [lumens, area, target], (out) => {
+        const r = b16Lux(num(lumens.value), num(area.value), num(target.value));
+        out.textContent = 'Brightness: ' + b6Fmt(r.lux, 0) + ' lux (' + b6Fmt(r.footCandles, 1) + ' foot-candles)\n' +
+          'For ' + b6Fmt(num(target.value), 0) + ' lux in this room you need about ' + b6Fmt(r.lumensNeeded, 0) + ' lumens in total.\n' +
+          'Guide: living room 100–300 lux, kitchen/study 300–500 lux, detailed work 500–1,000 lux. Real results vary with wall colour and fitting losses.';
+      });
+    } },
+  { id: 'decibel-calculator', cat: 'Calculators', name: 'Decibel Calculator', desc: 'dB from power or voltage ratio; add noise levels.', page: 'decibel-calculator', run: (b) => {
+      const power = b16Num(b, 'Power ratio (P2 ÷ P1)', 10);
+      const voltage = b16Num(b, 'Voltage ratio (V2 ÷ V1)', 2);
+      const levels = b16Text(b, 'Add sound levels (dB, comma separated)', '80, 80', '80, 80');
+      b16Calc(b, [power, voltage, levels], (out) => {
+        const r = b16Decibel(num(power.value), num(voltage.value));
+        const parsed = levels.value.split(/[,\s]+/).map((x) => parseFloat(x)).filter((x) => isFinite(x));
+        out.textContent = 'Power ratio → ' + b6Fmt(r.powerDb, 2) + ' dB\nVoltage ratio → ' + b6Fmt(r.voltageDb, 2) + ' dB' +
+          (parsed.length ? '\nCombined level of ' + parsed.join(' + ') + ' dB = ' + b6Fmt(b16AddDb(parsed), 2) + ' dB' : '') +
+          '\nRemember: doubling power adds about 3 dB; two equal 80 dB sources make about 83 dB, not 160 dB.';
+      });
+    } },
+  { id: 'depth-of-field-calculator', cat: 'Creator', name: 'Depth of Field Calculator', desc: 'Near, far and hyperfocal distance for your lens.', page: 'depth-of-field-calculator', run: (b) => {
+      const focal = b16Num(b, 'Focal length (mm)', 50);
+      const fnum = b16Num(b, 'Aperture (f-number)', 2.8);
+      const dist = b16Num(b, 'Focus distance (metres)', 3);
+      const sensor = b5Select(b, 'Sensor', [['0.029', 'Full frame'], ['0.019', 'APS-C (Canon)'], ['0.020', 'APS-C (Nikon/Sony)'], ['0.015', 'Micro Four Thirds'], ['0.005', 'Phone (approx.)']], '0.029');
+      b16Calc(b, [focal, fnum, dist, sensor], (out) => {
+        const r = b16Dof(num(focal.value), num(fnum.value), num(dist.value), num(sensor.value));
+        if (r.error) { out.textContent = r.error; return; }
+        const fmtM = (v) => v === Infinity ? 'infinity' : b6Fmt(v, 2) + ' m';
+        out.textContent = 'Sharp from ' + fmtM(r.nearM) + ' to ' + fmtM(r.farM) + ' (depth ' + fmtM(r.totalM) + ')\n' +
+          'Hyperfocal distance: ' + fmtM(r.hyperfocalM) + ' — focus there and everything from half that distance to infinity is acceptably sharp.';
+      });
+    } },
+  { id: 'random-word-generator', cat: 'Text', name: 'Random Word Generator', desc: 'Random words for games, prompts and brainstorming.', page: 'random-word-generator', run: (b) => {
+      const cat = b5Select(b, 'Category', [['ideas', 'Ideas & stories'], ['nature', 'Nature'], ['everyday', 'Everyday things']], 'ideas');
+      const count = b16Num(b, 'How many words', 10);
+      const out = b8Out(b);
+      const gen = () => { out.textContent = b16PickWords(cat.value, Math.max(1, Math.min(30, Math.round(num(count.value, 10)))), b16Rand).join(', '); };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate words'), copyBtn(() => out.textContent), out);
+      gen();
+    } },
+  { id: 'baby-name-generator', cat: 'Text', name: 'Baby Name Generator', desc: 'Baby name ideas with meanings, filter by letter.', page: 'baby-name-generator', run: (b) => {
+      const gender = b5Select(b, 'Names for', [['girl', 'Girl'], ['boy', 'Boy'], ['unisex', 'Unisex']], 'girl');
+      const letter = b16Text(b, 'Starting letter (optional)', '', 'e.g. A');
+      const out = b8Out(b);
+      const gen = () => {
+        const names = b16BabyNames(gender.value, letter.value.trim().slice(0, 1), b16Rand, 10);
+        out.textContent = names.length ? names.map(([n, m]) => n + ' — ' + m).join('\n')
+          : 'No names in our list start with that letter. Try another letter or clear the filter.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate names'), copyBtn(() => out.textContent), out);
+      gen();
+    } },
+  { id: 'pet-name-generator', cat: 'Text', name: 'Pet Name Generator', desc: 'Name ideas for dogs, cats, birds and fish.', page: 'pet-name-generator', run: (b) => {
+      const type = b5Select(b, 'Pet', [['dog', 'Dog'], ['cat', 'Cat'], ['bird', 'Bird'], ['fish', 'Fish']], 'dog');
+      const letter = b16Text(b, 'Starting letter (optional)', '', 'e.g. B');
+      const out = b8Out(b);
+      const gen = () => {
+        const names = b16PetNames(type.value, letter.value.trim().slice(0, 1), b16Rand, 12);
+        out.textContent = names.length ? names.join(', ') : 'No names in our list start with that letter. Try another letter or clear the filter.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate names'), copyBtn(() => out.textContent), out);
+      gen();
+    } },
+  { id: 'team-name-generator', cat: 'Text', name: 'Team Name Generator', desc: 'Team names for sports, quizzes and office groups.', page: 'team-name-generator', run: (b) => {
+      const keyword = b16Text(b, 'Your word (place, company or mascot)', '', 'e.g. Jaipur');
+      const style = b5Select(b, 'Style', [['fierce', 'Fierce / sports'], ['fun', 'Funny'], ['professional', 'Professional']], 'fierce');
+      const out = b8Out(b);
+      const gen = () => { out.textContent = b16TeamNames(keyword.value, style.value, b16Rand, 12).join('\n'); };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate names'), copyBtn(() => out.textContent), out);
+      gen();
+    } },
+  { id: 'duplicate-file-finder', cat: 'Files', name: 'Duplicate File Finder', desc: 'Find exact duplicate files by content hash, locally.', page: 'duplicate-file-finder', run: (b) => {
+      const file = el('input', { type: 'file', multiple: 'multiple' });
+      const out = el('output', {}, 'Pick several files. Each file is hashed (SHA-256) on your device — nothing is uploaded, and nothing is deleted for you.');
+      b.append(el('label', {}, 'Files to check'), file,
+        el('button', { class: 'primary', type: 'button', onclick: async () => {
+          const files = [...file.files];
+          if (files.length < 2) { out.textContent = 'Pick at least two files to compare.'; return; }
+          out.textContent = 'Hashing ' + files.length + ' files…';
+          const hashed = [];
+          for (const f of files) {
+            const digest = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
+            hashed.push({ name: f.name, size: f.size, hash: [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, '0')).join('') });
+          }
+          const r = b16GroupDuplicates(hashed);
+          if (!r.groups.length) { out.textContent = 'No exact duplicates found among ' + files.length + ' files. Files that merely look similar will not match — only identical content does.'; return; }
+          const lines = [r.duplicateFiles + ' duplicate file(s) wasting ' + (r.wastedBytes / 1024).toFixed(1) + ' KB:', ''];
+          r.groups.forEach((g, i) => {
+            lines.push('Group ' + (i + 1) + ' (' + (g.size / 1024).toFixed(1) + ' KB each):');
+            g.files.forEach((f) => lines.push('  • ' + f.name));
+          });
+          lines.push('', 'Delete the extra copies yourself after checking — this tool never deletes anything.');
+          out.textContent = lines.join('\n');
+        } }, 'Find duplicates'), out);
+    } },
+  { id: 'photo-frame-maker', cat: 'Images', name: 'Photo Frame Maker', desc: 'Add a classic, black, gold or white frame to a photo.', page: 'photo-frame-maker', run: (b) => {
+      const file = b5ImageInput(b);
+      const style = b5Select(b, 'Frame style', [['white', 'White gallery frame'], ['black', 'Black frame'], ['gold', 'Gold frame'], ['wood', 'Wood-tone frame']], 'white');
+      const thickness = b5Field(b, 'Frame thickness', { type: 'range', min: '2', max: '20', value: '8' });
+      const caption = b16Text(b, 'Caption (optional)', '', 'e.g. Goa, December 2026');
+      const out = el('output', {}, 'Pick a photo, choose a frame, then download the framed image.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      const colors = { white: '#ffffff', black: '#1a1a1a', gold: '#c9a227', wood: '#8a5a33' };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const got = await b5Bitmap(file, out); if (!got) return;
+        const { bmp } = got;
+        const layout = b16FrameLayout(bmp.width, bmp.height, num(thickness.value));
+        const captionH = caption.value.trim() ? Math.round(bmp.height * 0.09) : 0;
+        const canvas = b5Canvas(bmp.width, bmp.height + captionH), ctx = canvas.getContext('2d');
+        ctx.fillStyle = colors[style.value]; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bmp, layout.inner.x, layout.inner.y, layout.inner.w, layout.inner.h);
+        if (style.value === 'gold') { ctx.strokeStyle = '#8a6d14'; ctx.lineWidth = Math.max(2, layout.frame / 8); ctx.strokeRect(layout.inner.x, layout.inner.y, layout.inner.w, layout.inner.h); }
+        if (captionH) {
+          ctx.fillStyle = style.value === 'black' ? '#ffffff' : '#222222';
+          ctx.font = '600 ' + Math.round(captionH * 0.45) + 'px system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(caption.value.trim(), canvas.width / 2, bmp.height + captionH / 2);
+        }
+        canvas.toBlob((blob) => {
+          download(blob, 'framed-photo.jpg');
+          img.src = URL.createObjectURL(blob);
+          out.textContent = 'Done: ' + canvas.width + '×' + canvas.height + 'px framed photo downloaded.';
+        }, 'image/jpeg', 0.92);
+      } }, 'Add frame & download'), out, img);
+    } },
+  { id: 'background-color-changer', cat: 'Images', name: 'Background Color Changer', desc: 'Replace a plain photo background with any colour.', page: 'background-color-changer', run: (b) => {
+      const file = b5ImageInput(b);
+      const toColor = b5Field(b, 'New background colour', { type: 'color', value: '#dbeafe' });
+      const tolerance = b5Field(b, 'Tolerance (higher replaces more)', { type: 'range', min: '10', max: '180', value: '60' });
+      const out = el('output', {}, 'Works best when the original background is one plain colour (white wall, studio backdrop). The background colour is sampled from the top-left corner of your photo.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const got = await b5Bitmap(file, out); if (!got) return;
+        const { bmp } = got;
+        const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+        const canvas = b5Canvas(w, h), ctx = canvas.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, w, h);
+        const imageData = ctx.getImageData(0, 0, w, h), d = imageData.data;
+        const from = [d[0], d[1], d[2]], to = b16HexToRgb(toColor.value), tol = num(tolerance.value);
+        for (let i = 0; i < d.length; i += 4) {
+          const blended = b16BgBlend([d[i], d[i + 1], d[i + 2]], from, to, tol);
+          d[i] = blended[0]; d[i + 1] = blended[1]; d[i + 2] = blended[2];
+        }
+        ctx.putImageData(imageData, 0, 0);
+        canvas.toBlob((blob) => {
+          download(blob, 'new-background.jpg');
+          img.src = URL.createObjectURL(blob);
+          out.textContent = 'Done. If edges look rough, lower the tolerance; if patches of old background remain, raise it. Busy backgrounds will not separate cleanly with this simple method.';
+        }, 'image/jpeg', 0.92);
+      } }, 'Change background & download'), out, img);
+    } },
+  { id: 'trivia-quiz', cat: 'Games', name: 'Trivia Quiz', desc: 'Ten general-knowledge questions with instant scoring.', page: 'trivia-quiz', run: (b) => {
+      const out = el('output', {}, 'Ten questions, four options each. Press start when ready.');
+      const optionsBox = el('div', { class: 'row' });
+      let order = [], idx = 0, score = 0;
+      const showQuestion = () => {
+        if (idx >= order.length) {
+          out.textContent = 'Quiz finished! You scored ' + score + ' out of ' + order.length + '.' +
+            (score === order.length ? ' Perfect score.' : score >= 7 ? ' Great general knowledge.' : ' Press start to play again with new questions.');
+          optionsBox.textContent = '';
+          return;
+        }
+        const q = b16TriviaQuestion(order[idx], b16Rand);
+        out.textContent = 'Question ' + (idx + 1) + ' of ' + order.length + ' · Score ' + score + '\n' + q.question;
+        optionsBox.textContent = '';
+        for (const opt of q.options) {
+          optionsBox.append(el('button', { type: 'button', onclick: () => {
+            if (opt === q.answer) score++;
+            else out.textContent = 'Not quite — the answer was ' + q.answer + '.';
+            idx++;
+            setTimeout(showQuestion, opt === q.answer ? 150 : 1100);
+          } }, opt));
+        }
+      };
+      const startBtn = el('button', { class: 'primary', type: 'button', onclick: () => {
+        order = [...b16TriviaBank.keys()];
+        for (let i = order.length - 1; i > 0; i--) { const j = b16Rand(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+        order = order.slice(0, 10); idx = 0; score = 0;
+        showQuestion();
+      } }, 'Start quiz');
+      b.append(startBtn, out, optionsBox);
+    } },
+  { id: 'rainfall-calculator', cat: 'Calculators', name: 'Rainfall Calculator', desc: 'Litres of rain on your roof or plot, for harvesting.', page: 'rainfall-calculator', run: (b) => {
+      const mm = b16Num(b, 'Rainfall (mm)', 50);
+      const area = b16Num(b, 'Roof / plot area (m²)', 100);
+      const runoff = b16Num(b, 'Collection efficiency (%)', 80);
+      b16Calc(b, [mm, area, runoff], (out) => {
+        const r = b16Rainfall(num(mm.value), num(area.value), num(runoff.value));
+        out.textContent = 'Rain falling on the area: ' + b6Fmt(r.litres, 0) + ' litres (' + b6Fmt(r.cubicMetres, 2) + ' m³, ' + b6Fmt(r.gallons, 0) + ' gallons)\n' +
+          'Realistically harvestable at ' + b6Fmt(num(runoff.value), 0) + '% efficiency: about ' + b6Fmt(r.harvestedLitres, 0) + ' litres.\n' +
+          'Rule of thumb: 1 mm of rain on 1 m² is exactly 1 litre.';
+      });
+    } },
+  { id: 'screen-recorder', cat: 'Creator', name: 'Screen Recorder', desc: 'Record your screen locally and download the video.', page: 'screen-recorder', run: (b) => {
+      const out = el('output', {}, 'Your browser will ask which screen, window or tab to share. The recording stays on your device — nothing is uploaded. Only record people with their permission.');
+      const video = el('video', { controls: 'controls' }); video.style.maxWidth = '100%';
+      let recorder = null, stream = null, chunks = [], startedAt = 0, timer = null;
+      const startBtn = el('button', { class: 'primary', type: 'button', onclick: async () => {
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        } catch (e) { out.textContent = 'Screen sharing was cancelled or is not supported in this browser.'; return; }
+        const supported = ['video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4']
+          .filter((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+        const mime = b16PickVideoMime(supported);
+        recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        chunks = [];
+        recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        recorder.onstop = () => {
+          clearInterval(timer);
+          stream.getTracks().forEach((t) => t.stop());
+          const type = recorder.mimeType || 'video/webm';
+          const blob = new Blob(chunks, { type });
+          video.src = URL.createObjectURL(blob);
+          const ext = type.includes('mp4') ? 'mp4' : 'webm';
+          out.textContent = 'Recorded ' + Math.round((Date.now() - startedAt) / 1000) + ' seconds (' + (blob.size / 1048576).toFixed(1) + ' MB). Preview below or download it.';
+          b.append(el('button', { type: 'button', onclick: () => download(blob, 'screen-recording.' + ext) }, 'Download recording'));
+        };
+        stream.getVideoTracks()[0].addEventListener('ended', () => { if (recorder.state === 'recording') recorder.stop(); });
+        recorder.start();
+        startedAt = Date.now();
+        out.textContent = 'Recording… 0s — press Stop when finished.';
+        timer = setInterval(() => { out.textContent = 'Recording… ' + Math.round((Date.now() - startedAt) / 1000) + 's'; }, 500);
+      } }, '● Start recording');
+      const stopBtn = el('button', { type: 'button', onclick: () => { if (recorder && recorder.state === 'recording') recorder.stop(); } }, '■ Stop');
+      b.append(startBtn, stopBtn, out, video);
+    } },
+  { id: 'audio-joiner', cat: 'Creator', name: 'Audio Joiner', desc: 'Join audio files into one WAV, in your browser.', page: 'audio-joiner', run: (b) => {
+      const file = el('input', { type: 'file', accept: 'audio/*', multiple: 'multiple' });
+      const out = el('output', {}, 'Pick two or more audio files; they are joined in the order shown by your file picker and downloaded as one WAV file.');
+      b.append(el('label', {}, 'Audio files (in joining order)'), file,
+        el('button', { class: 'primary', type: 'button', onclick: async () => {
+          const files = [...file.files];
+          if (files.length < 2) { out.textContent = 'Pick at least two audio files to join.'; return; }
+          out.textContent = 'Joining ' + files.length + ' files…';
+          try {
+            const decoded = [];
+            for (const f of files) decoded.push((await b16DecodeAudio(f)).buffer);
+            const channels = Math.max(...decoded.map((d) => d.numberOfChannels));
+            const sampleRate = decoded[0].sampleRate;
+            const joined = [];
+            for (let c = 0; c < channels; c++) {
+              joined.push(b16ConcatSamples(decoded.map((d) =>
+                d.getChannelData(Math.min(c, d.numberOfChannels - 1)))));
+            }
+            const wav = b16EncodeWav(joined, sampleRate);
+            const seconds = joined[0].length / sampleRate;
+            download(new Blob([wav], { type: 'audio/wav' }), 'joined-audio.wav');
+            out.textContent = 'Done: ' + files.length + ' files joined into ' + seconds.toFixed(1) + ' seconds of audio (' + (wav.length / 1048576).toFixed(1) + ' MB WAV). WAV is uncompressed, so the file is larger than MP3.';
+          } catch (e) { out.textContent = 'Could not read one of those files: ' + e.message; }
+        } }, 'Join & download WAV'), out);
+    } },
+  { id: 'audio-speed-changer', cat: 'Creator', name: 'Audio Speed Changer', desc: 'Speed up or slow down audio and download as WAV.', page: 'audio-speed-changer', run: (b) => {
+      const file = el('input', { type: 'file', accept: 'audio/*' });
+      const speed = b5Select(b, 'New speed', [['0.5', '0.5× (half speed)'], ['0.75', '0.75×'], ['1.25', '1.25×'], ['1.5', '1.5×'], ['2', '2× (double speed)']], '1.5');
+      const out = el('output', {}, 'Pick an audio file and a speed. Note: changing speed this way also changes pitch — faster sounds higher, slower sounds deeper.');
+      b.append(el('label', {}, 'Audio file'), file,
+        el('button', { class: 'primary', type: 'button', onclick: async () => {
+          const f = file.files[0];
+          if (!f) { out.textContent = 'Please pick an audio file first.'; return; }
+          out.textContent = 'Processing…';
+          try {
+            const { buffer } = await b16DecodeAudio(f);
+            const factor = num(speed.value, 1);
+            const channels = b16Channels(buffer).map((ch) => b16Resample(ch, factor));
+            const wav = b16EncodeWav(channels, buffer.sampleRate);
+            download(new Blob([wav], { type: 'audio/wav' }), 'audio-' + factor + 'x.wav');
+            out.textContent = 'Done: ' + buffer.duration.toFixed(1) + 's → ' + b16SpeedDuration(buffer.duration, factor).toFixed(1) + 's at ' + factor + '× speed.';
+          } catch (e) { out.textContent = 'Could not read that file: ' + e.message; }
+        } }, 'Change speed & download'), out);
+    } },
+  { id: 'drum-machine', cat: 'Creator', name: 'Drum Machine', desc: '16-step drum sequencer with kick, snare, hat, clap.', page: 'drum-machine', run: (b) => {
+      const rows = [['Kick', [1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0]],
+        ['Snare', [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]],
+        ['Hi-hat', [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]],
+        ['Clap', [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0]]];
+      const bpm = b16Num(b, 'Tempo (BPM)', 120);
+      const out = el('output', {}, 'Tap steps to toggle them, then press play. Sounds are synthesised live in your browser.');
+      let ctx = null, timer = null, step = 0;
+      const gridBox = el('div', {});
+      const buttons = rows.map(([name, pattern]) => {
+        const rowEl = el('div', { class: 'row' });
+        rowEl.append(el('span', {}, name + ' '));
+        const btns = pattern.map((on, i) => {
+          const btn = el('button', { type: 'button', 'aria-pressed': String(!!on) }, on ? '●' : '○');
+          btn.onclick = () => { pattern[i] = pattern[i] ? 0 : 1; btn.textContent = pattern[i] ? '●' : '○'; btn.setAttribute('aria-pressed', String(!!pattern[i])); };
+          rowEl.append(btn);
+          return btn;
+        });
+        gridBox.append(rowEl);
+        return btns;
+      });
+      const playSound = (kind, t) => {
+        const gain = ctx.createGain(); gain.connect(ctx.destination);
+        if (kind === 0) { // kick
+          const osc = ctx.createOscillator(); osc.type = 'sine';
+          osc.frequency.setValueAtTime(150, t); osc.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+          gain.gain.setValueAtTime(0.9, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+          osc.connect(gain); osc.start(t); osc.stop(t + 0.26);
+        } else { // noise-based snare / hat / clap
+          const len = Math.floor(ctx.sampleRate * (kind === 2 ? 0.05 : 0.18));
+          const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+          const src = ctx.createBufferSource(); src.buffer = buffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = kind === 2 ? 'highpass' : 'bandpass';
+          filter.frequency.value = kind === 2 ? 7000 : kind === 3 ? 1200 : 1800;
+          gain.gain.value = kind === 2 ? 0.25 : 0.5;
+          src.connect(filter); filter.connect(gain); src.start(t);
+        }
+      };
+      const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+      const playBtn = el('button', { class: 'primary', type: 'button', onclick: () => {
+        stop();
+        ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+        step = 0;
+        const tick = () => {
+          rows.forEach(([, pattern], r) => { if (pattern[step]) playSound(r, ctx.currentTime); });
+          step = (step + 1) % 16;
+        };
+        tick();
+        timer = setInterval(tick, b16StepMs(Math.max(40, Math.min(240, num(bpm.value, 120)))));
+        out.textContent = 'Playing at ' + num(bpm.value, 120) + ' BPM. Edit steps while it plays, or press stop.';
+      } }, '▶ Play');
+      const stopBtn = el('button', { type: 'button', onclick: () => { stop(); out.textContent = 'Stopped.'; } }, '■ Stop');
+      const clearBtn = el('button', { type: 'button', onclick: () => {
+        rows.forEach(([, pattern], r) => pattern.forEach((_, i) => { pattern[i] = 0; buttons[r][i].textContent = '○'; }));
+      } }, 'Clear pattern');
+      b.append(gridBox, playBtn, stopBtn, clearBtn, out);
+    } },
+  { id: 'guitar-chord-chart', cat: 'Creator', name: 'Guitar Chord Chart', desc: 'Finger diagrams and notes for common guitar chords.', page: 'guitar-chord-chart', run: (b) => {
+      const chord = b5Select(b, 'Chord', Object.keys(b16Chords).map((c) => [c, c]), 'G');
+      const out = b8Out(b);
+      const canvas = b5Canvas(360, 360);
+      const draw = () => {
+        const frets = b16Chords[chord.value];
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 360, 360);
+        ctx.strokeStyle = '#333333'; ctx.lineWidth = 2;
+        const x0 = 60, y0 = 70, dx = 48, dy = 48;
+        for (let s = 0; s < 6; s++) { ctx.beginPath(); ctx.moveTo(x0 + s * dx, y0); ctx.lineTo(x0 + s * dx, y0 + 5 * dy); ctx.stroke(); }
+        for (let f = 0; f <= 5; f++) { ctx.beginPath(); ctx.moveTo(x0, y0 + f * dy); ctx.lineTo(x0 + 5 * dx, y0 + f * dy); ctx.stroke(); }
+        ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + 5 * dx, y0); ctx.stroke(); // nut
+        ctx.fillStyle = '#0f5257'; ctx.font = '700 34px system-ui, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(chord.value, 180, 42);
+        ctx.font = '600 24px system-ui, sans-serif';
+        frets.forEach((f, s) => {
+          const x = x0 + s * dx;
+          if (f < 0) { ctx.fillStyle = '#b91c1c'; ctx.fillText('×', x, y0 - 12); }
+          else if (f === 0) { ctx.fillStyle = '#0f5257'; ctx.fillText('○', x, y0 - 12); }
+          else {
+            ctx.fillStyle = '#0f5257';
+            ctx.beginPath(); ctx.arc(x, y0 + (f - 0.5) * dy, 16, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.font = '700 18px system-ui, sans-serif';
+            ctx.fillText(String(f), x, y0 + (f - 0.5) * dy + 6);
+            ctx.font = '600 24px system-ui, sans-serif';
+          }
+        });
+        const labels = ['E', 'A', 'D', 'G', 'B', 'e'];
+        ctx.fillStyle = '#333333'; ctx.font = '600 20px system-ui, sans-serif';
+        labels.forEach((label, s) => ctx.fillText(label, x0 + s * dx, y0 + 5 * dy + 34));
+        out.textContent = chord.value + ' chord — strings E A D G B e: ' +
+          frets.map((f) => f < 0 ? '×' : String(f)).join(' ') +
+          '\nNotes played: ' + b16ChordNotes(frets).join(' ') +
+          '\nNumbers on dots are frets; ○ = open string, × = do not play.';
+      };
+      chord.addEventListener('change', draw);
+      b.append(canvas, out);
+      draw();
+    } },
+  { id: 'note-frequency-calculator', cat: 'Creator', name: 'Note Frequency Calculator', desc: 'Frequency of any note, and nearest note for a Hz.', page: 'note-frequency-calculator', run: (b) => {
+      const note = b5Select(b, 'Note', b16NoteNames.map((n, i) => [String(60 + i), n + '4']), '69');
+      const freq = b16Num(b, 'Or frequency (Hz)', 440);
+      const out = b8Out(b);
+      const renderNote = () => {
+        const midi = num(note.value, 69);
+        const f = b16NoteFreq(midi);
+        out.textContent = b16NoteNames[midi % 12] + '4 = ' + b6Fmt(f, 2) + ' Hz\nOne octave up: ' + b6Fmt(f * 2, 2) + ' Hz · one octave down: ' + b6Fmt(f / 2, 2) + ' Hz';
+      };
+      const renderFreq = () => {
+        const r = b16FreqToNote(num(freq.value));
+        out.textContent = r ? b6Fmt(num(freq.value), 2) + ' Hz is closest to ' + r.name + ' (' + b6Fmt(r.exactFreq, 2) + ' Hz), ' +
+          (r.cents === 0 ? 'exactly in tune.' : Math.abs(r.cents) + ' cents ' + (r.cents > 0 ? 'sharp.' : 'flat.'))
+          : 'Enter a frequency above zero.';
+      };
+      note.addEventListener('change', renderNote);
+      freq.addEventListener('input', renderFreq);
+      renderNote(); b.append(out);
+    } },
+  { id: 'tempo-calculator', cat: 'Creator', name: 'Tempo Calculator', desc: 'BPM to delay times, plus tap-tempo measuring.', page: 'tempo-calculator', run: (b) => {
+      const bpm = b16Num(b, 'Tempo (BPM)', 120);
+      const out = b8Out(b);
+      const render = () => {
+        const r = b16Tempo(num(bpm.value));
+        out.textContent = r ? 'One beat: ' + b6Fmt(r.beatMs, 0) + ' ms · one 4/4 bar: ' + b6Fmt(r.barMs, 0) + ' ms\n' +
+          'Delay times — quarter: ' + b6Fmt(r.quarterMs, 0) + ' ms, dotted eighth: ' + b6Fmt(r.dottedEighthMs, 0) +
+          ' ms, eighth: ' + b6Fmt(r.eighthMs, 0) + ' ms, sixteenth: ' + b6Fmt(r.sixteenthMs, 0) + ' ms'
+          : 'Enter a tempo above zero.';
+      };
+      bpm.addEventListener('input', render); render();
+      let taps = [];
+      const tapBtn = el('button', { class: 'primary', type: 'button', onclick: () => {
+        const now = Date.now();
+        if (taps.length && now - taps[taps.length - 1] > 2500) taps = [];
+        taps.push(now);
+        if (taps.length > 8) taps = taps.slice(-8);
+        const measured = b16TapBpm(taps);
+        if (isFinite(measured)) { bpm.value = String(Math.round(measured)); render(); }
+        out.textContent += '\nTap tempo: ' + taps.length + ' tap(s)' + (isFinite(measured) ? ' → ' + Math.round(measured) + ' BPM' : ' — keep tapping in time.');
+      } }, 'Tap tempo');
+      b.append(tapBtn, out);
+    } },
+  { id: 'video-file-size-calculator', cat: 'Creator', name: 'Video File Size Calculator', desc: 'File size from bitrate and duration, before you export.', page: 'video-file-size-calculator', run: (b) => {
+      const bitrate = b16Num(b, 'Video bitrate (Mbps)', 16);
+      const audio = b16Num(b, 'Audio bitrate (kbps)', 192);
+      const minutes = b16Num(b, 'Duration (minutes)', 10);
+      b16Calc(b, [bitrate, audio, minutes], (out) => {
+        const r = b16VideoSize(num(bitrate.value), num(audio.value), num(minutes.value));
+        out.textContent = 'Estimated file size: ' + b6Fmt(r.megabytes, 0) + ' MB (' + b6Fmt(r.gigabytes, 2) + ' GB)\n' +
+          'That is about ' + b6Fmt(r.perHourGB, 2) + ' GB per hour at these settings.\n' +
+          'Guide: 1080p uploads often use 8–16 Mbps, 4K 35–68 Mbps. Actual exports vary with variable bitrate.';
+      });
+    } },
+  { id: 'youtube-banner-maker', cat: 'Creator', name: 'YouTube Banner Maker', desc: '2560×1440 channel banner with safe-area text.', page: 'youtube-banner-maker', run: (b) => {
+      const file = b5ImageInput(b, 'Background photo (optional)');
+      const title = b16Text(b, 'Channel name', 'Your Channel', 'Your Channel');
+      const subtitle = b16Text(b, 'Tagline', 'New videos every week', 'New videos every week');
+      const from = b5Field(b, 'Gradient start', { type: 'color', value: '#0f5257' });
+      const to = b5Field(b, 'Gradient end', { type: 'color', value: '#123a6d' });
+      const out = el('output', {}, 'Exports at 2560×1440. Your text is kept inside the 1235×338 safe area that shows on every device.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const canvas = b5Canvas(2560, 1440), ctx = canvas.getContext('2d');
+        b16Gradient(ctx, 2560, 1440, from.value, to.value);
+        if (file.files[0]) {
+          const bmp = await createImageBitmap(file.files[0]);
+          b16DrawCover(ctx, bmp, 2560, 1440);
+          ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, 2560, 1440);
+        }
+        const safe = b16SafeArea(2560, 1440, 1235, 338);
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+        ctx.font = '800 130px system-ui, sans-serif';
+        ctx.fillText(title.value || 'Your Channel', 1280, safe.y + 150, safe.w - 40);
+        ctx.font = '500 56px system-ui, sans-serif';
+        ctx.fillText(subtitle.value || '', 1280, safe.y + 245, safe.w - 40);
+        canvas.toBlob((blob) => {
+          download(blob, 'youtube-banner.png');
+          img.src = URL.createObjectURL(blob);
+          out.textContent = 'Done: 2560×1440 banner downloaded. Upload it in YouTube Studio under Customisation → Branding.';
+        }, 'image/png');
+      } }, 'Make banner & download'), out, img);
+    } },
+  { id: 'instagram-post-maker', cat: 'Creator', name: 'Instagram Post Maker', desc: '1080×1080 post image with headline and photo.', page: 'instagram-post-maker', run: (b) => {
+      const file = b5ImageInput(b, 'Photo (optional)');
+      const headline = b16Text(b, 'Headline', 'Your headline here', 'Your headline here');
+      const sub = b16Text(b, 'Sub-text', '@yourhandle', '@yourhandle');
+      const from = b5Field(b, 'Gradient start', { type: 'color', value: '#833ab4' });
+      const to = b5Field(b, 'Gradient end', { type: 'color', value: '#fd1d1d' });
+      const out = el('output', {}, 'Exports a square 1080×1080 PNG, the standard Instagram feed size.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const canvas = b5Canvas(1080, 1080), ctx = canvas.getContext('2d');
+        b16Gradient(ctx, 1080, 1080, from.value, to.value);
+        if (file.files[0]) {
+          const bmp = await createImageBitmap(file.files[0]);
+          b16DrawCover(ctx, bmp, 1080, 1080);
+          ctx.fillStyle = 'rgba(0,0,0,0.40)'; ctx.fillRect(0, 0, 1080, 1080);
+        }
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+        const words = (headline.value || '').split(/\s+/).filter(Boolean);
+        const lines = []; let line = '';
+        ctx.font = '800 84px system-ui, sans-serif';
+        for (const w of words) {
+          const test = line ? line + ' ' + w : w;
+          if (ctx.measureText(test).width > 900 && line) { lines.push(line); line = w; } else line = test;
+        }
+        if (line) lines.push(line);
+        const startY = 540 - (lines.length - 1) * 52;
+        lines.forEach((l, i) => ctx.fillText(l, 540, startY + i * 104));
+        ctx.font = '500 44px system-ui, sans-serif';
+        ctx.fillText(sub.value || '', 540, 980);
+        canvas.toBlob((blob) => {
+          download(blob, 'instagram-post.png');
+          img.src = URL.createObjectURL(blob);
+          out.textContent = 'Done: 1080×1080 post downloaded.';
+        }, 'image/png');
+      } }, 'Make post & download'), out, img);
+    } },
+  { id: 'gst-invoice-maker', cat: 'Business', name: 'GST Invoice Maker', desc: 'GST invoice with CGST/SGST or IGST split, itemised.', page: 'gst-invoice-maker', run: (b) => {
+      const from = b16Text(b, 'Your business name & GSTIN', '', 'Sharma Traders, GSTIN 10ABCDE1234F1Z5');
+      const client = b16Text(b, 'Client name & GSTIN', '', 'Hotel Sunrise, GSTIN …');
+      const place = b5Select(b, 'Supply type', [['intra', 'Within same state (CGST + SGST)'], ['inter', 'Different state (IGST)']], 'intra');
+      const items = b16Area(b, 'Items, one per line: Item | quantity | rate ₹ | GST %', 6, 'LED panel | 20 | 850 | 18', 'LED panel light | 20 | 850 | 18\nInstallation labour | 1 | 3000 | 18');
+      const out = b8Out(b);
+      const render = () => {
+        const parsed = items.value.split(/\r?\n/).map((line) => {
+          const p = line.split('|').map((x) => x.trim());
+          return { name: p[0] || '', qty: num(p[1], 1), rate: num(p[2], 0), gstPct: num(p[3], 0) };
+        }).filter((it) => it.name);
+        const r = b16GstInvoice(parsed, place.value === 'intra');
+        const lines = ['TAX INVOICE', 'From: ' + (from.value || '—'), 'To: ' + (client.value || '—'),
+          'Date: ' + new Date().toLocaleDateString('en-IN'), ''];
+        r.lines.forEach((l, i) => lines.push((i + 1) + '. ' + l.name + ' — ' + l.qty + ' × ' + b6Money(l.rate) +
+          ' = ' + b6Money(l.taxable) + ' + GST ' + l.gstPct + '% (' + b6Money(l.gst) + ')'));
+        lines.push('', 'Taxable value: ' + b6Money(r.taxable));
+        if (place.value === 'intra') lines.push('CGST: ' + b6Money(r.cgst), 'SGST: ' + b6Money(r.sgst));
+        else lines.push('IGST: ' + b6Money(r.igst));
+        lines.push('TOTAL: ' + b6Money(r.roundedTotal) + (Math.abs(r.roundOff) > 0.004 ? ' (rounded, round-off ₹' + r.roundOff.toFixed(2) + ')' : ''),
+          '', 'This is a simple format helper, not tax advice. Check GST rates, HSN codes and place-of-supply rules for your business before issuing.');
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([from, client, place, items], render); render();
+      b.append(copyBtn(() => out.textContent), b7DownloadText('gst-invoice.txt', () => out.textContent), out);
+    } },
+  { id: 'leave-application-generator', cat: 'Business', name: 'Leave Application Generator', desc: 'Polite leave application for office or school.', page: 'leave-application-generator', run: (b) => {
+      const name = b16Text(b, 'Your name', '', 'e.g. Gopal Kumar');
+      const role = b16Text(b, 'Your role / class', '', 'e.g. Sales Executive, or Class 10-B');
+      const to = b16Text(b, 'Addressed to', 'The Manager', 'The Manager / The Principal');
+      const org = b16Text(b, 'Company / school', '', 'e.g. ABC Pvt Ltd');
+      const fromDate = b5Field(b, 'Leave from', { type: 'date' });
+      const toDate = b5Field(b, 'Leave to', { type: 'date' });
+      const reason = b16Text(b, 'Reason', 'a family function at home', 'e.g. a family function at home');
+      const contact = b16Text(b, 'Contact number', '', 'e.g. 98XXXXXXXX');
+      const out = b8Out(b);
+      const render = () => {
+        let days = '';
+        if (fromDate.value && toDate.value) {
+          const diff = Math.round((new Date(toDate.value) - new Date(fromDate.value)) / 86400000) + 1;
+          if (diff > 0) days = String(diff);
+        }
+        out.textContent = b16LeaveLetter({ name: name.value, role: role.value, to: to.value, org: org.value,
+          from: fromDate.value, toDate: toDate.value, days, reason: reason.value, contact: contact.value });
+      };
+      b6Listen([name, role, to, org, fromDate, toDate, reason, contact], render); render();
+      b.append(copyBtn(() => out.textContent), b7DownloadText('leave-application.txt', () => out.textContent), out);
+    } },
+  { id: 'resignation-letter-generator', cat: 'Business', name: 'Resignation Letter Generator', desc: 'Professional resignation letter with notice period.', page: 'resignation-letter-generator', run: (b) => {
+      const name = b16Text(b, 'Your name', '', 'e.g. Gopal Kumar');
+      const role = b16Text(b, 'Your position', '', 'e.g. Sales Executive');
+      const to = b16Text(b, 'Addressed to', 'The Manager', 'The Manager');
+      const org = b16Text(b, 'Company', '', 'e.g. ABC Pvt Ltd');
+      const lastDay = b5Field(b, 'Last working day', { type: 'date' });
+      const notice = b16Text(b, 'Notice period', '30 days', 'e.g. 30 days');
+      const contact = b16Text(b, 'Contact', '', 'phone or email');
+      const out = b8Out(b);
+      const render = () => {
+        out.textContent = b16ResignationLetter({ name: name.value, role: role.value, to: to.value, org: org.value,
+          lastDay: lastDay.value, notice: notice.value, contact: contact.value });
+      };
+      b6Listen([name, role, to, org, lastDay, notice, contact], render); render();
+      b.append(copyBtn(() => out.textContent), b7DownloadText('resignation-letter.txt', () => out.textContent), out);
+    } },
+];
+TOOLS.push(...BATCH16);
+for (const t of BATCH16) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
