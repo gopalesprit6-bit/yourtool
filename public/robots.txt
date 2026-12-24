@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /yourtool/public/account.html
+Disallow: /yourtool/public/admin/
+Disallow: /yourtool/public/login.html
+Disallow: /yourtool/public/signup.html
+Disallow: /yourtool/public/forgot.html
+Disallow: /yourtool/public/reset.html
+
+Sitemap: https://gopalesprit6-bit.github.io/yourtool/sitemap.xml
