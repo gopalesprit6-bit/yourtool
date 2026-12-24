@@ -17097,6 +17097,7 @@ if (pageToolId) {
 // ---------- hub rendering: search + categories ----------
 const grid = $('#tool-grid'), pdfGrid = $('#pdf-grid'), catsBox = $('#hub-cats');
 const search = $('#hub-search'), empty = $('#hub-empty');
+const hubMain = $('#hub-main'), pdfSection = $('#pdf-section'), moreHeading = $('#more-heading');
 if (grid && pdfGrid && catsBox && search) {
   let activeCat = 'All';
   const cats = ['All', ...new Set(TOOLS.map((t) => t.cat))];
@@ -17113,6 +17114,13 @@ if (grid && pdfGrid && catsBox && search) {
     grid.textContent = '';
     pdfGrid.textContent = '';
     const inCat = (t) => activeCat === 'All' || t.cat === activeCat;
+    // Searching: results go straight to the top. The fixed PDF
+    // section and the tall hero are hidden/compacted so the matched
+    // tool is visible immediately, especially on phones, with no
+    // scrolling past the PDF tools. Browsing is unchanged.
+    if (hubMain) hubMain.classList.toggle('searching', Boolean(q));
+    if (pdfSection) pdfSection.hidden = Boolean(q);
+    if (moreHeading) moreHeading.hidden = Boolean(q);
     if (!q) { // browsing: PDF section first, then everything else
       for (const t of pdfCards.filter(inCat)) pdfGrid.append(cardFor(t));
       for (const t of TOOLS.filter(inCat)) grid.append(cardFor(t));

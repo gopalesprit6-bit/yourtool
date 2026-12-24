@@ -73,3 +73,12 @@
 @media(min-width:1920px){
   .hub{max-width:1320px}
 }
+
+/* Searching: matched tools first, right under the search box. */
+.hub.searching .hub-hero{padding:.5rem 0 0}
+.hub.searching .hub-hero h1,.hub.searching .hub-hero p{display:none}
+.hub.searching #hub-search{margin-top:0}
+.hub.searching .hub-cats{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;margin:.6rem 0 .2rem;padding-bottom:.3rem;-webkit-overflow-scrolling:touch}
+.hub.searching .hub-cats button{flex:0 0 auto}
+.hub.searching #more-section .hub-grid{margin-top:.6rem}
+#pdf-section[hidden],#more-heading[hidden]{display:none}
