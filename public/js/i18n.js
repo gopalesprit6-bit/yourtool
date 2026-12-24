@@ -1,4 +1,4 @@
-// Language support for PDFKaro.
+// Language support for YourTool.
 //
 // How it works: every public page marks its translatable text with
 // data-i18n="some.key" (plain text), data-i18n-html="some.key" (text
@@ -20,11 +20,11 @@
 // server-rendered page matches) wins, then the browser language
 // (navigator.language / navigator.languages), then English. Only
 // languages in languages.json are ever picked; anything else falls
-// back to English. The brand name PDFKaro and technical terms (PDF,
+// back to English. The brand name YourTool and technical terms (PDF,
 // MB, ZIP...) are never translated — they stay as-is in every file.
 
-export const LANG_STORAGE_KEY = 'pdfkaro_lang';
-export const LANG_COOKIE = 'pdfkaro_lang';
+export const LANG_STORAGE_KEY = 'yourtool_lang';
+export const LANG_COOKIE = 'yourtool_lang';
 export const DEFAULT_LANG = 'en';
 
 let languageList = null; // [{code, name, nativeName, dir}]
@@ -113,7 +113,7 @@ async function loadJson(url) {
 export async function loadLanguages() {
   if (languageList) return languageList;
   try {
-    const data = await loadJson('/i18n/languages.json');
+    const data = await loadJson(new URL('../i18n/languages.json', import.meta.url));
     languageList = Array.isArray(data.languages) ? data.languages : [];
   } catch {
     languageList = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -122,21 +122,13 @@ export async function loadLanguages() {
 }
 
 async function loadStrings(code) {
-  const data = await loadJson(`/i18n/${code}.json`);
+  const data = await loadJson(new URL(`../i18n/${code}.json`, import.meta.url));
   return data.strings || {};
 }
 
-function setVarsFromSite(site) {
-  if (!site) return;
-  siteVars = {
-    brand: site.name || 'PDFKaro',
-    legal: site.legalName || site.name || 'PDFKaro',
-    monthly: Number.isInteger(site.premiumMonthlyRupees) ? site.premiumMonthlyRupees : 99,
-    yearly: Number.isInteger(site.premiumYearlyRupees) ? site.premiumYearlyRupees : 799,
-  };
-  siteVars.priceMonthly = `₹${siteVars.monthly}`;
-  siteVars.priceYearly = `₹${siteVars.yearly}`;
-  siteVars.supportEmail = site.supportEmail || '';
+function setVarsFromSite() {
+  // Static site: brand values are fixed here, no server to ask.
+  siteVars = { brand: 'YourTool', legal: 'Gopal Kumar', supportEmail: 'gopalesprit6@gmail.com' };
 }
 
 // Fill every marked element on the page from the loaded strings.
@@ -286,7 +278,7 @@ export async function setLanguage(code, { persist = true } = {}) {
   if (select) select.value = picked;
   applyStrings();
   setHeaderThemeButton(document.documentElement.dataset.theme === 'dark');
-  document.dispatchEvent(new CustomEvent('pdfkaro:language', { detail: { lang: picked } }));
+  document.dispatchEvent(new CustomEvent('yourtool:language', { detail: { lang: picked } }));
   return picked;
 }
 
@@ -301,12 +293,9 @@ export async function initI18n({ onThemeToggle, themeLabel } = {}) {
   // parallel instead of one after another. Each keeps its old
   // failure behaviour: a failed English load leaves no strings, a
   // failed /api/site leaves the default prices.
-  const [list, enStrings, site] = await Promise.all([
+  const [list, enStrings] = await Promise.all([
     loadLanguages(),
     loadStrings('en').catch(() => ({})),
-    fetch('/api/site')
-      .then((res) => res.json())
-      .catch(() => null),
   ]);
   const supported = list.map((l) => l.code);
   englishStrings = enStrings;
@@ -314,9 +303,7 @@ export async function initI18n({ onThemeToggle, themeLabel } = {}) {
   // The English strings are in (or the load failed and there are
   // none) — pages waiting on englishReady can render now.
   if (resolveEnglishReady) resolveEnglishReady();
-  // Prices for {monthly}/{yearly} placeholders come from /api/site
-  // (the settings table) — never hardcoded here.
-  setVarsFromSite(site);
+  setVarsFromSite();
   const browserLangs =
     typeof navigator !== 'undefined'
       ? [...(navigator.languages || []), navigator.language].filter(Boolean)
@@ -366,6 +353,6 @@ export async function initI18n({ onThemeToggle, themeLabel } = {}) {
   }
   buildHeaderControls({ onThemeToggle, themeLabel });
   applyStrings();
-  document.dispatchEvent(new CustomEvent('pdfkaro:language', { detail: { lang: currentLang } }));
+  document.dispatchEvent(new CustomEvent('yourtool:language', { detail: { lang: currentLang } }));
   return currentLang;
 }

@@ -3,44 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Your account — {{BRAND_NAME}}</title>
-  <meta name="description" content="Your PDFKaro plan, usage, and settings.">
+  <title>Your account — YourTool</title>
+  <meta name="description" content="Your YourTool plan, usage, and settings.">
   <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in /js/site.js.
-  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  // flashes the wrong theme. The full theme code lives in js/site.js.
+  try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="canonical" href="https://pdfkaro.app/account.html">
-  <meta property="og:title" content="Your account — {{BRAND_NAME}}">
-  <meta property="og:description" content="Your PDFKaro plan, usage, and settings.">
+  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/account.html">
+  <meta property="og:title" content="Your account — YourTool">
+  <meta property="og:description" content="Your YourTool plan, usage, and settings.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://pdfkaro.app/account.html">
+  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/account.html">
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <a class="logo" href="index.html">YourTool</a>
   <nav>
-    <a href="/index.html" data-i18n="nav.home">Home</a>
-    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
-    <a href="/split-pdf" data-i18n="nav.split">Split</a>
-    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
-    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
-    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
-    <a href="/about.html" data-i18n="nav.about">About</a>
-    <a href="/account.html" data-i18n="nav.account">Account</a>
+    <a href="index.html" data-i18n="nav.home">Home</a>
+    <a href="tools-hub.html">Tools Hub</a>
+    <a href="tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="about.html" data-i18n="nav.about">About</a>
   </nav>
 </header>
 <main>
+    <p class="lede">YourTool has no accounts — every tool is free to use without signing up. <a href="index.html">Browse the tools</a>.</p>
   <h1 data-i18n="account.title">Your account</h1>
 
   <div id="signed-out" class="auth-card" hidden>
     <p data-i18n="account.notSignedIn">You're not signed in.</p>
-    <p><a class="btn-primary" href="/login.html" data-i18n="auth.signinBtn">Sign in</a>
-    <a class="btn-secondary" href="/signup.html" data-i18n="account.createFreeBtn">Create a free account</a></p>
+    <p><a class="btn-primary" href="login.html" data-i18n="auth.signinBtn">Sign in</a>
+    <a class="btn-secondary" href="signup.html" data-i18n="account.createFreeBtn">Create a free account</a></p>
   </div>
 
   <div id="signed-in" hidden>
@@ -67,8 +66,8 @@
       </div>
       <div class="price-card premium">
         <h3 data-i18n="landing.premiumTitle">Premium</h3>
-        <p class="price"><span id="price-monthly">{{PREMIUM_MONTHLY_PRICE}}</span> <span class="hint" data-i18n="account.perMonthTax">/ month (inclusive of all taxes)</span></p>
-        <p class="price"><span id="price-yearly">{{PREMIUM_YEARLY_PRICE}}</span> <span class="hint" data-i18n="account.perYearTax">/ year (inclusive of all taxes)</span></p>
+        <p class="price"><span id="price-monthly"></span> <span class="hint" data-i18n="account.perMonthTax">/ month (inclusive of all taxes)</span></p>
+        <p class="price"><span id="price-yearly"></span> <span class="hint" data-i18n="account.perYearTax">/ year (inclusive of all taxes)</span></p>
         <ul>
           <li data-i18n="landing.premiumLi1">100 uses of every tool, every day</li>
           <li data-i18n="landing.premiumLi2">200 AI chat messages a day</li>
@@ -76,8 +75,8 @@
         </ul>
         <p id="payments-note" class="hint" hidden data-i18n="account.paymentsNotSetup">Payments are not set up yet — check back soon.</p>
         <p>
-          <button id="buy-monthly" class="btn-primary" type="button" hidden data-i18n="account.buyMonth">Buy 1 month — {{PREMIUM_MONTHLY_PRICE}}</button>
-          <button id="buy-yearly" class="btn-primary" type="button" hidden data-i18n="account.buyYear">Buy 1 year — {{PREMIUM_YEARLY_PRICE}}</button>
+          <button id="buy-monthly" class="btn-primary" type="button" hidden data-i18n="account.buyMonth">Buy 1 month — </button>
+          <button id="buy-yearly" class="btn-primary" type="button" hidden data-i18n="account.buyYear">Buy 1 year — </button>
         </p>
         <p id="payment-message" class="hint" role="status" hidden></p>
       </div>
@@ -85,13 +84,13 @@
   </div>
 </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
+  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="about.html" data-i18n="nav.about">About</a><a href="privacy.html" data-i18n="footer.privacy">Privacy</a><a href="terms.html" data-i18n="footer.terms">Terms</a><a href="contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
 </footer>
 <script type="module">
-  import { applyBrand } from '/js/common.js';
-  import { t } from '/js/i18n.js';
+  import { applyBrand } from 'js/common.js';
+  import { t } from 'js/i18n.js';
   applyBrand();
 
   const me = await (await fetch('/api/auth/me')).json().catch(() => ({ signedIn: false }));
@@ -241,7 +240,7 @@
       key: order.keyId,
       amount: order.amount,
       currency: order.currency,
-      name: 'PDFKaro',
+      name: 'YourTool',
       description: plan === 'yearly' ? 'Premium — 1 year' : 'Premium — 1 month',
       order_id: order.orderId,
       prefill: { name: me.user.name, email: me.user.email },
@@ -274,7 +273,6 @@
   document.getElementById('buy-monthly')?.addEventListener('click', () => buy('monthly'));
   document.getElementById('buy-yearly')?.addEventListener('click', () => buy('yearly'));
 </script>
-<script type="module" src="/js/site.js"></script>
-<script type="module" src="/js/chat.js"></script>
+<script type="module" src="js/site.js"></script>
 </body>
 </html>

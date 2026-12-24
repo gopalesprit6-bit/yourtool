@@ -3,16 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="manifest" href="/manifest.json">
+  <link rel="manifest" href="../manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in /js/site.js.
-  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  // flashes the wrong theme. The full theme code lives in ../js/site.js.
+  try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
 
-<title>Admin — PDFKaro</title>
+<title>Admin — YourTool</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #f4f4f5; color: #18181b; margin: 0; }
   header { background: #fff; border-bottom: 1px solid #e4e4e7; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; }
@@ -72,7 +71,7 @@
 <body>
 <header>
   <div>
-    <h1>PDFKaro admin</h1>
+    <h1>YourTool admin</h1>
     <p id="signed-in"></p>
   </div>
   <button id="logout" class="secondary" type="button">Sign out</button>
@@ -122,7 +121,6 @@
     <p>
       <input id="users-search" type="search" placeholder="Search name or email…" aria-label="Search users">
       <button id="users-search-btn" class="secondary" type="button">Search</button>
-      <a id="users-export" class="secondary" href="/api/admin/users/export" style="text-decoration:none; display:inline-block; padding:.6rem 1rem; border:1px solid #d4d4d8; border-radius:6px; background:#fff; color:#18181b;">Download CSV</a>
     </p>
     <div class="table-wrap">
     <table>
@@ -285,7 +283,7 @@
     <p class="note">Changing the password signs everyone out, including this browser.</p>
   </section>
 </main>
-<script src="/js/admin.js"></script>
-<script type="module" src="/js/site.js"></script>
+<script src="../js/admin.js"></script>
+<script type="module" src="../js/site.js"></script>
 </body>
 </html>

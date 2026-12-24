@@ -162,17 +162,8 @@ export function setStatus(element, message, kind = '') {
 // Anonymous usage ping: only the tool name and whether it worked.
 // No file names, sizes, or content are ever sent. Fire-and-forget —
 // a failed ping must never block the tool or show an error to the user.
-export function reportEvent(tool, ok) {
-  try {
-    fetch('/api/events', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tool, ok: !!ok }),
-      keepalive: true,
-    }).catch(() => {});
-  } catch {
-    // Reporting is best-effort; ignore everything.
-  }
+export function reportEvent() {
+  // Static site: no analytics endpoint, nothing is reported.
 }
 
 // Asks the server how many uses of this tool are left today, and
@@ -182,28 +173,9 @@ export function reportEvent(tool, ok) {
 // so they do not call this. A failed ping never blocks a tool: the
 // tools work locally, and the server tools still enforce their own
 // limits when the file reaches them.
-export async function checkToolUse(tool) {
-  // Offline: the browser tools run locally and use nothing on the
-  // server, so there is no usage to count — let them run. (The
-  // server-side tools enforce their own limits when the file
-  // reaches them, and the service worker answers their calls with
-  // a clean offline message until the network is back.)
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return { allowed: true };
-  }
-  try {
-    const res = await fetch(`/api/use/${tool}`, { method: 'POST' });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) return { allowed: true, remaining: data.remaining, limit: data.limit };
-    return {
-      allowed: false,
-      upgrade: data.upgrade || 'signup',
-      limit: data.limit,
-      message: data.error || 'Daily limit reached for this tool.',
-    };
-  } catch {
-    return { allowed: true };
-  }
+export async function checkToolUse() {
+  // Every tool is free with no daily limit and no account.
+  return { allowed: true };
 }
 
 // Tools the admin has switched off (GET /api/tools). Tool pages
@@ -219,84 +191,23 @@ export function isToolOff(slug) {
 // The server still refuses the work, so this only saves the visitor
 // a wasted click. A failed check changes nothing — the page works
 // offline, and the server enforces the switch when it can.
-export async function enforceToolEnabled(slug, runBtn, statusEl) {
-  try {
-    const res = await fetch('/api/tools');
-    if (!res.ok) return;
-    const tools = await res.json();
-    const tool = (Array.isArray(tools) ? tools : []).find((item) => item.slug === slug);
-    if (!tool || tool.enabled !== false) return;
-    toolsOff.add(slug);
-    if (runBtn) runBtn.disabled = true;
-    setStatus(statusEl, t('common.toolDisabled'), 'error');
-  } catch {
-    // Offline or unreachable: leave the tool alone.
-  }
+export async function enforceToolEnabled() {
+  // No admin switches on the static site; tools are always on.
 }
 
 // Shows a dismissible banner with the right next step: sign up free
 // (anonymous visitors, 5 uses a day) or go Premium (free accounts,
 // 15 uses a day). Placed under the status line when the page has one,
 // otherwise at the top of the page.
-export async function showUpgradePrompt(allowance) {
-  document.querySelector('.upgrade-banner')?.remove();
-  const banner = document.createElement('div');
-  banner.className = 'upgrade-banner';
-  const text = document.createElement('p');
-  const action = document.createElement('a');
-  action.className = 'btn-primary';
-  // When the server (or the caller) explained the refusal, show that
-  // explanation instead of the generic limit text — the generic line
-  // used to claim the visitor had "used today's 5 free uses" even
-  // when they had used none. The action button is set by the upgrade
-  // type either way, so a message never leaves it empty.
-  if (allowance.upgrade === 'premium') {
-    // The price comes from /api/site (the settings table) — never
-    // hardcoded here. If the site answer is unreachable, the banner
-    // just leaves the price out instead of quoting a stale one.
-    let priceLine = t('common.upgradePremium');
-    try {
-      const site = await (await fetch('/api/site')).json();
-      if (Number.isInteger(site.premiumMonthlyRupees) && Number.isInteger(site.premiumYearlyRupees)) {
-        priceLine =
-          `${t('common.upgradePremium').replace(/\.$/, '')} — ₹${site.premiumMonthlyRupees} a month or ` +
-          `₹${site.premiumYearlyRupees} a year.`;
-      }
-    } catch {
-      // Price unknown; the generic line above stands.
-    }
-    text.textContent = allowance.message || priceLine;
-    action.href = '/account.html#pricing';
-    action.textContent = t('common.goPremium');
-  } else {
-    text.textContent = allowance.message || t('common.upgradeAnon');
-    action.href = '/signup.html';
-    action.textContent = t('common.signupFree');
-  }
-  const dismiss = document.createElement('button');
-  dismiss.type = 'button';
-  dismiss.className = 'dismiss';
-  dismiss.setAttribute('aria-label', t('common.dismiss'));
-  dismiss.textContent = '✕';
-  dismiss.addEventListener('click', () => banner.remove());
-  banner.append(text, action, dismiss);
-  const status = document.getElementById('status');
-  if (status && status.parentNode) status.parentNode.insertBefore(banner, status.nextSibling);
-  else document.querySelector('main')?.prepend(banner);
+export async function showUpgradePrompt() {
+  // No plans or limits to upgrade from.
 }
 
 // Who is signed in right now, or null. Used by the account page and
 // by the header, which shows "Account" either way and the user's name
 // once they are in.
 export async function fetchMe() {
-  try {
-    const res = await fetch('/api/auth/me');
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.signedIn ? data : null;
-  } catch {
-    return null;
-  }
+  return null; // No accounts on YourTool.
 }
 
 // Fills in the brand name/tagline from the server. Pages ship with
@@ -313,34 +224,8 @@ export async function fetchMe() {
 // value carry data-requires="support-email" or data-requires="address";
 // the matching {{...}} placeholder is filled in when the value exists.)
 export async function applyBrand() {
-  try {
-    const response = await fetch('/api/site');
-    if (!response.ok) return;
-    const site = await response.json();
-    document.querySelectorAll('[data-brand-name]').forEach((el) => {
-      el.textContent = site.name || el.textContent;
-    });
-    document.querySelectorAll('[data-brand-tagline]').forEach((el) => {
-      el.textContent = site.tagline || el.textContent;
-    });
-    // Ad slots are owned by adsense.js now, not by this function:
-    // it unhides only a slot it has actually filled, so an empty
-    // slot never shows as a dashed box. (The old adsEnabled switch
-    // used to unhide every slot at once, which both showed empty
-    // boxes and raced the ad fill — whichever /api/site fetch
-    // finished last decided whether a filled slot stayed visible.)
-    // The switch itself still exists in the admin dashboard, but
-    // it no longer controls slot visibility on its own.
-    if (site.name) document.title = document.title.replace('{{BRAND_NAME}}', site.name);
-    fillBrandPlaceholders(site);
-  } catch {
-    // Brand is cosmetic; the page works without it.
-  } finally {
-    // The banner does not depend on the brand answer: show it even
-    // when /api/site is unreachable, so the first-visit notice is
-    // never lost to a failed fetch.
-    showCookieBanner();
-  }
+  // Brand text is written into the static HTML already; this only
+  // keeps the old call sites working.
 }
 
 // Replaces the legal placeholders in the page text, or hides the
@@ -416,7 +301,7 @@ function hideWithEmptyParent(el) {
   }
 }
 
-const COOKIE_CHOICE_KEY = 'pdfkaro_cookie_choice';
+const COOKIE_CHOICE_KEY = 'yourtool_cookie_choice';
 
 // The visitor's stored cookie answer: 'accepted', 'declined', or
 // null when they have not answered yet. Firebase and the ad panel
@@ -480,7 +365,7 @@ export async function showCookieBanner() {
   decline.className = 'btn-secondary';
   decline.addEventListener('click', () => rememberCookieChoice('declined'));
   const details = document.createElement('a');
-  details.href = '/privacy.html';
+  details.href = new URL('../privacy.html', import.meta.url).href;
   // Fills the banner text from the current language. Runs once at
   // build time and again whenever the visitor switches language
   // while the banner is still up, so it never stays in the old
@@ -492,7 +377,7 @@ export async function showCookieBanner() {
     details.textContent = t('common.cookieDetails');
   };
   fillText();
-  document.addEventListener('pdfkaro:language', fillText);
+  document.addEventListener('yourtool:language', fillText);
   actions.append(accept, decline, details);
   banner.append(text, actions);
   document.body.appendChild(banner);
@@ -504,13 +389,13 @@ export async function showCookieBanner() {
       // Choice cannot be stored; the banner simply goes away for
       // this visit and shows again next time.
     }
-    document.removeEventListener('pdfkaro:language', fillText);
+    document.removeEventListener('yourtool:language', fillText);
     banner.remove();
     // Accepting after the page loaded is the only moment the ad
     // panel can start: custom-ad.js listens for this and loads
     // Firebase then, instead of waiting for a reload.
     if (choice === 'accepted') {
-      document.dispatchEvent(new Event('pdfkaro:cookies-accepted'));
+      document.dispatchEvent(new Event('yourtool:cookies-accepted'));
     }
   }
 }

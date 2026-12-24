@@ -244,21 +244,18 @@ const TOOLS = [
 ];
 
 const PDF_TOOLS = [
-  ['Merge PDF', 'Combine several PDFs into one file.', '/merge-pdf'],
-  ['Split PDF', 'Pull pages out into separate files.', '/split-pdf'],
-  ['Compress PDF', 'Make a PDF smaller to share or send.', '/compress-pdf'],
-  ['Rotate PDF', 'Turn pages 90°, 180° or 270°.', '/rotate-pdf'],
-  ['JPG to PDF', 'Turn images into a PDF document.', '/jpg-to-pdf'],
-  ['PDF to JPG', 'Turn every page into a JPG image.', '/pdf-to-jpg'],
-  ['Watermark PDF', 'Stamp text across every page.', '/watermark-pdf'],
-  ['Page Numbers', 'Number every page, top to bottom.', '/page-numbers'],
-  ['Protect PDF', 'Add a password to a PDF.', '/protect-pdf'],
-  ['Unlock PDF', 'Remove a PDF password you know.', '/unlock-pdf'],
-  ['Extract Pages', 'Save selected pages as a new PDF.', '/extract-pdf'],
-  ['Reorder PDF', 'Rearrange pages in any order.', '/reorder-pdf'],
-  ['PDF to Word', 'Rebuild a PDF as an editable document.', '/pdf-to-word'],
-  ['OCR', 'Read text from images and scanned PDFs.', '/ocr'],
-  ['File Converter', 'Convert documents, images, audio and more.', '/convert.html'],
+  ['Merge PDF', 'Combine several PDFs into one file.', 'tools/merge.html'],
+  ['Split PDF', 'Pull pages out into separate files.', 'tools/split.html'],
+  ['Compress PDF', 'Make a PDF smaller to share or send.', 'tools/compress.html'],
+  ['Rotate PDF', 'Turn pages 90°, 180° or 270°.', 'tools/rotate.html'],
+  ['JPG to PDF', 'Turn images into a PDF document.', 'tools/jpg-to-pdf.html'],
+  ['PDF to JPG', 'Turn every page into a JPG image.', 'tools/pdf-to-jpg.html'],
+  ['Watermark PDF', 'Stamp text across every page.', 'tools/watermark.html'],
+  ['Page Numbers', 'Number every page, top to bottom.', 'tools/page-numbers.html'],
+  ['Protect PDF', 'Add a password to a PDF.', 'tools/protect.html'],
+  ['Unlock PDF', 'Remove a PDF password you know.', 'tools/unlock.html'],
+  ['Extract Pages', 'Save selected pages as a new PDF.', 'tools/extract.html'],
+  ['Reorder PDF', 'Rearrange pages in any order.', 'tools/reorder.html'],
 ];
 
 // ---------- hub rendering: search + categories ----------

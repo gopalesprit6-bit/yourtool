@@ -3,273 +3,117 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{BRAND_NAME}} — {{BRAND_TAGLINE}}</title>
-  <meta name="description" content="Merge, split, compress and protect PDFs — free, private, no uploads.">
+  <title data-i18n-title="pageTitle.home">YourTool — Free PDF and everyday tools that run in your browser</title>
+  <meta name="description" data-i18n-attr="content:pageDesc.home" content="Merge, split, compress and protect PDFs, plus everyday browser tools — free, private, no uploads and no sign-up.">
   <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in /js/site.js.
-  try { var __t = localStorage.getItem('pdfkaro_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+  // flashes the wrong theme. The full theme code lives in js/site.js.
+  try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://pdfkaro.app/">
-  <meta property="og:title" content="{{BRAND_NAME}} — {{BRAND_TAGLINE}}">
-  <meta property="og:description" content="Free PDF tools and a universal file converter — merge, split, compress and protect PDFs in your browser, and convert documents, images, audio, video and more.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/">
+  <meta property="og:title" content="YourTool — Free PDF and everyday tools that run in your browser">
+  <meta property="og:description" content="Free PDF tools and everyday utilities that run in your browser. Your files stay on your device — no uploads, no sign-up.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://pdfkaro.app/">
-  <meta property="og:image" content="https://pdfkaro.app/og.png">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"{{BRAND_NAME}}","description":"PDF tools that run in your browser — free tools, optional Premium. Merge, split, compress and protect PDFs in your browser, and convert documents, images, audio, video and more on the server.","url":"https://pdfkaro.app/","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":[{"@type":"Offer","price":"0","priceCurrency":"INR"},{"@type":"Offer","name":"Premium — 30 days","price":"{{PREMIUM_MONTHLY_RUPEES}}","priceCurrency":"INR"},{"@type":"Offer","name":"Premium — 365 days","price":"{{PREMIUM_YEARLY_RUPEES}}","priceCurrency":"INR"}],"provider":{"@type":"Organization","name":"{{LEGAL_NAME}}","brand":{"@type":"Brand","name":"{{BRAND_NAME}}"}}}</script>
+  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/">
+  <meta property="og:image" content="https://gopalesprit6-bit.github.io/yourtool/public/favicon.svg">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"YourTool","description":"Free PDF and everyday tools that run in your browser. Merge, split, compress and protect PDFs - your files stay on your device.","url":"https://gopalesprit6-bit.github.io/yourtool/public/","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"provider":{"@type":"Organization","name":"Gopal Kumar","brand":{"@type":"Brand","name":"YourTool"}}}</script>
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <a class="logo" href="index.html">YourTool</a>
   <nav>
-    <a href="/index.html" data-i18n="nav.home">Home</a>
-    <a href="/tools-hub.html">Tools Hub</a>
-    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
-    <a href="/split-pdf" data-i18n="nav.split">Split</a>
-    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
-    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
-    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
-    <a href="/about.html" data-i18n="nav.about">About</a>
-    <a href="/account.html" data-i18n="nav.account">Account</a>
+    <a href="index.html" data-i18n="nav.home">Home</a>
+    <a href="tools-hub.html">Tools Hub</a>
+    <a href="tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="about.html" data-i18n="nav.about">About</a>
   </nav>
 </header>
   <main>
     <section class="hero">
-      <h1 data-brand-name>{{BRAND_NAME}}</h1>
-      <p class="tagline" data-brand-tagline>{{BRAND_TAGLINE}}</p>
-      <p data-i18n="landing.heroLede">Merge, split, compress and protect PDFs — free and private, without uploading your files anywhere. And convert any file to any format — documents, images, audio, video and more.</p>
+      <h1 data-brand-name>YourTool</h1>
+      <p class="tagline" data-brand-tagline>Free PDF and everyday tools that run in your browser</p>
+      <p data-i18n="landing.heroLede">Merge, split, compress and protect PDFs — free and private, without uploading your files anywhere. Plus a Tools Hub of everyday utilities for images, text and calculations.</p>
     </section>
 
     <div class="tool-grid">
-      <a class="tool-card" href="/merge-pdf">
+      <a class="tool-card" href="tools/merge.html">
         <svg viewBox="0 0 24 24"><path d="M3 7h9v13H3z"/><path d="M12 10h9v10h-9z"/></svg>
         <h3 data-i18n="tool.merge.title">Merge PDF</h3>
         <p data-i18n="tool.merge.desc">Combine several PDFs into one file.</p>
       </a>
-      <a class="tool-card" href="/split-pdf">
+      <a class="tool-card" href="tools/split.html">
         <svg viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="3 2"/><path d="M4 5h7v14H4z"/><path d="M13 5h7v14h-7z"/></svg>
         <h3 data-i18n="tool.split.title">Split PDF</h3>
         <p data-i18n="tool.split.desc">Pull pages out into separate files.</p>
       </a>
-      <a class="tool-card" href="/compress-pdf">
+      <a class="tool-card" href="tools/compress.html">
         <svg viewBox="0 0 24 24"><path d="M6 4h9l4 4v13H6z"/><path d="M9 12h7M9 16h7"/><path d="M15 3v6"/></svg>
         <h3 data-i18n="tool.compress.title">Compress PDF</h3>
         <p data-i18n="tool.compress.desc">Make a PDF smaller to share or send.</p>
       </a>
-      <a class="tool-card" href="/rotate-pdf">
+      <a class="tool-card" href="tools/rotate.html">
         <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6"/><path d="M17 2v4h-4"/></svg>
         <h3 data-i18n="tool.rotate.title">Rotate PDF</h3>
         <p data-i18n="tool.rotate.desc">Turn pages 90°, 180°, or 270°.</p>
       </a>
-      <a class="tool-card" href="/jpg-to-pdf">
+      <a class="tool-card" href="tools/jpg-to-pdf.html">
         <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
         <h3 data-i18n="tool.jpgToPdf.title">JPG to PDF</h3>
         <p data-i18n="tool.jpgToPdf.desc">Turn images into a PDF document.</p>
       </a>
-      <a class="tool-card" href="/pdf-to-jpg">
+      <a class="tool-card" href="tools/pdf-to-jpg.html">
         <svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><circle cx="12" cy="12" r="2.5"/><path d="M8 18l3-3 2 2 3-3"/></svg>
         <h3 data-i18n="tool.pdfToJpg.title">PDF to JPG</h3>
         <p data-i18n="tool.pdfToJpg.desc">Turn every page into a JPG image.</p>
       </a>
-      <a class="tool-card" href="/watermark-pdf">
+      <a class="tool-card" href="tools/watermark.html">
         <svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 17L16 7"/></svg>
         <h3 data-i18n="tool.watermark.title">Watermark PDF</h3>
         <p data-i18n="tool.watermark.desc">Stamp text across every page.</p>
       </a>
-      <a class="tool-card" href="/page-numbers">
+      <a class="tool-card" href="tools/page-numbers.html">
         <svg viewBox="0 0 24 24"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
         <h3 data-i18n="tool.pageNumbers.cardTitle">Page Numbers</h3>
         <p data-i18n="tool.pageNumbers.desc">Number every page, top to bottom.</p>
       </a>
-      <a class="tool-card" href="/protect-pdf">
+      <a class="tool-card" href="tools/protect.html">
         <svg viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9" rx="1"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>
         <h3 data-i18n="tool.protect.title">Protect PDF</h3>
         <p data-i18n="tool.protect.desc">Lock a PDF with a password.</p>
       </a>
-      <a class="tool-card" href="/unlock-pdf">
+      <a class="tool-card" href="tools/unlock.html">
         <svg viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9" rx="1"/><path d="M9 11V8a3 3 0 0 1 5.8-1"/><path d="M12 14v3"/></svg>
         <h3 data-i18n="tool.unlock.title">Unlock PDF</h3>
         <p data-i18n="tool.unlock.desc">Remove the password from a PDF.</p>
       </a>
-      <a class="tool-card" href="/extract-pages">
+      <a class="tool-card" href="tools/extract.html">
         <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M12 8v7M9 12l3 3 3-3"/></svg>
         <h3 data-i18n="tool.extract.title">Extract Pages</h3>
         <p data-i18n="tool.extract.desc">Keep only the pages you want.</p>
       </a>
-      <a class="tool-card" href="/reorder-pages">
+      <a class="tool-card" href="tools/reorder.html">
         <svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h11"/><path d="M18 5l2 2-2 2M18 15l2 2-2 2"/></svg>
         <h3 data-i18n="tool.reorder.title">Reorder Pages</h3>
         <p data-i18n="tool.reorder.desc">Rearrange pages into a new order.</p>
       </a>
-      <a class="tool-card" href="/pdf-to-word">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="tool.pdfToWord.title">PDF to Word</h3>
-        <p data-i18n="tool.pdfToWord.desc">Turn a PDF into an editable Word document.</p>
-      </a>
-      <a class="tool-card" href="/ocr">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M7 10h10M7 14h7"/></svg>
-        <h3 data-i18n="tool.ocr.title">OCR — Image to Text</h3>
-        <p data-i18n="tool.ocr.desc">Read the text out of an image or a scanned PDF.</p>
-      </a>
     </div>
 
-    <!-- Ad slot. Hidden until adsense.js fills it with a real ad
-         unit (see public/js/adsense.js) — an empty slot takes no
-         space and shows nothing. -->
-    <div class="ad-slot" data-ad-slot="leaderboard" data-ad-page="home" hidden><span data-i18n="common.advertisement">Advertisement</span></div>
+    <h2 data-i18n="landing.hubTitle">Tools Hub</h2>
+    <p data-i18n="landing.hubIntro">Everyday tools beyond PDF: compress and resize images, count words, format JSON, generate passwords and hashtags, and work out EMI, percentages and age — all in your browser, nothing uploaded.</p>
+    <p><a class="btn-primary" href="tools-hub.html" data-i18n="landing.hubCta">Open the Tools Hub</a></p>
 
-    <h2 data-i18n="landing.converterTitle">File Converter</h2>
-    <p data-i18n="landing.converterIntro">One file in, another format out — documents, spreadsheets, images, audio, video, archives, design files, maps, subtitles, fonts, and speech to text. Converter tools run on our server (up to 100 MB) and delete your file after converting.</p>
-
-    <div class="tool-grid">
-      <a class="tool-card" href="/tools/convert.html?cat=convert-documents">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="fam.documents.title">Document Converter</h3>
-        <p data-i18n="fam.documents.desc">Word, PowerPoint, text, HTML, Markdown and email between PDF, Word, PowerPoint, text, HTML and EPUB — including PDF to Word and Word to PowerPoint.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=convert-spreadsheets">
-        <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M9 4v16M14 4v16"/></svg>
-        <h3>Spreadsheet &amp; Data Converter</h3>
-        <p data-i18n="fam.spreadsheets.desc">Excel and CSV to PDF, HTML or text and back; JSON, XML and SQL tables to CSV, Excel, PDF or text.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=convert-images">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
-        <h3 data-i18n="fam.images.title">Image Converter</h3>
-        <p data-i18n="fam.images.desc">Photos between JPG, PNG, WebP, TIFF, BMP and GIF — HEIC in, plus an image compressor.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=convert-media">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M10 9l5 3-5 3z"/></svg>
-        <h3>Audio &amp; Video Converter</h3>
-        <p data-i18n="fam.media.desc">Video between MP4, MKV, AVI, MOV, WMV and WebM; audio between MP3, WAV, AAC, FLAC, OGG and M4A.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=convert-archives">
-        <svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>
-        <h3 data-i18n="fam.archives.title">Archive Converter</h3>
-        <p data-i18n="fam.archives.desc">Pack files into ZIP, 7Z, TAR or TAR.GZ; open ZIP, 7Z, TAR, TAR.GZ and RAR archives.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=convert-design">
-        <svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
-        <h3 data-i18n="fam.design.title">Design File Converter</h3>
-        <p data-i18n="fam.design.desc">Photoshop, SVG and Illustrator files to PNG, JPG or PDF.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=convert-maps">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg>
-        <h3>Maps &amp; 3D Converter</h3>
-        <p data-i18n="fam.maps.desc">Map files between KML, KMZ and GPX, or to CSV — and OBJ models to STL.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=convert-subtitles">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M7 10h10M7 14h7"/></svg>
-        <h3 data-i18n="fam.subtitles.title">Subtitle Converter</h3>
-        <p data-i18n="fam.subtitles.desc">Subtitles between SRT, VTT and ASS — or out to plain text or Word.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=convert-fonts">
-        <svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M9 9h6M9 13h6"/></svg>
-        <h3 data-i18n="fam.fonts.title">Font Converter</h3>
-        <p data-i18n="fam.fonts.desc">Fonts between TTF, OTF, WOFF and WOFF2.</p>
-      </a>
-      <a class="tool-card" href="/tools/convert.html?cat=speech-to-text">
-        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-        <h3 data-i18n="fam.speech.title">Speech to Text</h3>
-        <p data-i18n="fam.speech.desc">Turn spoken audio or video into a written transcript — text, .txt or Word.</p>
-      </a>
+    <div class="how-it-works">
+      <h2 data-i18n="landing.privateTitle">Private by design</h2>
+      <p data-i18n="landing.privateText">Every tool on this site runs entirely in your browser — your files never leave your device, nothing is uploaded, and closing the tab clears them from memory. There is no account to create and nothing to pay: the tools are free to use.</p>
     </div>
-
-    <h3 data-i18n="landing.popularTitle">Popular conversions</h3>
-    <div class="tool-grid">
-      <a class="tool-card" href="/pdf-to-word">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="tool.pdfToWord.title">PDF to Word</h3>
-        <p data-i18n="tool.pdfToWord.desc">Turn a PDF into an editable Word document.</p>
-      </a>
-      <a class="tool-card" href="/word-to-pdf">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="pop.wordToPdf.title">Word to PDF</h3>
-        <p data-i18n="pop.wordToPdf.desc">Turn a Word document into a PDF.</p>
-      </a>
-      <a class="tool-card" href="/pdf-to-ppt">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="pop.pdfToPpt.title">PDF to PowerPoint</h3>
-        <p data-i18n="pop.pdfToPpt.desc">Turn a PDF into a PowerPoint presentation.</p>
-      </a>
-      <a class="tool-card" href="/ppt-to-word">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="pop.pptToWord.title">PowerPoint to Word</h3>
-        <p data-i18n="pop.pptToWord.desc">Turn a presentation into a Word document.</p>
-      </a>
-      <a class="tool-card" href="/pdf-to-txt">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="pop.pdfToTxt.title">PDF to Text</h3>
-        <p data-i18n="pop.pdfToTxt.desc">Pull the plain text out of a PDF.</p>
-      </a>
-      <a class="tool-card" href="/word-to-txt">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="pop.wordToTxt.title">Word to Text</h3>
-        <p data-i18n="pop.wordToTxt.desc">Turn a Word document into plain text.</p>
-      </a>
-      <a class="tool-card" href="/ppt-to-pdf">
-        <svg viewBox="0 0 24 24"><path d="M5 3h9l3 3v15H5z"/><path d="M8 12h7v2H8zM8 16h7v2H8z"/></svg>
-        <h3 data-i18n="pop.pptToPdf.title">PowerPoint to PDF</h3>
-        <p data-i18n="pop.pptToPdf.desc">Turn a presentation into a PDF.</p>
-      </a>
-      <a class="tool-card" href="/jpg-to-png">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
-        <h3 data-i18n="pop.jpgToPng.title">JPG to PNG</h3>
-        <p data-i18n="pop.jpgToPng.desc">Convert a JPG photo to PNG.</p>
-      </a>
-      <a class="tool-card" href="/png-to-jpg">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
-        <h3 data-i18n="pop.pngToJpg.title">PNG to JPG</h3>
-        <p data-i18n="pop.pngToJpg.desc">Convert a PNG image to JPG.</p>
-      </a>
-      <a class="tool-card" href="/mp4-to-mp3">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M10 9l5 3-5 3z"/></svg>
-        <h3 data-i18n="pop.mp4ToMp3.title">MP4 to MP3</h3>
-        <p data-i18n="pop.mp4ToMp3.desc">Pull the audio out of a video.</p>
-      </a>
-      <a class="tool-card" href="/mp4-to-gif">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M10 9l5 3-5 3z"/></svg>
-        <h3 data-i18n="pop.mp4ToGif.title">MP4 to GIF</h3>
-        <p data-i18n="pop.mp4ToGif.desc">Turn a video clip into an animated GIF.</p>
-      </a>
-      <a class="tool-card" href="/files-to-zip">
-        <svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>
-        <h3 data-i18n="pop.filesToZip.title">Files to ZIP</h3>
-        <p data-i18n="pop.filesToZip.desc">Pack several files into one ZIP archive.</p>
-      </a>
-      <a class="tool-card" href="/excel-to-csv">
-        <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M9 4v16M14 4v16"/></svg>
-        <h3 data-i18n="pop.excelToCsv.title">Excel to CSV</h3>
-        <p data-i18n="pop.excelToCsv.desc">Turn an Excel sheet into a CSV file.</p>
-      </a>
-      <a class="tool-card" href="/csv-to-excel">
-        <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M9 4v16M14 4v16"/></svg>
-        <h3 data-i18n="pop.csvToExcel.title">CSV to Excel</h3>
-        <p data-i18n="pop.csvToExcel.desc">Turn a CSV file into an Excel sheet.</p>
-      </a>
-      <a class="tool-card" href="/png-to-webp">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
-        <h3 data-i18n="pop.pngToWebp.title">PNG to WebP</h3>
-        <p data-i18n="pop.pngToWebp.desc">Convert a PNG image to WebP.</p>
-      </a>
-      <a class="tool-card" href="/mp3-to-wav">
-        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-        <h3 data-i18n="pop.mp3ToWav.title">MP3 to WAV</h3>
-        <p data-i18n="pop.mp3ToWav.desc">Convert an MP3 to uncompressed WAV audio.</p>
-      </a>
-    </div>
-
-    <p><a href="/convert.html" data-i18n="landing.viewAll">View all converters →</a></p>
-
-    <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
-         site/ads document is enabled; stays hidden otherwise. -->
-    <div class="custom-ad" hidden></div>
-
-    <h2 data-i18n="common.howItWorks">How it works</h2>
+  <h2 data-i18n="common.howItWorks">How it works</h2>
     <div class="steps">
       <div class="step">
         <strong data-i18n="landing.step1Title">1. Pick a tool</strong>
@@ -285,47 +129,16 @@
       </div>
     </div>
 
-    <div class="how-it-works">
-      <h2 data-i18n="landing.privateTitle">Private by design</h2>
-      <p data-i18n="landing.privateText">Most tools on this site run entirely in your browser — your files never leave your device, nothing is uploaded, and closing the tab clears them from memory. A few tools need our server (PDF to Word, OCR, and the File Converter): those files are uploaded, held only while they convert in a temporary folder on the server, and deleted straight after.</p>
-    </div>
-
-    <h2 id="pricing" data-i18n="landing.plansTitle">Plans</h2>
-    <div class="pricing">
-      <div class="price-card">
-        <h3 data-i18n="landing.freeTitle">Free</h3>
-        <p class="price" data-i18n="landing.freePrice">₹0</p>
-        <ul>
-          <li data-i18n="landing.freeLi1">5 uses of every tool, every day — no account needed</li>
-          <li data-i18n="landing.freeLi2">Sign up free for 15 uses a day</li>
-          <li data-i18n="landing.freeLi3">30 AI chat messages a day</li>
-        </ul>
-        <p><a class="btn-secondary" href="/signup.html" data-i18n="landing.freeCta">Sign up free</a></p>
-      </div>
-      <div class="price-card premium">
-        <h3 data-i18n="landing.premiumTitle">Premium</h3>
-        <p class="price">{{PREMIUM_MONTHLY_PRICE}} <span class="hint" data-i18n="landing.perMonth">/ month</span> · {{PREMIUM_YEARLY_PRICE}} <span class="hint" data-i18n="landing.perYear">/ year</span></p>
-        <ul>
-          <li data-i18n="landing.premiumLi1">100 uses of every tool, every day</li>
-          <li data-i18n="landing.premiumLi2">200 AI chat messages a day</li>
-          <li data-i18n="landing.premiumLi3">Tied to your email, for 30 or 365 days</li>
-        </ul>
-        <p data-i18n="landing.premiumNote">One-time payment. No auto-renewal. (inclusive of all taxes)</p>
-        <p><a class="btn-primary" href="/account.html#pricing" data-i18n="landing.premiumCta">Go Premium</a></p>
-      </div>
-    </div>
-  </main>
+    </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
+  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="about.html" data-i18n="nav.about">About</a><a href="privacy.html" data-i18n="footer.privacy">Privacy</a><a href="terms.html" data-i18n="footer.terms">Terms</a><a href="contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
 </footer>
   <script type="module">
-    import { applyBrand } from '/js/common.js';
+    import { applyBrand } from 'js/common.js';
     applyBrand();
   </script>
-  <script type="module" src="/js/custom-ad.js"></script>
-<script type="module" src="/js/site.js"></script>
-<script type="module" src="/js/chat.js"></script>
+<script type="module" src="js/site.js"></script>
 </body>
 </html>

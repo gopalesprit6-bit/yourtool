@@ -12,11 +12,16 @@
 // actually runs something. The first function that needs it awaits
 // getPdfLib(); the import is cached, so later calls cost nothing.
 // In the browser the import map points '@cantoo/pdf-lib' at
-// /vendor/pdf-lib.esm.js; in Node it resolves from node_modules.
+// the pinned CDN build; in Node it resolves from node_modules.
 let pdfLibPromise = null;
 
 async function getPdfLib() {
-  if (!pdfLibPromise) pdfLibPromise = import('@cantoo/pdf-lib');
+  if (!pdfLibPromise) {
+    pdfLibPromise = import('@cantoo/pdf-lib').catch(() => {
+      pdfLibPromise = null;
+      throw new Error('Could not load the PDF library. Check your internet connection and try again — your file has not left this device.');
+    });
+  }
   return pdfLibPromise;
 }
 
@@ -34,7 +39,19 @@ async function getPdfJs() {
         return import('pdfjs-dist/legacy/build/pdf.mjs');
       }
       const pdfjs = await import('pdfjs-dist');
-      pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.mjs';
+      // The worker script comes from the same pinned CDN build. Browsers
+      // only accept same-origin workers, so fetch it and hand pdf.js a
+      // blob URL; if that fails, pdf.js falls back to its fake worker.
+      try {
+        const workerUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
+        const code = await (await fetch(workerUrl)).text();
+        pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
+          new Blob([code], { type: 'text/javascript' }),
+        );
+      } catch {
+        pdfjs.GlobalWorkerOptions.workerSrc =
+          'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
+      }
       return pdfjs;
     })();
   }
