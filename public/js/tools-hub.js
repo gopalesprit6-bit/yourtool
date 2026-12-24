@@ -12599,6 +12599,1043 @@ const BATCH16 = [
 TOOLS.push(...BATCH16);
 for (const t of BATCH16) SLUGS[t.id] = t.page;
 
+// ---------- batch 17 tools ----------
+// __PURE_START__
+function b17CoverCrop(sw, sh, tw, th) {
+  if (!(sw > 0 && sh > 0 && tw > 0 && th > 0)) return { error: 'Pick an image first.' };
+  const scale = Math.max(tw / sw, th / sh);
+  const cw = tw / scale, ch = th / scale;
+  return { x: (sw - cw) / 2, y: (sh - ch) / 2, w: cw, h: ch, scale };
+}
+function b17Lumen(lux, areaM2, efficacy) {
+  const lumens = Math.max(0, lux) * Math.max(0, areaM2);
+  return { lumens, watts: efficacy > 0 ? lumens / efficacy : NaN,
+    bulbs800: lumens / 800, bulbs1600: lumens / 1600, footCandles: lux * 0.092903 };
+}
+const b17ShutterFmt = (t) => {
+  if (!isFinite(t) || t <= 0) return '—';
+  if (t >= 1) return (Math.round(t * 10) / 10) + ' s';
+  const den = 1 / t;
+  const std = [2, 4, 8, 15, 30, 60, 125, 250, 500, 1000, 2000, 4000, 8000];
+  let best = std[0];
+  for (const s of std) if (Math.abs(Math.log2(s / den)) < Math.abs(Math.log2(best / den))) best = s;
+  return '1/' + best + ' s';
+};
+function b17Exposure(fNumber, shutterSec, iso) {
+  if (!(fNumber > 0 && shutterSec > 0 && iso > 0)) return { error: 'Enter aperture, shutter speed and ISO.' };
+  const ev = Math.log2(fNumber * fNumber / shutterSec);
+  const ev100 = ev - Math.log2(iso / 100);
+  const equivalents = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].map((n) => ({
+    f: n, shutter: n * n / Math.pow(2, ev) }));
+  return { ev, ev100, equivalents };
+}
+function b17PrintSize(pxW, pxH, dpi) {
+  if (!(pxW > 0 && pxH > 0 && dpi > 0)) return { error: 'Enter pixel size and DPI.' };
+  const wIn = pxW / dpi, hIn = pxH / dpi;
+  return { wIn, hIn, wCm: wIn * 2.54, hCm: hIn * 2.54, megapixels: pxW * pxH / 1e6,
+    dpiFor: (targetWIn) => targetWIn > 0 ? pxW / targetWIn : NaN };
+}
+const b17Base32Decode = (str) => {
+  const clean = String(str || '').toUpperCase().replace(/[\s=-]+/g, '');
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, value = 0; const out = [];
+  for (const ch of clean) {
+    const idx = alphabet.indexOf(ch);
+    if (idx < 0) return null;
+    value = (value << 5) | idx; bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+  }
+  return out.length ? new Uint8Array(out) : null;
+};
+const b17Base32Encode = (bytes) => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, value = 0, out = '';
+  for (const byte of bytes) {
+    value = (value << 8) | byte; bits += 8;
+    while (bits >= 5) { out += alphabet[(value >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) out += alphabet[(value << (5 - bits)) & 31];
+  return out;
+};
+function b17HotpFromHash(hash, digits) {
+  const offset = hash[hash.length - 1] & 0x0f;
+  const binary = ((hash[offset] & 0x7f) << 24) | (hash[offset + 1] << 16) |
+    (hash[offset + 2] << 8) | hash[offset + 3];
+  return String(binary % Math.pow(10, digits || 6)).padStart(digits || 6, '0');
+}
+const b17Flags = [
+  ['India', '🇮🇳'], ['Japan', '🇯🇵'], ['Brazil', '🇧🇷'], ['Canada', '🇨🇦'], ['Australia', '🇦🇺'],
+  ['France', '🇫🇷'], ['Germany', '🇩🇪'], ['Italy', '🇮🇹'], ['Spain', '🇪🇸'], ['Portugal', '🇵🇹'],
+  ['United Kingdom', '🇬🇧'], ['United States', '🇺🇸'], ['Mexico', '🇲🇽'], ['Argentina', '🇦🇷'],
+  ['Chile', '🇨🇱'], ['Peru', '🇵🇪'], ['Egypt', '🇪🇬'], ['Nigeria', '🇳🇬'], ['Kenya', '🇰🇪'],
+  ['South Africa', '🇿🇦'], ['Morocco', '🇲🇦'], ['Turkey', '🇹🇷'], ['Greece', '🇬🇷'], ['Sweden', '🇸🇪'],
+  ['Norway', '🇳🇴'], ['Finland', '🇫🇮'], ['Denmark', '🇩🇰'], ['Netherlands', '🇳🇱'], ['Belgium', '🇧🇪'],
+  ['Switzerland', '🇨🇭'], ['Austria', '🇦🇹'], ['Poland', '🇵🇱'], ['Ukraine', '🇺🇦'], ['Russia', '🇷🇺'],
+  ['China', '🇨🇳'], ['South Korea', '🇰🇷'], ['Thailand', '🇹🇭'], ['Vietnam', '🇻🇳'], ['Indonesia', '🇮🇩'],
+  ['Malaysia', '🇲🇾'], ['Singapore', '🇸🇬'], ['Philippines', '🇵🇭'], ['Pakistan', '🇵🇰'],
+  ['Bangladesh', '🇧🇩'], ['Nepal', '🇳🇵'], ['Sri Lanka', '🇱🇰'], ['Bhutan', '🇧🇹'],
+  ['New Zealand', '🇳🇿'], ['Ireland', '🇮🇪'], ['Iceland', '🇮🇸']];
+function b17FlagQuestion(index, rand) {
+  const answer = b17Flags[index % b17Flags.length];
+  const opts = [answer[0]];
+  while (opts.length < 4) {
+    const cand = b17Flags[rand(b17Flags.length)][0];
+    if (!opts.includes(cand)) opts.push(cand);
+  }
+  for (let i = opts.length - 1; i > 0; i--) { const j = rand(i + 1); [opts[i], opts[j]] = [opts[j], opts[i]]; }
+  return { flag: answer[1], answer: answer[0], options: opts };
+}
+const b17Rgb332 = (r, g, b) => ((r >> 5) << 5) | ((g >> 5) << 2) | (b >> 6);
+function b17GifPalette() {
+  const pal = [];
+  for (let i = 0; i < 256; i++) {
+    const r = (i >> 5) & 7, g = (i >> 2) & 7, b = i & 3;
+    pal.push(Math.round(r * 255 / 7), Math.round(g * 255 / 7), Math.round(b * 255 / 3));
+  }
+  return pal;
+}
+function b17GifLzw(indices) {
+  const out = [];
+  let cur = 0, curBits = 0;
+  const emit = (code, size) => {
+    cur |= code << curBits; curBits += size;
+    while (curBits >= 8) { out.push(cur & 0xff); cur >>= 8; curBits -= 8; }
+  };
+  let dict = new Map(), next = 258, codeSize = 9;
+  const reset = () => { dict = new Map(); next = 258; codeSize = 9; };
+  emit(256, codeSize);
+  let prefix = [indices[0]];
+  for (let i = 1; i < indices.length; i++) {
+    const k = indices[i];
+    const joined = prefix.concat(k);
+    const key = joined.join(',');
+    if (dict.has(key) || joined.length === 1) { prefix = joined; continue; }
+    emit(prefix.length === 1 ? prefix[0] : dict.get(prefix.join(',')), codeSize);
+    if (next < 4096) {
+      dict.set(key, next++);
+      if (next - 1 >= (1 << codeSize) && codeSize < 12) codeSize++;
+    } else { emit(256, codeSize); reset(); }
+    prefix = [k];
+  }
+  emit(prefix.length === 1 ? prefix[0] : dict.get(prefix.join(',')), codeSize);
+  emit(257, codeSize);
+  if (curBits > 0) out.push(cur & 0xff);
+  return out;
+}
+function b17GifEncode(frames, w, h, delayCs) {
+  const bytes = [];
+  const pushStr = (s) => { for (const ch of s) bytes.push(ch.charCodeAt(0)); };
+  const push16 = (v) => bytes.push(v & 0xff, (v >> 8) & 0xff);
+  pushStr('GIF89a'); push16(w); push16(h);
+  bytes.push(0xf7, 0, 0);
+  bytes.push(...b17GifPalette());
+  bytes.push(0x21, 0xff, 11); pushStr('NETSCAPE2.0');
+  bytes.push(3, 1, 0, 0, 0);
+  for (const frame of frames) {
+    bytes.push(0x21, 0xf9, 4, 0, delayCs & 0xff, (delayCs >> 8) & 0xff, 0, 0);
+    bytes.push(0x2c); push16(0); push16(0); push16(w); push16(h); bytes.push(0);
+    bytes.push(8);
+    const data = b17GifLzw(frame);
+    for (let i = 0; i < data.length; i += 255) {
+      const chunk = data.slice(i, i + 255);
+      bytes.push(chunk.length, ...chunk);
+    }
+    bytes.push(0);
+  }
+  bytes.push(0x3b);
+  return new Uint8Array(bytes);
+}
+const b17Binaural = (baseHz, beatHz) => ({
+  left: baseHz - beatHz / 2, right: baseHz + beatHz / 2, beat: beatHz });
+function b17AudioSize(kbps, minutes) {
+  const bytes = Math.max(0, kbps) * 1000 / 8 * Math.max(0, minutes) * 60;
+  return { bytes, megabytes: bytes / 1e6, mebibytes: bytes / 1048576 };
+}
+function b17WavSize(sampleRate, bits, channels, minutes) {
+  const bytes = sampleRate * (bits / 8) * channels * minutes * 60 + 44;
+  return { bytes, megabytes: bytes / 1e6, mebibytes: bytes / 1048576 };
+}
+function b17SheetLayout(sheetW, sheetH, photoW, photoH, margin, gap) {
+  const cols = Math.max(0, Math.floor((sheetW - 2 * margin + gap) / (photoW + gap)));
+  const rows = Math.max(0, Math.floor((sheetH - 2 * margin + gap) / (photoH + gap)));
+  const usedW = cols ? cols * photoW + (cols - 1) * gap : 0;
+  const usedH = rows ? rows * photoH + (rows - 1) * gap : 0;
+  return { cols, rows, count: cols * rows,
+    startX: (sheetW - usedW) / 2, startY: (sheetH - usedH) / 2 };
+}
+const b17Code = (rand, len) => {
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < (len || 8); i++) out += chars[rand(chars.length)];
+  return out;
+};
+function b17DocTotals(items, taxPct) {
+  const lines = items.map((it) => ({ ...it, amount: it.qty * it.rate }));
+  const subtotal = lines.reduce((s, l) => s + l.amount, 0);
+  const tax = subtotal * (taxPct || 0) / 100;
+  return { lines, subtotal, tax, total: subtotal + tax };
+}
+const b17Money = (n) => 'Rs. ' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function b17Proforma(f) {
+  const t = b17DocTotals(f.items, f.taxPct);
+  const lines = ['PROFORMA INVOICE', '',
+    'Seller: ' + f.seller, 'Buyer: ' + f.buyer,
+    'Proforma No: ' + f.number, 'Date: ' + f.date, 'Valid until: ' + f.validUntil, '',
+    'Items:'];
+  t.lines.forEach((l, i) => lines.push((i + 1) + '. ' + l.name + ' — ' + l.qty + ' × ' + b17Money(l.rate) + ' = ' + b17Money(l.amount)));
+  lines.push('', 'Subtotal: ' + b17Money(t.subtotal));
+  if (f.taxPct) lines.push('Tax (' + f.taxPct + '%): ' + b17Money(t.tax));
+  lines.push('Total: ' + b17Money(t.total), '',
+    'Payment terms: ' + f.terms, '',
+    'Note: This is a proforma (estimate) document, not a tax invoice. Confirm prices, taxes and delivery terms before payment.');
+  return lines.join('\n');
+}
+function b17PurchaseOrder(f) {
+  const t = b17DocTotals(f.items, f.taxPct);
+  const lines = ['PURCHASE ORDER', '',
+    'Buyer: ' + f.buyer, 'Supplier: ' + f.supplier,
+    'PO No: ' + f.number, 'Date: ' + f.date, 'Delivery expected by: ' + f.deliveryBy,
+    'Delivery address: ' + f.address, '', 'Items:'];
+  t.lines.forEach((l, i) => lines.push((i + 1) + '. ' + l.name + ' — ' + l.qty + ' × ' + b17Money(l.rate) + ' = ' + b17Money(l.amount)));
+  lines.push('', 'Subtotal: ' + b17Money(t.subtotal));
+  if (f.taxPct) lines.push('Tax (' + f.taxPct + '%): ' + b17Money(t.tax));
+  lines.push('Total: ' + b17Money(t.total), '',
+    'Please confirm acceptance, price and delivery date in writing before dispatch.');
+  return lines.join('\n');
+}
+function b17OfferLetter(f) {
+  return ['OFFER LETTER (template)', '',
+    f.company, 'Date: ' + f.date, '',
+    'Dear ' + f.candidate + ',', '',
+    'We are pleased to offer you the position of ' + f.role + ' at ' + f.company +
+      ', starting on ' + f.joining + '. Your annual cost to company (CTC) will be ' + f.ctc +
+      ', payable as per company policy.', '',
+    'This offer is subject to verification of your documents and acceptance of the company\u2019s policies. ' +
+      'Please sign and return a copy of this letter by ' + f.acceptBy + ' to confirm your acceptance.', '',
+    'We look forward to welcoming you to the team.', '',
+    'Sincerely,', f.signatory, f.company, '',
+    'Accepted by: ______________________    Date: ____________', '',
+    'Note: Blank template only — have your HR/legal team review the final letter before issuing it.'].join('\n');
+}
+function b17AgeDiff(iso1, iso2) {
+  const a = new Date(iso1 + 'T00:00:00Z'), b = new Date(iso2 + 'T00:00:00Z');
+  if (isNaN(a) || isNaN(b)) return { error: 'Enter both dates of birth.' };
+  const [older, younger] = a <= b ? [a, b] : [b, a];
+  let years = younger.getUTCFullYear() - older.getUTCFullYear();
+  let months = younger.getUTCMonth() - older.getUTCMonth();
+  let days = younger.getUTCDate() - older.getUTCDate();
+  if (days < 0) {
+    months--;
+    const prevMonthDays = new Date(Date.UTC(younger.getUTCFullYear(), younger.getUTCMonth(), 0)).getUTCDate();
+    days += prevMonthDays;
+  }
+  if (months < 0) { years--; months += 12; }
+  const totalDays = Math.round((younger - older) / 86400000);
+  return { years, months, days, totalDays, totalWeeks: Math.floor(totalDays / 7),
+    approxYears: totalDays / 365.2425, firstIsOlder: a < b, same: totalDays === 0 };
+}
+const b17ZodiacSigns = [
+  ['Capricorn', 1, 19, 'Earth', 'Disciplined, patient and ambitious.'],
+  ['Aquarius', 2, 18, 'Air', 'Original, independent and humanitarian.'],
+  ['Pisces', 3, 20, 'Water', 'Compassionate, artistic and intuitive.'],
+  ['Aries', 4, 19, 'Fire', 'Bold, energetic and pioneering.'],
+  ['Taurus', 5, 20, 'Earth', 'Reliable, patient and practical.'],
+  ['Gemini', 6, 20, 'Air', 'Curious, adaptable and communicative.'],
+  ['Cancer', 7, 22, 'Water', 'Protective, intuitive and loyal.'],
+  ['Leo', 8, 22, 'Fire', 'Confident, warm and expressive.'],
+  ['Virgo', 9, 22, 'Earth', 'Analytical, kind and hardworking.'],
+  ['Libra', 10, 22, 'Air', 'Diplomatic, fair and social.'],
+  ['Scorpio', 11, 21, 'Water', 'Passionate, resourceful and determined.'],
+  ['Sagittarius', 12, 21, 'Fire', 'Optimistic, honest and adventurous.'],
+  ['Capricorn', 12, 31, 'Earth', 'Disciplined, patient and ambitious.']];
+function b17Zodiac(month, day) {
+  if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) return { error: 'Enter a valid birth date.' };
+  for (const [name, endMonth, endDay, element, traits] of b17ZodiacSigns) {
+    if (month < endMonth || (month === endMonth && day <= endDay)) return { name, element, traits };
+  }
+  return { name: 'Capricorn', element: 'Earth', traits: b17ZodiacSigns[0][4] };
+}
+function b17MoonPhase(dateISO) {
+  const synodic = 29.53058867;
+  const knownNew = Date.UTC(2000, 0, 6, 18, 14);
+  const d = new Date(dateISO + 'T12:00:00Z');
+  if (isNaN(d)) return { error: 'Enter a date.' };
+  let age = ((d - knownNew) / 86400000) % synodic;
+  if (age < 0) age += synodic;
+  const illumination = (1 - Math.cos(2 * Math.PI * age / synodic)) / 2;
+  const names = ['New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous',
+    'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent'];
+  const idx = Math.floor(((age / synodic) * 8 + 0.5)) % 8;
+  return { ageDays: age, illumination, name: names[idx],
+    daysToFull: age <= synodic / 2 ? synodic / 2 - age : synodic * 1.5 - age,
+    daysToNew: synodic - age };
+}
+function b17SunTimes(dateISO, lat, lon, tzOffsetHours) {
+  const d = new Date(dateISO + 'T12:00:00Z');
+  if (isNaN(d) || !(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) {
+    return { error: 'Enter a date, latitude (-90 to 90) and longitude (-180 to 180).' };
+  }
+  const start = Date.UTC(d.getUTCFullYear(), 0, 0);
+  const doy = Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - start) / 86400000);
+  const gamma = 2 * Math.PI / 365 * (doy - 1);
+  const eqtime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma) -
+    0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+  const decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma) -
+    0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma) -
+    0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+  const latR = lat * Math.PI / 180;
+  const cosHa = Math.cos(90.833 * Math.PI / 180) / (Math.cos(latR) * Math.cos(decl)) -
+    Math.tan(latR) * Math.tan(decl);
+  if (cosHa > 1) return { polar: 'night' };
+  if (cosHa < -1) return { polar: 'day' };
+  const ha = Math.acos(cosHa) * 180 / Math.PI;
+  const wrap = (m) => ((m % 1440) + 1440) % 1440;
+  const sunrise = wrap(720 - 4 * (lon + ha) - eqtime + tzOffsetHours * 60);
+  const sunset = wrap(720 - 4 * (lon - ha) - eqtime + tzOffsetHours * 60);
+  const noon = wrap(720 - 4 * lon - eqtime + tzOffsetHours * 60);
+  return { sunriseMin: sunrise, sunsetMin: sunset, noonMin: noon,
+    dayLengthMin: 8 * ha, declinationDeg: decl * 180 / Math.PI };
+}
+const b17FmtMinutes = (m) => {
+  const total = Math.round(m);
+  const hh = Math.floor(total / 60) % 24, mm = total % 60;
+  const suffix = hh >= 12 ? 'PM' : 'AM';
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return h12 + ':' + String(mm).padStart(2, '0') + ' ' + suffix;
+};
+const b17Zones = [
+  ['Delhi, India', 'Asia/Kolkata'], ['London, UK', 'Europe/London'],
+  ['New York, USA', 'America/New_York'], ['Los Angeles, USA', 'America/Los_Angeles'],
+  ['Toronto, Canada', 'America/Toronto'], ['Sydney, Australia', 'Australia/Sydney'],
+  ['Tokyo, Japan', 'Asia/Tokyo'], ['Singapore', 'Asia/Singapore'],
+  ['Dubai, UAE', 'Asia/Dubai'], ['Paris, France', 'Europe/Paris'],
+  ['Berlin, Germany', 'Europe/Berlin'], ['São Paulo, Brazil', 'America/Sao_Paulo']];
+const b17ClockFmt = (ms) => {
+  if (ms <= 0) return '0:00.0';
+  const totalSec = ms / 1000;
+  const m = Math.floor(totalSec / 60), s = totalSec - m * 60;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+};
+function b17TabataPlan(workSec, restSec, rounds, sets, setRestSec) {
+  const phases = [];
+  for (let set = 1; set <= sets; set++) {
+    for (let round = 1; round <= rounds; round++) {
+      phases.push({ label: 'Work', seconds: workSec, set, round });
+      if (!(set === sets && round === rounds)) {
+        phases.push({ label: round === rounds ? 'Set rest' : 'Rest',
+          seconds: round === rounds ? setRestSec : restSec, set, round });
+      }
+    }
+  }
+  return { phases, totalSec: phases.reduce((s, p) => s + p.seconds, 0) };
+}
+function b17PhaseAt(plan, elapsedSec) {
+  let acc = 0;
+  for (let i = 0; i < plan.phases.length; i++) {
+    const p = plan.phases[i];
+    if (elapsedSec < acc + p.seconds) {
+      return { index: i, phase: p, remainingInPhase: acc + p.seconds - elapsedSec,
+        remainingTotal: plan.totalSec - elapsedSec };
+    }
+    acc += p.seconds;
+  }
+  return { done: true, remainingTotal: 0 };
+}
+function b17DmsToDecimal(deg, min, sec, hemisphere) {
+  const sign = /[SW]/i.test(hemisphere || '') ? -1 : 1;
+  return sign * (Math.abs(deg) + Math.abs(min) / 60 + Math.abs(sec) / 3600);
+}
+function b17DecimalToDms(value, isLat) {
+  const hemi = isLat ? (value < 0 ? 'S' : 'N') : (value < 0 ? 'W' : 'E');
+  const abs = Math.abs(value);
+  const deg = Math.floor(abs);
+  const minFloat = (abs - deg) * 60;
+  const min = Math.floor(minFloat);
+  const sec = (minFloat - min) * 60;
+  return { deg, min, sec, hemi,
+    text: deg + '° ' + min + '′ ' + sec.toFixed(2) + '″ ' + hemi };
+}
+function b17RentSplit(rent, people, mode) {
+  const weights = people.map((p) => mode === 'days' ? Math.max(0, p.days || 0)
+    : mode === 'income' ? Math.max(0, p.income || 0) : 1);
+  const totalWeight = weights.reduce((s, w) => s + w, 0);
+  if (!(rent >= 0) || !people.length || totalWeight <= 0) {
+    return { error: 'Enter the rent and at least one person with a positive weight.' };
+  }
+  const shares = people.map((p, i) => ({ name: p.name, share: Math.round(rent * weights[i] / totalWeight) }));
+  const diff = Math.round(rent) - shares.reduce((s, x) => s + x.share, 0);
+  shares[0].share += diff;
+  return { shares, total: shares.reduce((s, x) => s + x.share, 0) };
+}
+// __PURE_END__
+
+const b17Num = (b, label, value, step) => b5Field(b, label, { type: 'number', value: String(value), step: step || 'any' });
+const b17Text = (b, label, value, placeholder) => b5Field(b, label, { type: 'text', value: value || '', placeholder: placeholder || '' });
+const b17Calc = (b, fields, render) => { const out = b8Out(b); b6Listen(fields, () => render(out)); render(out); return out; };
+const b17Area = (b, label, rows, placeholder, value) => {
+  const t = el('textarea', { rows: String(rows || 5), placeholder: placeholder || '' });
+  if (value) t.value = value;
+  b.append(el('label', {}, label), t);
+  return t;
+};
+const b17Rand = (max) => { const buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0] % max; };
+const b17ParseItems = (text) => text.split(/\r?\n/).map((line) => {
+  const p = line.split('|').map((x) => x.trim());
+  return { name: p[0] || '', qty: num(p[1], 1), rate: num(p[2], 0) };
+}).filter((it) => it.name);
+function b17CanvasDownload(b, canvas, filename, out, message) {
+  const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+  canvas.toBlob((blob) => {
+    if (!blob) { out.textContent = 'Could not create the image in this browser.'; return; }
+    download(blob, filename);
+    img.src = URL.createObjectURL(blob);
+    out.textContent = message;
+  }, 'image/png');
+  b.append(img);
+}
+function b17CoverTool(b, cfg) {
+  const file = b5ImageInput(b, 'Background photo (optional)');
+  const title = b17Text(b, cfg.titleLabel, cfg.title, cfg.title);
+  const subtitle = b17Text(b, cfg.subtitleLabel, cfg.subtitle, cfg.subtitle);
+  const from = b5Field(b, 'Gradient start', { type: 'color', value: cfg.from || '#0f5257' });
+  const to = b5Field(b, 'Gradient end', { type: 'color', value: cfg.to || '#123a6d' });
+  const out = el('output', {}, cfg.note);
+  b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+    const canvas = b5Canvas(cfg.w, cfg.h), ctx = canvas.getContext('2d');
+    b16Gradient(ctx, cfg.w, cfg.h, from.value, to.value);
+    if (file.files[0]) {
+      const bmp = await createImageBitmap(file.files[0]);
+      b16DrawCover(ctx, bmp, cfg.w, cfg.h);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, cfg.w, cfg.h);
+    }
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+    const titleSize = Math.round(Math.min(cfg.w, cfg.h * 2.2) * 0.085);
+    ctx.font = '800 ' + titleSize + 'px system-ui, sans-serif';
+    ctx.fillText(title.value || cfg.title, cfg.w / 2, cfg.h / 2 - titleSize * 0.15, cfg.w * 0.88);
+    ctx.font = '500 ' + Math.round(titleSize * 0.45) + 'px system-ui, sans-serif';
+    ctx.fillText(subtitle.value || '', cfg.w / 2, cfg.h / 2 + titleSize * 0.75, cfg.w * 0.88);
+    b17CanvasDownload(b, canvas, cfg.filename, out,
+      'Done: ' + cfg.w + '×' + cfg.h + ' image downloaded. ' + cfg.doneNote);
+  } }, cfg.button), out);
+}
+const b17Beep = (freq, ms) => {
+  try {
+    const ctx = b17Beep.ctx || (b17Beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.value = freq || 880; gain.gain.value = 0.15;
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + (ms || 200) / 1000);
+  } catch (e) { /* sound is optional */ }
+};
+
+const BATCH17 = [
+  { id: 'pan-card-photo-resizer', cat: 'Images', name: 'PAN Card Photo Resizer', desc: 'Resize photo or signature to PAN application size and KB limit.', page: 'pan-card-photo-resizer', run: (b) => {
+      const file = b5ImageInput(b, 'Photo or signature image');
+      const preset = b5Select(b, 'Size preset', [['213x213', 'Photo 213×213 px (common PAN portal size)'],
+        ['400x200', 'Signature 400×200 px'], ['350x450', 'Photo 350×450 px'], ['custom', 'Custom size below']], '213x213');
+      const width = b17Num(b, 'Custom width (px)', 213);
+      const height = b17Num(b, 'Custom height (px)', 213);
+      const maxKb = b17Num(b, 'Maximum file size (KB)', 50);
+      const out = el('output', {}, 'Your image is centre-cropped to the exact pixel size and compressed under the KB limit. Always confirm the current size and KB rules on the official PAN portal before uploading — requirements can change.');
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        if (!file.files[0]) { out.textContent = 'Please pick an image first.'; return; }
+        let tw = num(width.value, 213), th = num(height.value, 213);
+        if (preset.value !== 'custom') { const p = preset.value.split('x'); tw = +p[0]; th = +p[1]; }
+        const bmp = await createImageBitmap(file.files[0]);
+        const crop = b17CoverCrop(bmp.width, bmp.height, tw, th);
+        const canvas = b5Canvas(tw, th), ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, tw, th);
+        ctx.drawImage(bmp, crop.x, crop.y, crop.w, crop.h, 0, 0, tw, th);
+        const limit = Math.max(5, num(maxKb.value, 50)) * 1024;
+        let lo = 0.1, hi = 0.95, best = null;
+        for (let i = 0; i < 8; i++) {
+          const q = (lo + hi) / 2;
+          const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', q));
+          if (!blob) break;
+          if (blob.size <= limit) { best = blob; lo = q; } else hi = q;
+        }
+        if (!best) best = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.1));
+        download(best, 'pan-photo-' + tw + 'x' + th + '.jpg');
+        out.textContent = 'Done: ' + tw + '×' + th + ' px JPG, ' + (best.size / 1024).toFixed(1) + ' KB' +
+          (best.size > limit ? ' — still above your limit; try a smaller pixel size or a plainer background.' : ', under your ' + num(maxKb.value, 50) + ' KB limit.');
+      } }, 'Resize & download JPG'), out);
+    } },
+  { id: 'lumen-calculator', cat: 'Calculators', name: 'Lumen Calculator', desc: 'Lumens and LED watts needed for a room brightness.', page: 'lumen-calculator', run: (b) => {
+      const lux = b17Num(b, 'Target brightness (lux)', 300);
+      const area = b17Num(b, 'Room area (m²)', 12);
+      const efficacy = b5Select(b, 'Bulb type', [['100', 'LED (about 100 lm/W)'], ['80', 'LED budget (80 lm/W)'],
+        ['60', 'CFL (60 lm/W)'], ['15', 'Incandescent (15 lm/W)']], '100');
+      b17Calc(b, [lux, area, efficacy], (out) => {
+        const r = b17Lumen(num(lux.value), num(area.value), num(efficacy.value));
+        out.textContent = 'You need about ' + b6Fmt(r.lumens, 0) + ' lumens in total for ' + b6Fmt(num(lux.value), 0) +
+          ' lux (' + b6Fmt(r.footCandles, 1) + ' foot-candles) over ' + b6Fmt(num(area.value)) + ' m².\n' +
+          'That is roughly ' + b6Fmt(r.watts, 0) + ' W of the selected bulb type, or ' +
+          b6Fmt(r.bulbs800, 1) + ' × 800-lumen bulbs / ' + b6Fmt(r.bulbs1600, 1) + ' × 1,600-lumen bulbs.\n' +
+          'Guide: living room 100–300 lux, kitchen/study 300–500 lux, detailed work 500–1,000 lux. Add about 20% extra for dark walls and fitting losses.';
+      });
+    } },
+  { id: 'exposure-calculator', cat: 'Creator', name: 'Exposure Calculator', desc: 'Exposure value and equivalent aperture/shutter pairs.', page: 'exposure-calculator', run: (b) => {
+      const fnum = b5Select(b, 'Aperture', [1.4, 1.8, 2, 2.8, 4, 5.6, 8, 11, 16, 22].map((n) => [String(n), 'f/' + n]), '2.8');
+      const shutter = b5Select(b, 'Shutter speed', [['2', '2 s'], ['1', '1 s'], ['0.5', '1/2 s'], ['0.25', '1/4 s'],
+        ['0.125', '1/8 s'], ['0.0667', '1/15 s'], ['0.0333', '1/30 s'], ['0.0167', '1/60 s'], ['0.008', '1/125 s'],
+        ['0.004', '1/250 s'], ['0.002', '1/500 s'], ['0.001', '1/1000 s'], ['0.0005', '1/2000 s']], '0.008');
+      const iso = b5Select(b, 'ISO', [100, 200, 400, 800, 1600, 3200, 6400].map((n) => [String(n), 'ISO ' + n]), '100');
+      b17Calc(b, [fnum, shutter, iso], (out) => {
+        const r = b17Exposure(num(fnum.value), num(shutter.value), num(iso.value));
+        if (r.error) { out.textContent = r.error; return; }
+        const lines = ['Exposure value: EV ' + b6Fmt(r.ev, 1) + ' at ISO ' + iso.value +
+          ' (EV100 = ' + b6Fmt(r.ev100, 1) + ')', '', 'Same exposure at other apertures (same ISO):'];
+        r.equivalents.forEach((e) => lines.push('f/' + e.f + ' → ' + b17ShutterFmt(e.shutter)));
+        lines.push('', 'Wider aperture (smaller f-number) blurs the background more; faster shutter freezes motion. Doubling ISO adds one stop of light but more noise.');
+        out.textContent = lines.join('\n');
+      });
+    } },
+  { id: 'print-size-calculator', cat: 'Images', name: 'Print Size Calculator', desc: 'Print inches/cm from pixels and DPI; DPI for a target size.', page: 'print-size-calculator', run: (b) => {
+      const pxW = b17Num(b, 'Image width (pixels)', 4000);
+      const pxH = b17Num(b, 'Image height (pixels)', 3000);
+      const dpi = b5Select(b, 'Print quality (DPI)', [['300', '300 DPI — photo quality'], ['200', '200 DPI — good'],
+        ['150', '150 DPI — acceptable'], ['72', '72 DPI — screen only']], '300');
+      const target = b17Num(b, 'Or target print width (inches)', 12);
+      b17Calc(b, [pxW, pxH, dpi, target], (out) => {
+        const r = b17PrintSize(num(pxW.value), num(pxH.value), num(dpi.value));
+        if (r.error) { out.textContent = r.error; return; }
+        out.textContent = b6Fmt(num(pxW.value), 0) + '×' + b6Fmt(num(pxH.value), 0) + ' px (' + b6Fmt(r.megapixels, 1) +
+          ' MP) at ' + dpi.value + ' DPI prints at:\n' + b6Fmt(r.wIn, 2) + ' × ' + b6Fmt(r.hIn, 2) + ' inches\n= ' +
+          b6Fmt(r.wCm, 1) + ' × ' + b6Fmt(r.hCm, 1) + ' cm\n' +
+          'For a ' + b6Fmt(num(target.value)) + '-inch-wide print this image gives ' + b6Fmt(r.dpiFor(num(target.value)), 0) +
+          ' DPI' + (r.dpiFor(num(target.value)) >= 200 ? ' — sharp enough for close viewing.' : ' — soft at close range; fine for posters viewed from a distance.');
+      });
+    } },
+  { id: 'totp-generator', cat: 'Security', name: 'TOTP Generator', desc: 'Time-based one-time codes from a Base32 secret, offline.', page: 'totp-generator', run: (b) => {
+      const secret = b5Field(b, 'Base32 secret key', { type: 'password', placeholder: 'e.g. JBSWY3DPEHPK3PXP', autocomplete: 'off' });
+      const digits = b5Select(b, 'Code length', [['6', '6 digits'], ['8', '8 digits']], '6');
+      const period = b17Num(b, 'Period (seconds)', 30);
+      const out = el('output', {}, 'Paste the Base32 secret from your authenticator setup. The code is calculated on this device only — nothing is sent anywhere. Never share your secret key with anyone.');
+      let timer = null;
+      const generate = async () => {
+        const keyBytes = b17Base32Decode(secret.value);
+        if (!keyBytes) { out.textContent = 'That secret is not valid Base32. Check for typos — only letters A–Z and digits 2–7 are allowed.'; return; }
+        const step = Math.max(5, Math.round(num(period.value, 30)));
+        const counter = Math.floor(Date.now() / 1000 / step);
+        const msg = new Uint8Array(8);
+        let c = BigInt(counter);
+        for (let i = 7; i >= 0; i--) { msg[i] = Number(c & 0xffn); c >>= 8n; }
+        const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+        const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg));
+        const remain = step - (Math.floor(Date.now() / 1000) % step);
+        out.textContent = 'Code: ' + b17HotpFromHash(sig, num(digits.value, 6)) + '  (refreshes in ' + remain + ' s)';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        generate();
+        if (timer) clearInterval(timer);
+        timer = setInterval(() => {
+          if (typeof document !== 'undefined' && document.contains && !document.contains(out)) { clearInterval(timer); return; }
+          generate();
+        }, 1000);
+      } }, 'Generate code'),
+      el('button', { type: 'button', onclick: () => {
+        const bytes = new Uint8Array(20); crypto.getRandomValues(bytes);
+        secret.value = b17Base32Encode(bytes);
+        out.textContent = 'New random secret created above. Store it safely in your authenticator app — anyone with this secret can generate your codes.';
+      } }, 'Create random secret'), out);
+    } },
+  { id: 'flags-quiz', cat: 'Games', name: 'Flags Quiz', desc: 'Guess the country from its flag, 10 questions.', page: 'flags-quiz', run: (b) => {
+      const out = b8Out(b);
+      const box = el('div', {});
+      let order = [], pos = 0, score = 0, answered = false;
+      const start = () => {
+        order = b17Flags.map((_, i) => i);
+        for (let i = order.length - 1; i > 0; i--) { const j = b17Rand(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+        order = order.slice(0, 10); pos = 0; score = 0; show();
+      };
+      const show = () => {
+        answered = false; box.textContent = '';
+        if (pos >= order.length) {
+          out.textContent = 'Quiz finished! You scored ' + score + ' / ' + order.length + '.';
+          box.append(el('button', { class: 'primary', type: 'button', onclick: start }, 'Play again'));
+          return;
+        }
+        const q = b17FlagQuestion(order[pos], b17Rand);
+        out.textContent = 'Question ' + (pos + 1) + ' of ' + order.length + ' · Score ' + score +
+          '\n\n' + q.flag + '\nWhich country is this flag?';
+        q.options.forEach((opt) => box.append(el('button', { type: 'button', onclick: (e) => {
+          if (answered) return; answered = true;
+          if (opt === q.answer) { score++; out.textContent = 'Correct! That is ' + q.answer + ' ' + q.flag + '\nScore ' + score; }
+          else out.textContent = 'Not quite — that flag is ' + q.answer + ' ' + q.flag + '.\nScore ' + score;
+          box.append(el('button', { class: 'primary', type: 'button', onclick: () => { pos++; show(); } },
+            pos + 1 >= order.length ? 'See result' : 'Next flag'));
+        } }, opt)));
+      };
+      b.append(box);
+      start();
+    } },
+  { id: 'gif-maker', cat: 'Images', name: 'GIF Maker from Images', desc: 'Turn a set of images into a looping animated GIF.', page: 'gif-maker', run: (b) => {
+      const file = el('input', { type: 'file', accept: 'image/*', multiple: '' });
+      b.append(el('label', {}, 'Images (2–30, in order)'), file);
+      const widthSel = b5Select(b, 'GIF width', [['320', '320 px'], ['480', '480 px'], ['240', '240 px']], '320');
+      const fps = b17Num(b, 'Frames per second', 5);
+      const out = el('output', {}, 'Pick images in the order they should play. Colours are reduced to a 256-colour palette, so photos may look slightly grainy — flat graphics and screenshots look best.');
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const files = [...(file.files || [])].slice(0, 30);
+        if (files.length < 2) { out.textContent = 'Please pick at least 2 images.'; return; }
+        out.textContent = 'Building your GIF…';
+        const w = num(widthSel.value, 320);
+        const first = await createImageBitmap(files[0]);
+        const h = Math.max(1, Math.round(w * first.height / first.width));
+        const frames = [];
+        for (const f of files) {
+          const bmp = f === files[0] ? first : await createImageBitmap(f);
+          const canvas = b5Canvas(w, h), ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+          b16DrawCover(ctx, bmp, w, h);
+          const data = ctx.getImageData(0, 0, w, h).data;
+          const indices = new Uint8Array(w * h);
+          for (let i = 0; i < w * h; i++) indices[i] = b17Rgb332(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+          frames.push(indices);
+        }
+        const delayCs = Math.max(2, Math.round(100 / Math.max(1, num(fps.value, 5))));
+        const gif = b17GifEncode(frames, w, h, delayCs);
+        const blob = new Blob([gif], { type: 'image/gif' });
+        download(blob, 'animated.gif');
+        const img = el('img', { class: 'preview', alt: 'Your animated GIF' }); img.style.maxWidth = '100%';
+        img.src = URL.createObjectURL(blob);
+        b.append(img);
+        out.textContent = 'Done: ' + w + '×' + h + ' GIF, ' + frames.length + ' frames, ' +
+          (blob.size / 1024).toFixed(0) + ' KB, looping forever.';
+      } }, 'Make GIF & download'), out);
+    } },
+  { id: 'binaural-beats-generator', cat: 'Creator', name: 'Binaural Beats Generator', desc: 'Two slightly different tones for headphones, left and right.', page: 'binaural-beats-generator', run: (b) => {
+      const base = b17Num(b, 'Base frequency (Hz)', 200);
+      const beat = b5Select(b, 'Beat frequency', [['2', '2 Hz — delta (deep rest)'], ['6', '6 Hz — theta (relaxation)'],
+        ['10', '10 Hz — alpha (calm focus)'], ['18', '18 Hz — beta (alertness)'], ['40', '40 Hz — gamma']], '10');
+      const volume = b5Field(b, 'Volume', { type: 'range', min: '1', max: '50', value: '12' });
+      const out = b8Out(b);
+      let nodes = null;
+      const describe = () => {
+        const r = b17Binaural(num(base.value, 200), num(beat.value, 10));
+        out.textContent = 'Left ear: ' + b6Fmt(r.left, 1) + ' Hz · Right ear: ' + b6Fmt(r.right, 1) +
+          ' Hz · Perceived beat: ' + r.beat + ' Hz.\nUse headphones — speakers mix the tones and the effect disappears. ' +
+          'This is a sound generator, not a medical treatment; stop if it feels uncomfortable and keep the volume low.';
+      };
+      b6Listen([base, beat], describe); describe();
+      b.append(el('button', { class: 'primary', type: 'button', onclick: (e) => {
+        if (nodes) { nodes.forEach((n) => { try { n.stop(); } catch (err) {} }); nodes = null; e.target.textContent = 'Play'; return; }
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const r = b17Binaural(num(base.value, 200), num(beat.value, 10));
+        const gain = ctx.createGain(); gain.gain.value = num(volume.value, 12) / 100;
+        gain.connect(ctx.destination);
+        nodes = [r.left, r.right].map((freq, i) => {
+          const osc = ctx.createOscillator(); osc.frequency.value = freq;
+          if (ctx.createStereoPanner) {
+            const pan = ctx.createStereoPanner(); pan.pan.value = i === 0 ? -1 : 1;
+            osc.connect(pan); pan.connect(gain);
+          } else osc.connect(gain);
+          osc.start(); return osc;
+        });
+        e.target.textContent = 'Stop';
+      } }, 'Play'), out);
+    } },
+  { id: 'audio-file-size-calculator', cat: 'Creator', name: 'Audio File Size Calculator', desc: 'MP3/AAC and WAV file size from bitrate and duration.', page: 'audio-file-size-calculator', run: (b) => {
+      const minutes = b17Num(b, 'Duration (minutes)', 4);
+      const kbps = b5Select(b, 'Compressed bitrate', [['64', '64 kbps — voice/podcast'], ['128', '128 kbps — standard MP3'],
+        ['192', '192 kbps — high quality'], ['256', '256 kbps — AAC'], ['320', '320 kbps — max MP3']], '128');
+      const wav = b5Select(b, 'WAV format', [['44100,16,2', '44.1 kHz / 16-bit / stereo (CD)'],
+        ['48000,24,2', '48 kHz / 24-bit / stereo'], ['44100,16,1', '44.1 kHz / 16-bit / mono']], '44100,16,2');
+      b17Calc(b, [minutes, kbps, wav], (out) => {
+        const c = b17AudioSize(num(kbps.value), num(minutes.value));
+        const p = wav.value.split(',').map(Number);
+        const w = b17WavSize(p[0], p[1], p[2], num(minutes.value));
+        out.textContent = 'Compressed at ' + kbps.value + ' kbps: about ' + b6Fmt(c.megabytes, 2) + ' MB (' +
+          b6Fmt(c.mebibytes, 2) + ' MiB)\nUncompressed WAV: about ' + b6Fmt(w.megabytes, 1) + ' MB (' +
+          b6Fmt(w.mebibytes, 1) + ' MiB)\n' +
+          'Per hour that is roughly ' + b6Fmt(b17AudioSize(num(kbps.value), 60).megabytes, 0) + ' MB compressed vs ' +
+          b6Fmt(b17WavSize(p[0], p[1], p[2], 60).megabytes, 0) + ' MB WAV. Actual MP3/AAC sizes vary slightly with tags and variable bitrate.';
+      });
+    } },
+  { id: 'facebook-cover-maker', cat: 'Creator', name: 'Facebook Cover Maker', desc: '1640×924 Facebook page/profile cover image.', page: 'facebook-cover-maker', run: (b) =>
+      b17CoverTool(b, { w: 1640, h: 924, titleLabel: 'Page or profile name', title: 'Your Page',
+        subtitleLabel: 'Tagline', subtitle: 'Welcome to our page', filename: 'facebook-cover.png',
+        button: 'Make cover & download',
+        note: 'Exports at 1640×924 (Facebook\u2019s recommended cover size). Keep important text near the centre — the profile picture overlaps the bottom-left on desktop.',
+        doneNote: 'Upload it from your Facebook page or profile cover photo option.' }) },
+  { id: 'linkedin-banner-maker', cat: 'Creator', name: 'LinkedIn Banner Maker', desc: '1584×396 LinkedIn profile background banner.', page: 'linkedin-banner-maker', run: (b) =>
+      b17CoverTool(b, { w: 1584, h: 396, titleLabel: 'Headline text', title: 'Your Name — Your Role',
+        subtitleLabel: 'Skills or tagline', subtitle: 'Skills · Projects · Experience', filename: 'linkedin-banner.png',
+        button: 'Make banner & download',
+        note: 'Exports at 1584×396 (LinkedIn\u2019s recommended banner size). Your profile photo overlaps the bottom-left, so keep text centred or right.',
+        doneNote: 'Upload it on LinkedIn under your profile background photo.' }) },
+  { id: 'podcast-cover-maker', cat: 'Creator', name: 'Podcast Cover Maker', desc: '3000×3000 podcast artwork for Spotify and Apple Podcasts.', page: 'podcast-cover-maker', run: (b) =>
+      b17CoverTool(b, { w: 3000, h: 3000, titleLabel: 'Podcast title', title: 'Your Podcast',
+        subtitleLabel: 'Host line', subtitle: 'with Your Name', filename: 'podcast-cover.png',
+        button: 'Make cover & download',
+        note: 'Exports at 3000×3000, the size Spotify and Apple Podcasts ask for. Keep the title short — it must stay readable as a tiny thumbnail.',
+        doneNote: 'Upload it in your podcast host\u2019s artwork settings.' }) },
+  { id: 'id-photo-sheet-maker', cat: 'Images', name: 'ID Photo Sheet Maker', desc: 'Tile passport/ID photos on an A4 or 4×6 sheet to print.', page: 'id-photo-sheet-maker', run: (b) => {
+      const file = b5ImageInput(b, 'ID photo image');
+      const sheet = b5Select(b, 'Sheet size', [['2480x3508', 'A4 at 300 DPI (2480×3508)'],
+        ['1200x1800', '4×6 inch at 300 DPI (1200×1800)']], '1200x1800');
+      const photo = b5Select(b, 'Photo size', [['413x531', '35×45 mm (India passport/ID)'],
+        ['600x600', '2×2 inch (US passport)'], ['295x413', '25×35 mm']], '413x531');
+      const out = el('output', {}, 'Your photo is centre-cropped to the ID size and tiled on the sheet with cutting gaps. Print at 100% scale (actual size), not "fit to page".');
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        if (!file.files[0]) { out.textContent = 'Please pick your ID photo first.'; return; }
+        const [sw, sh] = sheet.value.split('x').map(Number);
+        const [pw, ph] = photo.value.split('x').map(Number);
+        const layout = b17SheetLayout(sw, sh, pw, ph, 60, 30);
+        const bmp = await createImageBitmap(file.files[0]);
+        const crop = b17CoverCrop(bmp.width, bmp.height, pw, ph);
+        const canvas = b5Canvas(sw, sh), ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, sw, sh);
+        for (let r = 0; r < layout.rows; r++) for (let c = 0; c < layout.cols; c++) {
+          const x = layout.startX + c * (pw + 30), y = layout.startY + r * (ph + 30);
+          ctx.drawImage(bmp, crop.x, crop.y, crop.w, crop.h, x, y, pw, ph);
+          ctx.strokeStyle = '#cccccc'; ctx.strokeRect(x, y, pw, ph);
+        }
+        b17CanvasDownload(b, canvas, 'id-photo-sheet.png', out,
+          'Done: ' + layout.count + ' photos (' + layout.cols + '×' + layout.rows + ') on one sheet. Print at 100% and cut along the grey lines.');
+      } }, 'Make sheet & download'), out);
+    } },
+  { id: 'shipping-label-maker', cat: 'Business', name: 'Shipping Label Maker', desc: 'Printable parcel label with from/to addresses and order ID.', page: 'shipping-label-maker', run: (b) => {
+      const from = b17Area(b, 'From (sender name, address, phone)', 3, '', 'Your Store\nMG Road, Bengaluru 560001\nPhone: 98XXXXXXXX');
+      const to = b17Area(b, 'To (receiver name, address, phone)', 3, '', 'Customer Name\nHouse 12, Sector 5, Delhi 110001\nPhone: 98XXXXXXXX');
+      const order = b17Text(b, 'Order / AWB number', 'ORD-1001', 'ORD-1001');
+      const note = b17Text(b, 'Handling note (optional)', 'FRAGILE — handle with care', 'FRAGILE');
+      const out = el('output', {}, 'Creates a 1200×800 label image to print and paste on the parcel. This is your own address label — courier companies may still require their official AWB label.');
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        const canvas = b5Canvas(1200, 800), ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1200, 800);
+        ctx.strokeStyle = '#111111'; ctx.lineWidth = 6; ctx.strokeRect(20, 20, 1160, 760);
+        ctx.fillStyle = '#111111'; ctx.textAlign = 'left';
+        ctx.font = '700 34px system-ui, sans-serif'; ctx.fillText('FROM:', 60, 90);
+        ctx.font = '400 32px system-ui, sans-serif';
+        from.value.split(/\r?\n/).slice(0, 3).forEach((l, i) => ctx.fillText(l, 60, 140 + i * 42, 1080));
+        ctx.beginPath(); ctx.moveTo(40, 290); ctx.lineTo(1160, 290); ctx.lineWidth = 3; ctx.stroke();
+        ctx.font = '700 40px system-ui, sans-serif'; ctx.fillText('TO:', 60, 360);
+        ctx.font = '600 44px system-ui, sans-serif';
+        to.value.split(/\r?\n/).slice(0, 3).forEach((l, i) => ctx.fillText(l, 60, 425 + i * 54, 1080));
+        ctx.font = '700 40px system-ui, sans-serif';
+        ctx.fillText(order.value || '', 60, 650, 700);
+        if (note.value) { ctx.fillStyle = '#b00020'; ctx.fillText(note.value, 60, 720, 1080); }
+        b17CanvasDownload(b, canvas, 'shipping-label.png', out, 'Done: shipping label downloaded. Print it and paste it flat on the parcel.');
+      } }, 'Make label & download'), out);
+    } },
+  { id: 'coupon-maker', cat: 'Business', name: 'Coupon Maker', desc: 'Discount coupon image with code and expiry date.', page: 'coupon-maker', run: (b) => {
+      const shop = b17Text(b, 'Shop / brand name', 'Your Store', 'Your Store');
+      const offer = b17Text(b, 'Offer', '20% OFF', '20% OFF');
+      const detail = b17Text(b, 'Detail line', 'On all orders above Rs. 999', '');
+      const code = b17Text(b, 'Coupon code', 'SAVE20', 'SAVE20');
+      const expiry = b5Field(b, 'Valid until', { type: 'date', value: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10) });
+      const colour = b5Field(b, 'Coupon colour', { type: 'color', value: '#b45309' });
+      const out = el('output', {}, 'Creates a 1200×600 coupon image for WhatsApp, Instagram or print. The code is just text on the image — set the same code up in your store so it actually works at checkout.');
+      b.append(el('button', { type: 'button', onclick: () => { code.value = b17Code(b17Rand, 8); } }, 'Random code'),
+      el('button', { class: 'primary', type: 'button', onclick: () => {
+        const canvas = b5Canvas(1200, 600), ctx = canvas.getContext('2d');
+        ctx.fillStyle = colour.value; ctx.fillRect(0, 0, 1200, 600);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.setLineDash([18, 14]);
+        ctx.strokeRect(35, 35, 1130, 530); ctx.setLineDash([]);
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+        ctx.font = '600 44px system-ui, sans-serif'; ctx.fillText(shop.value || '', 600, 130, 1050);
+        ctx.font = '800 130px system-ui, sans-serif'; ctx.fillText(offer.value || '', 600, 290, 1050);
+        ctx.font = '500 40px system-ui, sans-serif'; ctx.fillText(detail.value || '', 600, 360, 1050);
+        ctx.font = '700 56px monospace'; ctx.fillText('Code: ' + (code.value || ''), 600, 460, 1050);
+        ctx.font = '400 34px system-ui, sans-serif';
+        ctx.fillText(expiry.value ? 'Valid until ' + expiry.value : '', 600, 525, 1050);
+        b17CanvasDownload(b, canvas, 'coupon.png', out, 'Done: coupon image downloaded. Share it with your customers.');
+      } }, 'Make coupon & download'), out);
+    } },
+  { id: 'event-ticket-maker', cat: 'Business', name: 'Event Ticket Maker', desc: 'Event ticket image with date, seat and serial number.', page: 'event-ticket-maker', run: (b) => {
+      const event = b17Text(b, 'Event name', 'Annual Day 2026', 'Annual Day 2026');
+      const when = b17Text(b, 'Date & time', '25 Dec 2026, 6:00 PM', '');
+      const venue = b17Text(b, 'Venue', 'Main Auditorium', '');
+      const seat = b17Text(b, 'Seat / entry', 'Row A · Seat 12', '');
+      const colour = b5Field(b, 'Ticket colour', { type: 'color', value: '#0f5257' });
+      const out = el('output', {}, 'Creates a 1400×600 ticket image with a random serial number. It is a printable design, not a secure ticket — for paid events, check serials against your own list at entry.');
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        const serial = b17Code(b17Rand, 10);
+        const canvas = b5Canvas(1400, 600), ctx = canvas.getContext('2d');
+        ctx.fillStyle = colour.value; ctx.fillRect(0, 0, 1400, 600);
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left';
+        ctx.font = '800 84px system-ui, sans-serif'; ctx.fillText(event.value || '', 70, 150, 900);
+        ctx.font = '500 46px system-ui, sans-serif';
+        ctx.fillText(when.value || '', 70, 240, 900);
+        ctx.fillText(venue.value || '', 70, 320, 900);
+        ctx.fillText(seat.value || '', 70, 400, 900);
+        ctx.setLineDash([12, 12]); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(1050, 30); ctx.lineTo(1050, 570); ctx.stroke(); ctx.setLineDash([]);
+        ctx.save(); ctx.translate(1225, 300); ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'center'; ctx.font = '700 52px monospace';
+        ctx.fillText(serial, 0, 18); ctx.restore();
+        ctx.font = '400 34px monospace'; ctx.fillText('Serial: ' + serial, 70, 520, 900);
+        b17CanvasDownload(b, canvas, 'event-ticket.png', out, 'Done: ticket downloaded with serial ' + serial + '. Note the serial in your entry list.');
+      } }, 'Make ticket & download'), out);
+    } },
+  { id: 'proforma-invoice-maker', cat: 'Business', name: 'Proforma Invoice Maker', desc: 'Proforma invoice with items, tax and payment terms.', page: 'proforma-invoice-maker', run: (b) => {
+      const seller = b17Text(b, 'Seller (your business)', 'Your Business, City', '');
+      const buyer = b17Text(b, 'Buyer', 'Customer Name, City', '');
+      const number = b17Text(b, 'Proforma number', 'PI-001', '');
+      const date = b5Field(b, 'Date', { type: 'date', value: new Date().toISOString().slice(0, 10) });
+      const valid = b5Field(b, 'Valid until', { type: 'date', value: new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10) });
+      const items = b17Area(b, 'Items, one per line: Name | quantity | rate', 5, '', 'LED Bulb 9W | 20 | 850\nInstallation | 1 | 3000');
+      const tax = b17Num(b, 'Tax % (0 if none)', 18);
+      const terms = b17Text(b, 'Payment terms', '50% advance, balance on delivery', '');
+      const out = b8Out(b);
+      const render = () => { out.textContent = b17Proforma({ seller: seller.value, buyer: buyer.value,
+        number: number.value, date: date.value, validUntil: valid.value,
+        items: b17ParseItems(items.value), taxPct: num(tax.value), terms: terms.value }); };
+      b6Listen([seller, buyer, number, date, valid, items, tax, terms], render); render();
+      b.append(copyBtn(() => out.textContent), b7DownloadText('proforma-invoice.txt', () => out.textContent), out);
+    } },
+  { id: 'purchase-order-maker', cat: 'Business', name: 'Purchase Order Maker', desc: 'Purchase order with supplier, items and delivery date.', page: 'purchase-order-maker', run: (b) => {
+      const buyer = b17Text(b, 'Buyer (your business)', 'Your Business, City', '');
+      const supplier = b17Text(b, 'Supplier', 'Supplier Name, City', '');
+      const number = b17Text(b, 'PO number', 'PO-001', '');
+      const date = b5Field(b, 'Date', { type: 'date', value: new Date().toISOString().slice(0, 10) });
+      const delivery = b5Field(b, 'Delivery expected by', { type: 'date', value: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10) });
+      const address = b17Text(b, 'Delivery address', 'Your address with PIN code', '');
+      const items = b17Area(b, 'Items, one per line: Name | quantity | rate', 5, '', 'A4 Paper Rim | 10 | 320\nPrinter Ink | 2 | 650');
+      const tax = b17Num(b, 'Tax % (0 if none)', 18);
+      const out = b8Out(b);
+      const render = () => { out.textContent = b17PurchaseOrder({ buyer: buyer.value, supplier: supplier.value,
+        number: number.value, date: date.value, deliveryBy: delivery.value, address: address.value,
+        items: b17ParseItems(items.value), taxPct: num(tax.value) }); };
+      b6Listen([buyer, supplier, number, date, delivery, address, items, tax], render); render();
+      b.append(copyBtn(() => out.textContent), b7DownloadText('purchase-order.txt', () => out.textContent), out);
+    } },
+  { id: 'offer-letter-generator', cat: 'Business', name: 'Offer Letter Generator', desc: 'Blank job offer letter template to review and issue.', page: 'offer-letter-generator', run: (b) => {
+      const company = b17Text(b, 'Company name', 'Your Company Pvt Ltd', '');
+      const candidate = b17Text(b, 'Candidate name', 'Candidate Name', '');
+      const role = b17Text(b, 'Job title', 'Sales Executive', '');
+      const ctc = b17Text(b, 'Annual CTC', 'Rs. 3,60,000 per annum', '');
+      const joining = b5Field(b, 'Joining date', { type: 'date', value: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10) });
+      const acceptBy = b5Field(b, 'Accept by', { type: 'date', value: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10) });
+      const signatory = b17Text(b, 'Signatory (name, title)', 'HR Manager', '');
+      const out = b8Out(b);
+      const render = () => { out.textContent = b17OfferLetter({ company: company.value, candidate: candidate.value,
+        role: role.value, ctc: ctc.value, joining: joining.value, acceptBy: acceptBy.value,
+        signatory: signatory.value, date: new Date().toISOString().slice(0, 10) }); };
+      b6Listen([company, candidate, role, ctc, joining, acceptBy, signatory], render); render();
+      b.append(copyBtn(() => out.textContent), b7DownloadText('offer-letter.txt', () => out.textContent), out);
+    } },
+  { id: 'age-difference-calculator', cat: 'Calculators', name: 'Age Difference Calculator', desc: 'Exact age gap between two people in years, months, days.', page: 'age-difference-calculator', run: (b) => {
+      const name1 = b17Text(b, 'First person', 'Person 1', '');
+      const dob1 = b5Field(b, 'First date of birth', { type: 'date', value: '2000-01-15' });
+      const name2 = b17Text(b, 'Second person', 'Person 2', '');
+      const dob2 = b5Field(b, 'Second date of birth', { type: 'date', value: '2003-06-20' });
+      b17Calc(b, [name1, dob1, name2, dob2], (out) => {
+        const r = b17AgeDiff(dob1.value, dob2.value);
+        if (r.error) { out.textContent = r.error; return; }
+        if (r.same) { out.textContent = 'Both were born on the same day — no age difference.'; return; }
+        const older = r.firstIsOlder ? name1.value : name2.value;
+        const younger = r.firstIsOlder ? name2.value : name1.value;
+        out.textContent = older + ' is older than ' + younger + ' by:\n' +
+          r.years + ' years, ' + r.months + ' months and ' + r.days + ' days\n' +
+          '= ' + b6Fmt(r.totalDays, 0) + ' days (' + b6Fmt(r.totalWeeks, 0) + ' weeks, about ' +
+          b6Fmt(r.approxYears, 2) + ' years).';
+      });
+    } },
+  { id: 'zodiac-sign-finder', cat: 'Calculators', name: 'Zodiac Sign Finder', desc: 'Sun sign, element and traits from a birth date.', page: 'zodiac-sign-finder', run: (b) => {
+      const dob = b5Field(b, 'Date of birth', { type: 'date', value: '2000-08-15' });
+      b17Calc(b, [dob], (out) => {
+        const p = (dob.value || '').split('-').map(Number);
+        const r = b17Zodiac(p[1], p[2]);
+        if (r.error) { out.textContent = r.error; return; }
+        out.textContent = 'Your sun sign is ' + r.name + ' (' + r.element + ' sign).\n' + r.traits +
+          '\nDates near a sign boundary can fall in the neighbouring sign depending on birth year and time — treat this as a general guide, not a full birth chart.';
+      });
+    } },
+  { id: 'moon-phase-calculator', cat: 'Calculators', name: 'Moon Phase Calculator', desc: 'Moon phase, age and illumination for any date.', page: 'moon-phase-calculator', run: (b) => {
+      const date = b5Field(b, 'Date', { type: 'date', value: new Date().toISOString().slice(0, 10) });
+      b17Calc(b, [date], (out) => {
+        const r = b17MoonPhase(date.value);
+        if (r.error) { out.textContent = r.error; return; }
+        out.textContent = 'Moon phase: ' + r.name + '\nIllumination: ' + b6Fmt(r.illumination * 100, 1) +
+          '% of the disc lit\nMoon age: ' + b6Fmt(r.ageDays, 1) + ' days since new moon\n' +
+          'Next full moon in about ' + b6Fmt(r.daysToFull, 1) + ' days; next new moon in about ' +
+          b6Fmt(r.daysToNew, 1) + ' days.\nCalculated from the average 29.53-day lunar cycle, so exact timings can differ by a few hours.';
+      });
+    } },
+  { id: 'sunrise-sunset-calculator', cat: 'Calculators', name: 'Sunrise Sunset Calculator', desc: 'Sunrise, sunset and day length from date and coordinates.', page: 'sunrise-sunset-calculator', run: (b) => {
+      const city = b5Select(b, 'City preset', [['28.6139,77.2090,5.5', 'Delhi'], ['19.0760,72.8777,5.5', 'Mumbai'],
+        ['13.0827,80.2707,5.5', 'Chennai'], ['22.5726,88.3639,5.5', 'Kolkata'], ['12.9716,77.5946,5.5', 'Bengaluru'],
+        ['51.5074,-0.1278,0', 'London (UTC; +1 in summer)'], ['40.7128,-74.0060,-5', 'New York (EST; -4 in summer)'],
+        ['custom', 'Custom coordinates below']], '28.6139,77.2090,5.5');
+      const date = b5Field(b, 'Date', { type: 'date', value: new Date().toISOString().slice(0, 10) });
+      const lat = b17Num(b, 'Latitude', 28.6139);
+      const lon = b17Num(b, 'Longitude', 77.2090);
+      const tz = b17Num(b, 'Time zone offset from UTC (hours)', 5.5);
+      const out = b8Out(b);
+      const render = () => {
+        const r = b17SunTimes(date.value, num(lat.value), num(lon.value), num(tz.value));
+        if (r.error) { out.textContent = r.error; return; }
+        if (r.polar) { out.textContent = r.polar === 'day'
+          ? 'The sun does not set on this date at this latitude (polar day).'
+          : 'The sun does not rise on this date at this latitude (polar night).'; return; }
+        out.textContent = 'Sunrise: ' + b17FmtMinutes(r.sunriseMin) + '\nSunset: ' + b17FmtMinutes(r.sunsetMin) +
+          '\nSolar noon: ' + b17FmtMinutes(r.noonMin) + '\nDay length: ' +
+          Math.floor(r.dayLengthMin / 60) + ' h ' + Math.round(r.dayLengthMin % 60) + ' min\n' +
+          'Standard solar calculation for a flat horizon; hills, buildings and exact location shift real times by a few minutes. Adjust the UTC offset during daylight saving time.';
+      };
+      city.addEventListener('change', () => {
+        if (city.value !== 'custom') {
+          const p = city.value.split(',').map(Number);
+          lat.value = p[0]; lon.value = p[1]; tz.value = p[2];
+        }
+        render();
+      });
+      b6Listen([date, lat, lon, tz], render); render();
+      b.append(out);
+    } },
+  { id: 'world-clock', cat: 'Productivity', name: 'World Clock', desc: 'Current time in 12 major cities, updated every second.', page: 'world-clock', run: (b) => {
+      const out = b8Out(b);
+      const render = () => {
+        const now = new Date();
+        const lines = b17Zones.map(([city, zone]) => {
+          const time = new Intl.DateTimeFormat('en-IN', { timeZone: zone, hour: 'numeric',
+            minute: '2-digit', second: '2-digit', hour12: true }).format(now);
+          const day = new Intl.DateTimeFormat('en-IN', { timeZone: zone, weekday: 'short',
+            day: 'numeric', month: 'short' }).format(now);
+          return city + ': ' + time + ' (' + day + ')';
+        });
+        out.textContent = lines.join('\n') + '\n\nTimes use your device clock and each city\u2019s official time zone rules, including daylight saving.';
+      };
+      render();
+      const timer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.contains && !document.contains(out)) { clearInterval(timer); return; }
+        render();
+      }, 1000);
+    } },
+  { id: 'chess-clock', cat: 'Games', name: 'Chess Clock', desc: 'Two-player chess clock with increment and flag fall.', page: 'chess-clock', run: (b) => {
+      const minutes = b17Num(b, 'Minutes per player', 10);
+      const increment = b17Num(b, 'Increment per move (seconds)', 0);
+      const out = b8Out(b);
+      let times = [600000, 600000], active = -1, last = 0, timer = null, moves = [0, 0];
+      const fmt = (ms) => ms <= 0 ? '0:00 — flag!' : b17ClockFmt(ms);
+      const render = () => {
+        out.textContent = 'White: ' + fmt(times[0]) + ' (' + moves[0] + ' moves)' +
+          (active === 0 ? '  ◀ thinking' : '') + '\nBlack: ' + fmt(times[1]) + ' (' + moves[1] + ' moves)' +
+          (active === 1 ? '  ◀ thinking' : '') +
+          '\nTap your side after your move, like a real chess clock.';
+      };
+      const tick = () => {
+        const now = Date.now();
+        if (active >= 0) {
+          times[active] -= now - last;
+          if (times[active] <= 0) { times[active] = 0; active = -1; b17Beep(440, 600); clearInterval(timer); timer = null; }
+        }
+        last = now; render();
+      };
+      const press = (side) => {
+        if (times[0] <= 0 || times[1] <= 0) return;
+        if (active === -1 && moves[0] === 0 && moves[1] === 0 && side === 0) {
+          active = 0; last = Date.now();
+          if (!timer) timer = setInterval(tick, 100);
+          render(); return;
+        }
+        if (active !== side) return;
+        tick();
+        times[side] += num(increment.value) * 1000;
+        moves[side]++;
+        active = 1 - side; last = Date.now(); render();
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => press(0) }, 'White — moved'),
+        el('button', { class: 'primary', type: 'button', onclick: () => press(1) }, 'Black — moved'),
+        el('button', { type: 'button', onclick: () => {
+          times = [num(minutes.value, 10) * 60000, num(minutes.value, 10) * 60000];
+          active = -1; moves = [0, 0];
+          if (timer) { clearInterval(timer); timer = null; }
+          render();
+        } }, 'Reset clock'), out);
+      times = [num(minutes.value, 10) * 60000, num(minutes.value, 10) * 60000];
+      render();
+    } },
+  { id: 'tabata-timer', cat: 'Productivity', name: 'Tabata Timer', desc: 'Work/rest interval timer with sets and beeps.', page: 'tabata-timer', run: (b) => {
+      const work = b17Num(b, 'Work (seconds)', 20);
+      const rest = b17Num(b, 'Rest (seconds)', 10);
+      const rounds = b17Num(b, 'Rounds per set', 8);
+      const sets = b17Num(b, 'Sets', 1);
+      const setRest = b17Num(b, 'Rest between sets (seconds)', 60);
+      const out = b8Out(b);
+      let plan = null, startedAt = 0, elapsedBefore = 0, timer = null, lastPhase = -1;
+      const build = () => b17TabataPlan(Math.max(1, num(work.value, 20)), Math.max(0, num(rest.value, 10)),
+        Math.max(1, Math.round(num(rounds.value, 8))), Math.max(1, Math.round(num(sets.value, 1))),
+        Math.max(0, num(setRest.value, 60)));
+      const describe = () => {
+        const p = build();
+        out.textContent = 'Classic Tabata: 20 s work / 10 s rest × 8 rounds.\nYour plan: ' +
+          p.phases.filter((x) => x.label === 'Work').length + ' work intervals, total ' +
+          Math.floor(p.totalSec / 60) + ' min ' + Math.round(p.totalSec % 60) + ' s. Press Start when ready.';
+      };
+      const tick = () => {
+        const elapsed = elapsedBefore + (Date.now() - startedAt) / 1000;
+        const at = b17PhaseAt(plan, elapsed);
+        if (at.done) {
+          clearInterval(timer); timer = null; elapsedBefore = 0;
+          out.textContent = 'Workout complete. Well done!';
+          b17Beep(1320, 500); return;
+        }
+        if (at.index !== lastPhase) { lastPhase = at.index; b17Beep(at.phase.label === 'Work' ? 990 : 660, 250); }
+        out.textContent = at.phase.label.toUpperCase() + ' — ' + Math.ceil(at.remainingInPhase) + ' s\n' +
+          'Set ' + at.phase.set + ' · Round ' + at.phase.round + '\nTotal remaining: ' +
+          Math.floor(at.remainingTotal / 60) + ':' + String(Math.floor(at.remainingTotal % 60)).padStart(2, '0');
+      };
+      b6Listen([work, rest, rounds, sets, setRest], () => { if (!timer) describe(); });
+      describe();
+      b.append(el('button', { class: 'primary', type: 'button', onclick: (e) => {
+        if (timer) {
+          elapsedBefore += (Date.now() - startedAt) / 1000;
+          clearInterval(timer); timer = null; e.target.textContent = 'Resume'; return;
+        }
+        if (!elapsedBefore) { plan = build(); lastPhase = -1; }
+        startedAt = Date.now();
+        timer = setInterval(tick, 200); tick();
+        e.target.textContent = 'Pause';
+      } }, 'Start'),
+      el('button', { type: 'button', onclick: () => {
+        if (timer) clearInterval(timer); timer = null; elapsedBefore = 0; describe();
+      } }, 'Reset'), out);
+    } },
+  { id: 'coordinates-converter', cat: 'Calculators', name: 'Coordinates Converter', desc: 'Decimal degrees to DMS and back, for maps and GPS.', page: 'coordinates-converter', run: (b) => {
+      const lat = b17Num(b, 'Latitude (decimal, e.g. 28.6139)', 28.6139);
+      const lon = b17Num(b, 'Longitude (decimal, e.g. 77.2090)', 77.2090);
+      const dms = b17Text(b, 'Or DMS pair (e.g. 28° 36′ 50″ N, 77° 12′ 32″ E)', '', '28 36 50 N, 77 12 32 E');
+      b17Calc(b, [lat, lon, dms], (out) => {
+        const la = b17DecimalToDms(num(lat.value), true);
+        const lo = b17DecimalToDms(num(lon.value), false);
+        let text = 'Decimal: ' + b6Fmt(num(lat.value), 6) + ', ' + b6Fmt(num(lon.value), 6) +
+          '\nDMS: ' + la.text + ', ' + lo.text;
+        const m = dms.value.match(/(\d+(?:\.\d+)?)[^\dNSWE]+(\d+(?:\.\d+)?)[^\dNSWE]+(\d+(?:\.\d+)?)\s*([NS])\D+(\d+(?:\.\d+)?)[^\dNSWE]+(\d+(?:\.\d+)?)[^\dNSWE]+(\d+(?:\.\d+)?)\s*([EW])/i);
+        if (m) {
+          const dLat = b17DmsToDecimal(+m[1], +m[2], +m[3], m[4]);
+          const dLon = b17DmsToDecimal(+m[5], +m[6], +m[7], m[8]);
+          text += '\n\nYour DMS as decimal: ' + b6Fmt(dLat, 6) + ', ' + b6Fmt(dLon, 6) +
+            '\nPaste that pair into any maps app to see the point.';
+        } else if (dms.value.trim()) {
+          text += '\n\nCould not read that DMS pair — use the format: 28 36 50 N, 77 12 32 E';
+        }
+        out.textContent = text;
+      });
+    } },
+  { id: 'rent-split-calculator', cat: 'Calculators', name: 'Rent Split Calculator', desc: 'Split rent equally, by days stayed, or by income.', page: 'rent-split-calculator', run: (b) => {
+      const rent = b17Num(b, 'Total rent (Rs.)', 30000);
+      const mode = b5Select(b, 'Split method', [['equal', 'Equal shares'], ['days', 'By days stayed'],
+        ['income', 'By income']], 'equal');
+      const people = b17Area(b, 'People, one per line: Name | days stayed | monthly income', 4, '',
+        'Aarav | 30 | 60000\nMeera | 30 | 45000\nKabir | 15 | 30000');
+      b17Calc(b, [rent, mode, people], (out) => {
+        const parsed = people.value.split(/\r?\n/).map((line) => {
+          const p = line.split('|').map((x) => x.trim());
+          return { name: p[0] || '', days: num(p[1], 30), income: num(p[2], 0) };
+        }).filter((p) => p.name);
+        const r = b17RentSplit(num(rent.value), parsed, mode.value);
+        if (r.error) { out.textContent = r.error; return; }
+        out.textContent = r.shares.map((s) => s.name + ': Rs. ' + b6Fmt(s.share, 0)).join('\n') +
+          '\nTotal: Rs. ' + b6Fmt(r.total, 0) +
+          '\nShares are rounded to whole rupees and adjusted so they add up exactly.';
+      });
+    } },
+];
+TOOLS.push(...BATCH17);
+for (const t of BATCH17) SLUGS[t.id] = t.page;
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
