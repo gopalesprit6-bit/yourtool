@@ -3690,6 +3690,610 @@ const BATCH6 = [
 TOOLS.push(...BATCH6);
 for (const t of BATCH6) SLUGS[t.id] = t.page;
 
+// ---------- batch 7 tools ----------
+const b7Text = (b, label, placeholder, rows) => {
+  const t = el('textarea', { rows: String(rows || 6), placeholder: placeholder || '' });
+  b.append(el('label', {}, label), t);
+  return t;
+};
+const b7Emi = (p, annualRate, months) => {
+  const r = annualRate / 1200;
+  return r === 0 ? p / months : p * r * Math.pow(1 + r, months) / (Math.pow(1 + r, months) - 1);
+};
+const b7DownloadText = (name, getText) => el('button', {
+  type: 'button',
+  onclick: () => download(new Blob([getText()], { type: 'text/plain;charset=utf-8' }), name),
+}, 'Download as text file');
+
+const BATCH7 = [
+  { id: 'area-converter', cat: 'Calculators', name: 'Area Converter', desc: 'Convert square metres, acres, hectares, square feet and guntha.', page: 'area-converter', run: (b) => b6Converter(b, [
+      ['mm2', 'Square millimetres (mm²)', 0.000001], ['cm2', 'Square centimetres (cm²)', 0.0001], ['m2', 'Square metres (m²)', 1],
+      ['km2', 'Square kilometres (km²)', 1000000], ['ha', 'Hectares (ha)', 10000], ['acre', 'Acres', 4046.8564224],
+      ['guntha', 'Guntha (1 guntha = 101.17 m²)', 101.17141], ['ft2', 'Square feet (sq ft)', 0.09290304],
+      ['in2', 'Square inches (sq in)', 0.00064516], ['yd2', 'Square yards (sq yd)', 0.83612736],
+      ['mi2', 'Square miles (sq mi)', 2589988.110336]], 1, 'acre', 'ft2',
+      'Note: bigha and other local land units vary by state, so they are not included — check your local conversion before a land deal.') },
+  { id: 'volume-converter', cat: 'Calculators', name: 'Volume Converter', desc: 'Convert litres, millilitres, cups, gallons and cubic metres.', page: 'volume-converter', run: (b) => b6Converter(b, [
+      ['ml', 'Millilitres (ml)', 0.001], ['l', 'Litres (L)', 1], ['m3', 'Cubic metres (m³)', 1000],
+      ['tsp', 'Teaspoons (US)', 0.00492892], ['tbsp', 'Tablespoons (US)', 0.0147868], ['cup', 'Cups (US)', 0.236588],
+      ['floz', 'Fluid ounces (US)', 0.0295735], ['pint', 'Pints (US)', 0.473176], ['quart', 'Quarts (US)', 0.946353],
+      ['galus', 'Gallons (US)', 3.78541], ['galuk', 'Gallons (UK / imperial)', 4.54609],
+      ['ft3', 'Cubic feet (ft³)', 28.3168], ['in3', 'Cubic inches (in³)', 0.0163871]], 1, 'galus', 'l',
+      'US and UK gallons differ: a US gallon is about 3.785 litres, a UK gallon about 4.546 litres.') },
+  { id: 'time-converter', cat: 'Calculators', name: 'Time Converter', desc: 'Convert seconds, minutes, hours, days, weeks and years.', page: 'time-converter', run: (b) => b6Converter(b, [
+      ['ms', 'Milliseconds (ms)', 0.001], ['s', 'Seconds (s)', 1], ['min', 'Minutes (min)', 60], ['h', 'Hours (h)', 3600],
+      ['d', 'Days', 86400], ['wk', 'Weeks', 604800], ['mo', 'Months (average, 30.44 days)', 2629746],
+      ['yr', 'Years (365.25 days)', 31557600]], 1, 'd', 'h',
+      'Months and years use averages (a year = 365.25 days including leap years), so calendar dates can differ by a day or two.') },
+  { id: 'pressure-converter', cat: 'Calculators', name: 'Pressure Converter', desc: 'Convert bar, psi, atm, pascal and mmHg pressure units.', page: 'pressure-converter', run: (b) => b6Converter(b, [
+      ['pa', 'Pascal (Pa)', 1], ['kpa', 'Kilopascal (kPa)', 1000], ['bar', 'Bar', 100000], ['atm', 'Atmospheres (atm)', 101325],
+      ['psi', 'Pounds per sq inch (psi)', 6894.757], ['mmhg', 'Millimetres of mercury (mmHg)', 133.322],
+      ['inhg', 'Inches of mercury (inHg)', 3386.39], ['kgcm2', 'kgf per sq cm (kg/cm²)', 98066.5]], 32, 'psi', 'bar',
+      'Tyre pressure in India is often quoted in psi; 32 psi is about 2.21 bar.') },
+  { id: 'energy-converter', cat: 'Calculators', name: 'Energy Converter', desc: 'Convert joules, calories, kilowatt-hours and BTU.', page: 'energy-converter', run: (b) => b6Converter(b, [
+      ['j', 'Joules (J)', 1], ['kj', 'Kilojoules (kJ)', 1000], ['cal', 'Calories (cal)', 4.184],
+      ['kcal', 'Kilocalories (kcal, food Calories)', 4184], ['wh', 'Watt-hours (Wh)', 3600],
+      ['kwh', 'Kilowatt-hours (kWh, 1 unit)', 3600000], ['btu', 'BTU', 1055.06],
+      ['ftlb', 'Foot-pounds (ft·lb)', 1.35582]], 1, 'kwh', 'kj',
+      'One unit on your electricity bill is 1 kWh, which is 3,600 kJ of energy.') },
+  { id: 'angle-converter', cat: 'Calculators', name: 'Angle Converter', desc: 'Convert degrees, radians, gradians and arcminutes.', page: 'angle-converter', run: (b) => b6Converter(b, [
+      ['deg', 'Degrees (°)', 1], ['rad', 'Radians (rad)', 180 / Math.PI], ['grad', 'Gradians (gon)', 0.9],
+      ['arcmin', 'Arcminutes (′)', 1 / 60], ['arcsec', 'Arcseconds (″)', 1 / 3600], ['turn', 'Turns / revolutions', 360]], 180, 'deg', 'rad') },
+  { id: 'retirement-calculator', cat: 'Calculators', name: 'Retirement Calculator', desc: 'Estimate the corpus and monthly saving you need to retire.', page: 'retirement-calculator', run: (b) => {
+      const age = b5Field(b, 'Your current age', { type: 'number', value: '30', min: '18', max: '80' });
+      const retire = b5Field(b, 'Retirement age', { type: 'number', value: '60', min: '40', max: '90' });
+      const life = b5Field(b, 'Plan money until age', { type: 'number', value: '85', min: '60', max: '110' });
+      const expense = b5Field(b, 'Monthly expenses today (₹)', { type: 'number', value: '50000', min: '0' });
+      const infl = b5Field(b, 'Expected inflation (% per year)', { type: 'number', value: '6', step: '0.1' });
+      const ret = b5Field(b, 'Expected return on investments (% per year)', { type: 'number', value: '11', step: '0.1' });
+      const saved = b5Field(b, 'Already saved for retirement (₹)', { type: 'number', value: '0', min: '0' });
+      const out = el('output');
+      const render = () => {
+        const a = num(age.value), rAge = num(retire.value), lAge = num(life.value);
+        const e = num(expense.value), i = num(infl.value) / 100, r = num(ret.value) / 100, s = num(saved.value);
+        if (rAge <= a || lAge <= rAge || e <= 0) { out.textContent = 'Check the ages and expenses: retirement age must be above your age, and the plan age above retirement age.'; return; }
+        const yrs = rAge - a, yrsRet = lAge - rAge;
+        const monthlyAtRetire = e * Math.pow(1 + i, yrs);
+        const realRate = (1 + r) / (1 + i) - 1;
+        const annual = monthlyAtRetire * 12;
+        const corpus = Math.abs(realRate) < 0.0001 ? annual * yrsRet : annual * (1 - Math.pow(1 + realRate, -yrsRet)) / realRate;
+        const fvSaved = s * Math.pow(1 + r, yrs);
+        const gap = Math.max(0, corpus - fvSaved);
+        const mr = r / 12, months = yrs * 12;
+        const sip = gap === 0 ? 0 : mr === 0 ? gap / months : gap * mr / (Math.pow(1 + mr, months) - 1);
+        out.textContent = 'Monthly expenses at retirement (inflation-adjusted): ' + b6Money(monthlyAtRetire) + '\n' +
+          'Corpus needed at age ' + rAge + ' to last until ' + lAge + ': ' + b6Money(corpus) + '\n' +
+          'Your current savings could grow to: ' + b6Money(fvSaved) + '\n' +
+          (gap === 0 ? 'You are already on track on these assumptions.' : 'Monthly investment needed from now: ' + b6Money(sip)) +
+          '\n\nThis is an estimate, not financial advice. Returns and inflation are assumptions, not guarantees; review the plan every year.';
+      };
+      b6Listen([age, retire, life, expense, infl, ret, saved], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'nps-calculator', cat: 'Calculators', name: 'NPS Calculator', desc: 'Estimate your NPS corpus, lump sum and monthly pension.', page: 'nps-calculator', run: (b) => {
+      const monthly = b5Field(b, 'Monthly NPS contribution (₹)', { type: 'number', value: '5000', min: '0' });
+      const age = b5Field(b, 'Your current age', { type: 'number', value: '30', min: '18', max: '70' });
+      const exitAge = b5Field(b, 'Exit age', { type: 'number', value: '60', min: '50', max: '75' });
+      const ret = b5Field(b, 'Expected return (% per year)', { type: 'number', value: '10', step: '0.1' });
+      const annuityPct = b5Field(b, 'Share used to buy pension annuity (%)', { type: 'number', value: '40', min: '40', max: '100' });
+      const annuityRate = b5Field(b, 'Expected annuity rate (% per year)', { type: 'number', value: '7', step: '0.1' });
+      const out = el('output');
+      const render = () => {
+        const m = num(monthly.value), years = num(exitAge.value) - num(age.value);
+        const r = num(ret.value) / 1200, months = years * 12;
+        if (m <= 0 || years <= 0) { out.textContent = 'Enter a monthly contribution and an exit age above your current age.'; return; }
+        const corpus = r === 0 ? m * months : m * (Math.pow(1 + r, months) - 1) / r * (1 + r);
+        const pct = Math.min(100, Math.max(40, num(annuityPct.value, 40)));
+        const annuityAmt = corpus * pct / 100, lump = corpus - annuityAmt;
+        const pension = annuityAmt * num(annuityRate.value) / 100 / 12;
+        out.textContent = 'Total invested: ' + b6Money(m * months) + ' over ' + years + ' years\n' +
+          'Estimated corpus at exit: ' + b6Money(corpus) + '\n' +
+          'Lump sum you can withdraw (' + (100 - pct) + '%): ' + b6Money(lump) + '\n' +
+          'Used to buy annuity (' + pct + '%): ' + b6Money(annuityAmt) + '\n' +
+          'Estimated monthly pension: ' + b6Money(pension) +
+          '\n\nEstimate only. NPS returns are market-linked and rules can change; under current rules at normal exit at least 40% of the corpus must buy an annuity.';
+      };
+      b6Listen([monthly, age, exitAge, ret, annuityPct, annuityRate], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'tds-calculator', cat: 'Calculators', name: 'TDS Calculator', desc: 'Work out TDS to deduct and the net amount to pay.', page: 'tds-calculator', run: (b) => {
+      const amount = b5Field(b, 'Payment amount (₹)', { type: 'number', value: '100000', min: '0' });
+      const section = b5Select(b, 'Type of payment', [
+        ['1', 'Contractor / sub-contractor — individual or HUF (194C, 1%)'],
+        ['2', 'Contractor / sub-contractor — company or firm (194C, 2%)'],
+        ['10', 'Professional or technical fees (194J, 10%)'],
+        ['10', 'Rent of land, building or furniture (194I, 10%)'],
+        ['2', 'Rent of machinery or equipment (194I, 2%)'],
+        ['10', 'Interest other than on securities (194A, 10%)'],
+        ['2', 'Commission or brokerage (194H, 2%)'],
+        ['custom', 'Other — enter the rate myself'],
+      ]);
+      const rate = b5Field(b, 'TDS rate (%) — editable', { type: 'number', value: '1', step: '0.1', min: '0', max: '50' });
+      const out = el('output');
+      section.addEventListener('change', () => { if (section.value !== 'custom') rate.value = section.value; render(); });
+      const render = () => {
+        const amt = num(amount.value), r = num(rate.value);
+        if (amt <= 0 || r < 0) { out.textContent = 'Enter the payment amount and TDS rate.'; return; }
+        const tds = amt * r / 100;
+        out.textContent = 'Payment amount: ' + b6Money(amt) + '\nTDS at ' + r + '%: ' + b6Money(tds) +
+          '\nNet amount to pay: ' + b6Money(amt - tds) +
+          '\n\nRates are commonly used defaults and can change in the Budget; thresholds and exemptions also apply. Confirm the current rate and section before deducting — this tool does not file anything.';
+      };
+      b6Listen([amount, rate], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'car-loan-calculator', cat: 'Calculators', name: 'Car Loan Calculator', desc: 'Car loan EMI, total interest and on-road cost split.', page: 'car-loan-calculator', run: (b) => {
+      const price = b5Field(b, 'On-road price of the car (₹)', { type: 'number', value: '1000000', min: '0' });
+      const down = b5Field(b, 'Down payment (₹)', { type: 'number', value: '200000', min: '0' });
+      const rate = b5Field(b, 'Interest rate (% per year)', { type: 'number', value: '9', step: '0.1' });
+      const years = b5Field(b, 'Loan tenure (years)', { type: 'number', value: '5', step: '0.5', min: '1', max: '10' });
+      const out = el('output');
+      const render = () => {
+        const loan = num(price.value) - num(down.value), months = Math.round(num(years.value) * 12);
+        if (loan <= 0 || months <= 0) { out.textContent = 'The down payment must be less than the on-road price.'; return; }
+        const emi = b7Emi(loan, num(rate.value), months);
+        out.textContent = 'Loan amount: ' + b6Money(loan) + '\nMonthly EMI: ' + b6Money(emi) + ' for ' + months + ' months' +
+          '\nTotal interest: ' + b6Money(emi * months - loan) + '\nTotal you pay (down payment + EMIs): ' + b6Money(num(down.value) + emi * months) +
+          '\n\nProcessing fees, insurance renewals and prepayment charges are not included — check the loan agreement.';
+      };
+      b6Listen([price, down, rate, years], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'education-loan-calculator', cat: 'Calculators', name: 'Education Loan Calculator', desc: 'Education loan EMI including the moratorium period.', page: 'education-loan-calculator', run: (b) => {
+      const amount = b5Field(b, 'Loan amount (₹)', { type: 'number', value: '1000000', min: '0' });
+      const rate = b5Field(b, 'Interest rate (% per year)', { type: 'number', value: '11', step: '0.1' });
+      const moratorium = b5Field(b, 'Moratorium — course + grace period (months)', { type: 'number', value: '36', min: '0', max: '96' });
+      const years = b5Field(b, 'Repayment tenure after moratorium (years)', { type: 'number', value: '10', min: '1', max: '15' });
+      const payInterest = b5Select(b, 'Interest during moratorium', [['add', 'Added to the loan (capitalised)'], ['pay', 'Paid monthly by us']]);
+      const out = el('output');
+      const render = () => {
+        const p = num(amount.value), r = num(rate.value), mMonths = Math.round(num(moratorium.value)), months = Math.round(num(years.value) * 12);
+        if (p <= 0 || months <= 0) { out.textContent = 'Enter the loan amount and repayment tenure.'; return; }
+        const monthlyInterest = p * r / 1200;
+        const principal = payInterest.value === 'add' ? p * Math.pow(1 + r / 1200, mMonths) : p;
+        const emi = b7Emi(principal, r, months);
+        out.textContent = (payInterest.value === 'add'
+          ? 'Interest during moratorium is added to the loan, so repayment starts on ' + b6Money(principal) + '.\n'
+          : 'Interest to pay each month during moratorium: ' + b6Money(monthlyInterest) + ' (' + b6Money(monthlyInterest * mMonths) + ' in total).\n') +
+          'Monthly EMI after moratorium: ' + b6Money(emi) + ' for ' + months + ' months\n' +
+          'Total interest over the whole loan: ' + b6Money(emi * months - principal + (payInterest.value === 'add' ? principal - p : monthlyInterest * mMonths)) +
+          '\n\nThis assumes the full amount is disbursed at once; real loans disburse in parts, so actual interest is usually a little lower.';
+      };
+      b6Listen([amount, rate, moratorium, years, payInterest], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'one-rep-max-calculator', cat: 'Calculators', name: 'One Rep Max Calculator', desc: 'Estimate your 1RM from a weight and reps, with % chart.', page: 'one-rep-max-calculator', run: (b) => {
+      const weight = b5Field(b, 'Weight lifted (kg)', { type: 'number', value: '60', min: '1', step: '0.5' });
+      const reps = b5Field(b, 'Reps completed', { type: 'number', value: '8', min: '1', max: '30' });
+      const out = el('output');
+      const render = () => {
+        const w = num(weight.value), r = Math.round(num(reps.value));
+        if (w <= 0 || r < 1) { out.textContent = 'Enter the weight and reps.'; return; }
+        if (r > 15) { out.textContent = 'Estimates get unreliable above about 15 reps. Test with a heavier set of 3–10 reps for a better estimate.'; return; }
+        const epley = r === 1 ? w : w * (1 + r / 30);
+        const brzycki = r === 1 ? w : w * 36 / (37 - r);
+        const avg = (epley + brzycki) / 2;
+        const lines = ['Estimated one-rep max: ' + b6Fmt(avg, 1) + ' kg',
+          '(Epley formula: ' + b6Fmt(epley, 1) + ' kg · Brzycki formula: ' + b6Fmt(brzycki, 1) + ' kg)', '', 'Training weights:'];
+        for (const pct of [95, 90, 85, 80, 75, 70, 65, 60, 50]) lines.push('• ' + pct + '% — ' + b6Fmt(avg * pct / 100, 1) + ' kg');
+        lines.push('', 'An estimate for planning training, not a target to attempt without a spotter and good form.');
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([weight, reps], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'heart-rate-zones-calculator', cat: 'Calculators', name: 'Heart Rate Zones Calculator', desc: 'Your 5 training heart-rate zones from age and resting HR.', page: 'heart-rate-zones-calculator', run: (b) => {
+      const age = b5Field(b, 'Your age', { type: 'number', value: '30', min: '10', max: '100' });
+      const resting = b5Field(b, 'Resting heart rate (bpm, optional)', { type: 'number', placeholder: 'e.g. 65', min: '30', max: '120' });
+      const out = el('output');
+      const zones = [['Zone 1 — very light, warm-up and recovery', 50, 60], ['Zone 2 — light, easy aerobic base', 60, 70],
+        ['Zone 3 — moderate, aerobic fitness', 70, 80], ['Zone 4 — hard, threshold', 80, 90], ['Zone 5 — maximum effort, short bursts', 90, 100]];
+      const render = () => {
+        const a = num(age.value), rest = num(resting.value, NaN);
+        if (a < 10 || a > 100) { out.textContent = 'Enter your age.'; return; }
+        const maxHr = Math.round(208 - 0.7 * a);
+        const lines = ['Estimated maximum heart rate: ' + maxHr + ' bpm (Tanaka formula, 208 − 0.7 × age)'];
+        if (!isNaN(rest) && rest >= 30 && rest < maxHr) {
+          lines.push('Using the Karvonen method with your resting heart rate of ' + rest + ' bpm:');
+          for (const [name, lo, hi] of zones) lines.push('• ' + name + ': ' + Math.round(rest + (maxHr - rest) * lo / 100) + '–' + Math.round(rest + (maxHr - rest) * hi / 100) + ' bpm');
+        } else {
+          lines.push('Add your resting heart rate for personalised Karvonen zones. Percentage-of-max zones:');
+          for (const [name, lo, hi] of zones) lines.push('• ' + name + ': ' + Math.round(maxHr * lo / 100) + '–' + Math.round(maxHr * hi / 100) + ' bpm');
+        }
+        lines.push('', 'Estimates for training only. If you have a heart condition or take heart medication, ask your doctor before high-intensity training.');
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([age, resting], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'body-fat-calculator', cat: 'Calculators', name: 'Body Fat Calculator', desc: 'Estimate body fat % from waist, neck and height (US Navy).', page: 'body-fat-calculator', run: (b) => {
+      const sex = b5Select(b, 'Sex', [['male', 'Male'], ['female', 'Female']]);
+      const height = b5Field(b, 'Height (cm)', { type: 'number', value: '170', min: '100', max: '250' });
+      const waist = b5Field(b, 'Waist at navel level (cm)', { type: 'number', value: '85', min: '40', max: '250' });
+      const neck = b5Field(b, 'Neck circumference (cm)', { type: 'number', value: '38', min: '20', max: '80' });
+      const hip = b5Field(b, 'Hip circumference (cm, women only)', { type: 'number', value: '95', min: '40', max: '250' });
+      const out = el('output');
+      const render = () => {
+        const h = num(height.value), w = num(waist.value), n = num(neck.value), hp = num(hip.value);
+        const log10 = Math.log10;
+        let bf;
+        if (sex.value === 'male') {
+          if (w <= n || h <= 0) { out.textContent = 'Waist must be larger than neck. Measure both in centimetres.'; return; }
+          bf = 495 / (1.0324 - 0.19077 * log10(w - n) + 0.15456 * log10(h)) - 450;
+        } else {
+          if (w + hp <= n || h <= 0) { out.textContent = 'Check the measurements in centimetres.'; return; }
+          bf = 495 / (1.29579 - 0.35004 * log10(w + hp - n) + 0.22100 * log10(h)) - 450;
+        }
+        if (!isFinite(bf) || bf < 2 || bf > 70) { out.textContent = 'Those measurements give an unrealistic result — please re-measure carefully.'; return; }
+        const cat = sex.value === 'male'
+          ? (bf < 6 ? 'essential fat range' : bf < 14 ? 'athlete range' : bf < 18 ? 'fitness range' : bf < 25 ? 'average range' : 'above average range')
+          : (bf < 14 ? 'essential fat range' : bf < 21 ? 'athlete range' : bf < 25 ? 'fitness range' : bf < 32 ? 'average range' : 'above average range');
+        out.textContent = 'Estimated body fat: ' + bf.toFixed(1) + '% (' + cat + ')\n\n' +
+          'US Navy circumference method. It is a rough estimate — tape placement alone can shift it by a few percent — and it is not a medical measurement.';
+      };
+      b6Listen([sex, height, waist, neck, hip], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'days-until-calculator', cat: 'Calculators', name: 'Days Until Calculator', desc: 'How many days until a date — exam, birthday, trip or deadline.', page: 'days-until-calculator', run: (b) => {
+      const d = b5Field(b, 'Target date', { type: 'date' });
+      const label = b5Field(b, 'What is it? (optional)', { type: 'text', placeholder: 'e.g. GATE exam' });
+      const out = el('output');
+      const render = () => {
+        if (!d.value) { out.textContent = 'Pick a date to count down to.'; return; }
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const target = new Date(d.value + 'T00:00:00');
+        const days = Math.round((target - today) / 86400000);
+        const name = label.value.trim() || 'That date';
+        const nice = target.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        if (days === 0) out.textContent = name + ' is today (' + nice + ').';
+        else if (days > 0) out.textContent = days.toLocaleString('en-IN') + ' days until ' + name + ' (' + nice + ').\nThat is ' +
+          Math.floor(days / 7) + ' weeks and ' + (days % 7) + ' days, or about ' + (days / 30.44).toFixed(1) + ' months.';
+        else out.textContent = name + ' was ' + Math.abs(days).toLocaleString('en-IN') + ' days ago (' + nice + ').';
+      };
+      b6Listen([d, label], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'hours-calculator', cat: 'Calculators', name: 'Hours Calculator', desc: 'Hours between two times, minus breaks, with optional pay.', page: 'hours-calculator', run: (b) => {
+      const start = b5Field(b, 'Start time', { type: 'time', value: '09:00' });
+      const end = b5Field(b, 'End time', { type: 'time', value: '17:30' });
+      const brk = b5Field(b, 'Break time (minutes)', { type: 'number', value: '30', min: '0' });
+      const rate = b5Field(b, 'Hourly rate (₹, optional)', { type: 'number', placeholder: 'e.g. 300', min: '0' });
+      const out = el('output');
+      const mins = (v) => { const p = v.split(':'); return p.length === 2 ? (+p[0]) * 60 + (+p[1]) : NaN; };
+      const render = () => {
+        let diff = mins(end.value) - mins(start.value);
+        if (isNaN(diff)) { out.textContent = 'Enter a start and end time.'; return; }
+        let overnight = false;
+        if (diff < 0) { diff += 1440; overnight = true; }
+        const worked = diff - num(brk.value);
+        if (worked < 0) { out.textContent = 'The break is longer than the time between start and end.'; return; }
+        const hrs = worked / 60;
+        let text = 'Time worked: ' + Math.floor(worked / 60) + ' hours ' + (worked % 60) + ' minutes (' + hrs.toFixed(2) + ' hours)' +
+          (overnight ? '\n(End time is next day — night shift.)' : '');
+        if (num(rate.value) > 0) text += '\nPay at ₹' + num(rate.value) + '/hour: ' + b6Money(hrs * num(rate.value));
+        out.textContent = text;
+      };
+      b6Listen([start, end, brk, rate], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'week-number-calculator', cat: 'Calculators', name: 'Week Number Calculator', desc: 'ISO week number, day of year and days left for any date.', page: 'week-number-calculator', run: (b) => {
+      const d = b5Field(b, 'Date', { type: 'date' });
+      const out = el('output');
+      const isoWeek = (date) => {
+        const t = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+        const day = t.getUTCDay() || 7;
+        t.setUTCDate(t.getUTCDate() + 4 - day);
+        const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+        return { week: Math.ceil(((t - yearStart) / 86400000 + 1) / 7), year: t.getUTCFullYear() };
+      };
+      const render = () => {
+        const date = d.value ? new Date(d.value + 'T00:00:00') : new Date();
+        const { week, year } = isoWeek(date);
+        const start = new Date(date.getFullYear(), 0, 0);
+        const doy = Math.floor((date - start) / 86400000);
+        const leap = (date.getFullYear() % 4 === 0 && date.getFullYear() % 100 !== 0) || date.getFullYear() % 400 === 0;
+        const total = leap ? 366 : 365;
+        out.textContent = date.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+          '\nISO week: ' + week + ' of ' + year + ' (weeks start on Monday)\nDay of the year: ' + doy + ' of ' + total +
+          '\nDays left in the year after this date: ' + (total - doy);
+      };
+      b6Listen([d], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'camel-case-converter', cat: 'Text', name: 'camelCase Converter', desc: 'Convert text to camelCase and PascalCase for code.', page: 'camel-case-converter', run: (b) => {
+      const t = b7Text(b, 'Text', 'e.g. my first variable name', 4);
+      const out = el('output');
+      const words = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^A-Za-z0-9]+/).filter(Boolean);
+      const render = () => {
+        const w = words(t.value);
+        if (!w.length) { out.textContent = 'Type some text to convert.'; return; }
+        const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+        out.textContent = 'camelCase: ' + w[0].toLowerCase() + w.slice(1).map(cap).join('') +
+          '\nPascalCase: ' + w.map(cap).join('');
+      };
+      b6Listen([t], render);
+      b.append(out, copyBtn(() => out.textContent.split('\n')[0].replace('camelCase: ', '')));
+      render();
+    } },
+  { id: 'kebab-case-converter', cat: 'Text', name: 'kebab-case Converter', desc: 'Convert text to kebab-case for URLs and CSS classes.', page: 'kebab-case-converter', run: (b) => {
+      const t = b7Text(b, 'Text', 'e.g. My Blog Post Title', 4);
+      const out = el('output');
+      const render = () => {
+        const s = t.value.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        out.textContent = s || 'Type some text to convert.';
+      };
+      b6Listen([t], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'remove-blank-lines', cat: 'Text', name: 'Remove Blank Lines', desc: 'Delete empty lines from text, keeping the rest untouched.', page: 'remove-blank-lines', run: (b) => {
+      const t = b7Text(b, 'Text with blank lines', 'Paste your text…', 8);
+      const out = el('output');
+      const render = () => {
+        const lines = t.value.split('\n');
+        const kept = lines.filter((l) => l.trim() !== '');
+        out.textContent = t.value ? kept.join('\n') + '\n\n— Removed ' + (lines.length - kept.length) + ' blank line(s); ' + kept.length + ' line(s) kept.' : 'Paste text to remove its blank lines.';
+      };
+      b6Listen([t], render);
+      b.append(out, copyBtn(() => out.textContent.split('\n\n— Removed')[0]));
+      render();
+    } },
+  { id: 'add-line-numbers', cat: 'Text', name: 'Add Line Numbers', desc: 'Number every line of text, code or a list.', page: 'add-line-numbers', run: (b) => {
+      const t = b7Text(b, 'Text', 'Paste lines to number…', 8);
+      const style = b5Select(b, 'Number style', [['dot', '1. '], ['paren', '1) '], ['bracket', '[1] '], ['colon', '1: ']]);
+      const out = el('output');
+      const render = () => {
+        if (!t.value) { out.textContent = 'Paste text to add line numbers.'; return; }
+        const lines = t.value.split('\n');
+        const width = String(lines.length).length;
+        out.textContent = lines.map((l, i) => {
+          const n = String(i + 1).padStart(width, ' ');
+          const suffix = { dot: '. ', paren: ') ', colon: ': ' }[style.value];
+          return (style.value === 'bracket' ? '[' + n.trim() + '] ' : n + suffix) + l;
+        }).join('\n');
+      };
+      b6Listen([t, style], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'readability-score-calculator', cat: 'Text', name: 'Readability Score Calculator', desc: 'Flesch reading ease and grade level for your writing.', page: 'readability-score-calculator', run: (b) => {
+      const t = b7Text(b, 'Your text', 'Paste a paragraph or article…', 8);
+      const out = el('output');
+      const syllables = (word) => {
+        const w = word.toLowerCase().replace(/[^a-z]/g, '');
+        if (w.length <= 3) return w.length ? 1 : 0;
+        const groups = w.replace(/e$/, '').match(/[aeiouy]+/g);
+        return Math.max(1, groups ? groups.length : 1);
+      };
+      const render = () => {
+        const words = t.value.match(/[A-Za-z']+/g) || [];
+        const sentences = Math.max(1, (t.value.match(/[.!?]+/g) || []).length);
+        if (words.length < 10) { out.textContent = 'Paste at least a few sentences (10+ words) for a meaningful score.'; return; }
+        const syl = words.reduce((s, w) => s + syllables(w), 0);
+        const asl = words.length / sentences, asw = syl / words.length;
+        const ease = Math.max(0, Math.min(100, 206.835 - 1.015 * asl - 84.6 * asw));
+        const grade = 0.39 * asl + 11.8 * asw - 15.59;
+        const label = ease >= 80 ? 'very easy' : ease >= 70 ? 'easy' : ease >= 60 ? 'plain English' : ease >= 50 ? 'fairly difficult' : ease >= 30 ? 'difficult' : 'very difficult';
+        out.textContent = 'Flesch Reading Ease: ' + ease.toFixed(0) + ' (' + label + '; higher is easier)\n' +
+          'Flesch–Kincaid grade level: about ' + Math.max(0, grade).toFixed(1) + ' (US school grade)\n' +
+          'Words: ' + words.length + ' · Sentences: ' + sentences + ' · Average sentence: ' + asl.toFixed(1) + ' words\n\n' +
+          'Shorter sentences and simpler words raise the score. Syllables are estimated, so treat the score as a guide.';
+      };
+      b6Listen([t], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'rent-receipt-generator', cat: 'Business', name: 'Rent Receipt Generator', desc: 'Make a monthly rent receipt for HRA claims, ready to print.', page: 'rent-receipt-generator', run: (b) => {
+      const tenant = b5Field(b, 'Tenant name', { type: 'text', placeholder: 'e.g. Aarav Sharma' });
+      const landlord = b5Field(b, 'Landlord name', { type: 'text', placeholder: 'e.g. Meena Gupta' });
+      const address = b5Field(b, 'Property address', { type: 'text', placeholder: 'Flat, building, area, city, PIN' });
+      const amount = b5Field(b, 'Monthly rent (₹)', { type: 'number', value: '15000', min: '0' });
+      const month = b5Field(b, 'For the month', { type: 'month' });
+      const mode = b5Select(b, 'Payment mode', [['bank transfer', 'Bank transfer'], ['UPI', 'UPI'], ['cash', 'Cash'], ['cheque', 'Cheque']]);
+      const pan = b5Field(b, 'Landlord PAN (optional)', { type: 'text', placeholder: 'Only if your employer asks for it', maxlength: '10' });
+      const out = el('output');
+      const receipt = () => {
+        const amt = num(amount.value);
+        const m = month.value ? new Date(month.value + '-02T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : '[month]';
+        return 'RENT RECEIPT\n\n' +
+          'Received with thanks from ' + (tenant.value.trim() || '[tenant name]') + ' a sum of ₹' + amt.toLocaleString('en-IN') +
+          ' towards rent for the month of ' + m + ' for the property at ' + (address.value.trim() || '[property address]') +
+          ', paid by ' + mode.value + '.\n\n' +
+          'Landlord: ' + (landlord.value.trim() || '[landlord name]') +
+          (pan.value.trim() ? '\nLandlord PAN: ' + pan.value.trim().toUpperCase() : '') +
+          '\n\nSignature: ____________________\nDate: ____________________';
+      };
+      const render = () => { out.textContent = receipt() + '\n\nPrint this, get it signed by your landlord, and keep it with your HRA documents. Employers usually ask for the landlord PAN when yearly rent crosses ₹1,00,000 — confirm with your HR.'; };
+      b6Listen([tenant, landlord, address, amount, month, mode, pan], render);
+      b.append(out, copyBtn(receipt), b7DownloadText('rent-receipt.txt', receipt));
+      render();
+    } },
+  { id: 'salary-slip-generator', cat: 'Business', name: 'Salary Slip Generator', desc: 'Make a clean monthly salary slip from earnings and deductions.', page: 'salary-slip-generator', run: (b) => {
+      const company = b5Field(b, 'Company / employer name', { type: 'text', placeholder: 'e.g. Bright Traders' });
+      const employee = b5Field(b, 'Employee name', { type: 'text', placeholder: 'e.g. Aarav Sharma' });
+      const month = b5Field(b, 'For the month', { type: 'month' });
+      const basic = b5Field(b, 'Basic salary (₹)', { type: 'number', value: '30000', min: '0' });
+      const hra = b5Field(b, 'HRA (₹)', { type: 'number', value: '12000', min: '0' });
+      const other = b5Field(b, 'Other allowances (₹)', { type: 'number', value: '8000', min: '0' });
+      const pf = b5Field(b, 'Provident fund deduction (₹)', { type: 'number', value: '3600', min: '0' });
+      const tax = b5Field(b, 'TDS / tax deduction (₹)', { type: 'number', value: '0', min: '0' });
+      const otherDed = b5Field(b, 'Other deductions (₹)', { type: 'number', value: '0', min: '0' });
+      const out = el('output');
+      const slip = () => {
+        const gross = num(basic.value) + num(hra.value) + num(other.value);
+        const ded = num(pf.value) + num(tax.value) + num(otherDed.value);
+        const m = month.value ? new Date(month.value + '-02T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : '[month]';
+        const row = (k, v) => k.padEnd(28, ' ') + '₹' + Math.round(v).toLocaleString('en-IN');
+        return (company.value.trim() || '[Company]') + '\nSalary slip for ' + m + '\nEmployee: ' + (employee.value.trim() || '[employee name]') + '\n\n' +
+          'EARNINGS\n' + row('Basic salary', num(basic.value)) + '\n' + row('HRA', num(hra.value)) + '\n' + row('Other allowances', num(other.value)) +
+          '\n' + row('Gross salary', gross) + '\n\nDEDUCTIONS\n' + row('Provident fund', num(pf.value)) + '\n' + row('TDS / tax', num(tax.value)) +
+          '\n' + row('Other deductions', num(otherDed.value)) + '\n' + row('Total deductions', ded) +
+          '\n\n' + row('NET PAY', gross - ded);
+      };
+      const render = () => { out.textContent = slip() + '\n\nFor your own records or a small team. Banks and employers may ask for the official slip issued by the employer.'; };
+      b6Listen([company, employee, month, basic, hra, other, pf, tax, otherDed], render);
+      b.append(out, copyBtn(slip), b7DownloadText('salary-slip.txt', slip));
+      render();
+    } },
+  { id: 'whatsapp-link-generator', cat: 'Creator', name: 'WhatsApp Link Generator', desc: 'Create a wa.me chat link with a ready-made message.', page: 'whatsapp-link-generator', run: (b) => {
+      const phone = b5Field(b, 'WhatsApp number with country code', { type: 'tel', placeholder: 'e.g. 919876543210' });
+      const msg = b7Text(b, 'Pre-filled message (optional)', 'e.g. Hi, I want to know the price', 3);
+      const out = el('output');
+      const link = () => {
+        const digits = phone.value.replace(/\D/g, '');
+        if (digits.length < 10 || digits.length > 15) return '';
+        return 'https://wa.me/' + digits + (msg.value.trim() ? '?text=' + encodeURIComponent(msg.value.trim()) : '');
+      };
+      const render = () => {
+        const l = link();
+        out.textContent = l ? 'Your WhatsApp link:\n' + l + '\n\nAnyone tapping it opens a chat with this number; the message is pre-filled but they press send themselves.'
+          : 'Enter the number with country code, digits only — for India, 91 followed by the 10-digit number.';
+      };
+      b6Listen([phone, msg], render);
+      b.append(out, copyBtn(link), el('button', { type: 'button', onclick: () => { const l = link(); if (l) window.open(l, '_blank'); } }, 'Test the link'));
+      render();
+    } },
+  { id: 'upi-qr-generator', cat: 'Business', name: 'UPI QR Code Generator', desc: 'Make a UPI payment QR code for your shop or freelancing.', page: 'upi-qr-generator', run: (b) => {
+      const vpa = b5Field(b, 'Your UPI ID (VPA)', { type: 'text', placeholder: 'e.g. yourname@okhdfcbank' });
+      const name = b5Field(b, 'Payee name (shown in the payer app)', { type: 'text', placeholder: 'e.g. Bright Traders' });
+      const amount = b5Field(b, 'Fixed amount (₹, optional — leave blank to let payer type it)', { type: 'number', min: '0', step: '0.01' });
+      const note = b5Field(b, 'Note (optional)', { type: 'text', placeholder: 'e.g. Payment for order 12' });
+      const out = el('output', {}, 'Enter your UPI ID and tap Generate.');
+      const img = el('img', { class: 'preview', alt: 'UPI QR code' });
+      const upiString = () => {
+        const id = vpa.value.trim();
+        if (!/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(id)) return '';
+        let s = 'upi://pay?pa=' + encodeURIComponent(id) + '&pn=' + encodeURIComponent(name.value.trim() || 'Payee') + '&cu=INR';
+        if (num(amount.value) > 0) s += '&am=' + num(amount.value).toFixed(2);
+        if (note.value.trim()) s += '&tn=' + encodeURIComponent(note.value.trim());
+        return s;
+      };
+      const gen = el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const s = upiString();
+        if (!s) { out.textContent = 'That UPI ID does not look right. It should look like name@bank.'; return; }
+        out.textContent = 'Generating…';
+        try {
+          if (!window.QRCode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js');
+          img.src = await window.QRCode.toDataURL(s, { width: 512, margin: 2 });
+          out.textContent = 'Done. Test it with a ₹1 payment from another phone before printing. Right-click or long-press the QR code to save it.\nPayment string: ' + s;
+        } catch (e) { out.textContent = 'Could not load the QR library — check your connection and try again. Your UPI ID was not sent anywhere.'; }
+      } }, 'Generate UPI QR code');
+      b.append(gen, out, img, copyBtn(upiString));
+    } },
+  { id: 'gstin-validator', cat: 'Business', name: 'GSTIN Validator', desc: 'Check a GSTIN format and checksum digit instantly.', page: 'gstin-validator', run: (b) => {
+      const g = b5Field(b, 'GSTIN (15 characters)', { type: 'text', placeholder: 'e.g. 27AAPFU0939F1ZV', maxlength: '15' });
+      const out = el('output');
+      const checkDigit = (s) => {
+        const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        let factor = 1, sum = 0;
+        for (let i = 0; i < 14; i++) {
+          const p = factor * chars.indexOf(s[i]);
+          factor = factor === 1 ? 2 : 1;
+          sum += Math.floor(p / 36) + (p % 36);
+        }
+        return chars[(36 - (sum % 36)) % 36];
+      };
+      const render = () => {
+        const v = g.value.trim().toUpperCase();
+        if (!v) { out.textContent = 'Type a GSTIN to check it. Nothing is sent anywhere.'; return; }
+        if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(v)) {
+          out.textContent = '✗ Not a valid GSTIN format. A GSTIN is 15 characters: 2-digit state code, 10-character PAN, entity code, Z, and a check digit.';
+          return;
+        }
+        const expected = checkDigit(v);
+        out.textContent = expected === v[14]
+          ? '✓ Format and checksum are valid.\nState code: ' + v.slice(0, 2) + ' · PAN inside it: ' + v.slice(2, 12) + '\n\nThis only proves the number is well-formed. It does not confirm the registration is active — verify that on the official GST portal before paying a new supplier.'
+          : '✗ Checksum mismatch: the last character should be ' + expected + ', not ' + v[14] + '. The GSTIN was probably typed wrong.';
+      };
+      b6Listen([g], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'pan-validator', cat: 'Business', name: 'PAN Validator', desc: 'Check a PAN format and what its fourth letter means.', page: 'pan-validator', run: (b) => {
+      const p = b5Field(b, 'PAN (10 characters)', { type: 'text', placeholder: 'e.g. ABCPE1234F', maxlength: '10' });
+      const out = el('output');
+      const types = { P: 'individual person', C: 'company', H: 'Hindu Undivided Family (HUF)', F: 'firm or LLP', A: 'association of persons', T: 'trust', B: 'body of individuals', L: 'local authority', J: 'artificial juridical person', G: 'government' };
+      const render = () => {
+        const v = p.value.trim().toUpperCase();
+        if (!v) { out.textContent = 'Type a PAN to check its format. It stays in your browser — never share your PAN with strangers or unknown websites.'; return; }
+        if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v)) {
+          out.textContent = '✗ Not a valid PAN format. A PAN is 5 letters, 4 digits, then 1 letter — like ABCPE1234F.';
+          return;
+        }
+        const t = types[v[3]];
+        out.textContent = '✓ Format is valid.' + (t ? '\nThe fourth letter (' + v[3] + ') means the holder is a ' + t + '.' : '\nThe fourth letter (' + v[3] + ') is not a recognised holder type, so double-check it.') +
+          '\n\nFormat check only — it cannot confirm the PAN is real or active. Verify on the official income-tax portal when it matters, and never share your own PAN unnecessarily.';
+      };
+      b6Listen([p], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'reaction-time-test', cat: 'Games', name: 'Reaction Time Test', desc: 'How fast can you click when the box turns green?', page: 'reaction-time-test', run: (b) => {
+      const out = el('output', {}, 'Press Start, wait for green, then click as fast as you can.');
+      let state = 'idle', timer = null, startAt = 0, best = null, tries = 0;
+      const box = el('button', { type: 'button' }, 'Start');
+      box.style.cssText = 'display:block;width:100%;min-height:180px;font-size:1.4rem;border-radius:12px;cursor:pointer;background:#0f5257;color:#fff;border:0';
+      const setBox = (text, bg) => { box.textContent = text; box.style.background = bg; };
+      box.onclick = () => {
+        if (state === 'idle' || state === 'done') {
+          state = 'waiting';
+          setBox('Wait for green…', '#b3261e');
+          out.textContent = 'Wait for green, then click!';
+          timer = setTimeout(() => { state = 'ready'; startAt = performance.now(); setBox('Click!', '#1e7d32'); }, 1200 + Math.random() * 3000);
+        } else if (state === 'waiting') {
+          clearTimeout(timer); state = 'idle';
+          setBox('Too soon! Click to try again', '#0f5257');
+          out.textContent = 'You clicked before green. Try again.';
+        } else if (state === 'ready') {
+          const ms = Math.round(performance.now() - startAt);
+          tries++; best = best === null ? ms : Math.min(best, ms);
+          state = 'done';
+          setBox(ms + ' ms — click to go again', '#0f5257');
+          out.textContent = 'Reaction time: ' + ms + ' ms · Best of ' + tries + ': ' + best + ' ms\n' +
+            (ms < 200 ? 'Very fast — quicker than most people.' : ms < 280 ? 'Around the typical human range (roughly 200–300 ms).' : 'A little slow — focus and try again; sleep and practice help.');
+        }
+      };
+      b.append(box, out);
+    } },
+  { id: 'click-speed-test', cat: 'Games', name: 'Click Speed Test (CPS)', desc: 'Count your clicks per second in 5 or 10 seconds.', page: 'click-speed-test', run: (b) => {
+      const duration = b5Select(b, 'Test length', [['5', '5 seconds'], ['10', '10 seconds'], ['3', '3 seconds']]);
+      const out = el('output', {}, 'Click the big box to start. The timer starts on your first click.');
+      let clicks = 0, running = false, timer = null;
+      const box = el('button', { type: 'button' }, 'Click here to start');
+      box.style.cssText = 'display:block;width:100%;min-height:180px;font-size:1.4rem;border-radius:12px;cursor:pointer;background:#0f5257;color:#fff;border:0;user-select:none;-webkit-user-select:none;touch-action:manipulation';
+      box.onclick = () => {
+        if (!running) {
+          running = true; clicks = 0;
+          const secs = +duration.value;
+          timer = setTimeout(() => {
+            running = false;
+            const cps = clicks / secs;
+            box.textContent = clicks + ' clicks — click to retry';
+            out.textContent = 'You clicked ' + clicks + ' times in ' + secs + ' seconds = ' + cps.toFixed(1) + ' CPS (clicks per second).\n' +
+              (cps >= 10 ? 'Extremely fast — pro-gamer territory.' : cps >= 7 ? 'Fast clicking.' : cps >= 5 ? 'Around average.' : 'Keep practising — short, light clicks help.');
+          }, secs * 1000);
+        }
+        clicks++;
+        box.textContent = String(clicks);
+      };
+      duration.addEventListener('change', () => { if (timer) clearTimeout(timer); running = false; clicks = 0; box.textContent = 'Click here to start'; });
+      b.append(box, out);
+    } },
+];
+TOOLS.push(...BATCH7);
+for (const t of BATCH7) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
