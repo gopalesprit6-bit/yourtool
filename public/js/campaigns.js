@@ -15,7 +15,8 @@
 // Anything malformed is skipped silently: a broken campaign must
 // never leave an empty box or an error on a tool page. Every campaign
 // is labelled "Advertisement", has a close button (dismissing hides
-// it on that device for a week), and its link is rel="sponsored", as
+// it for a week, or only this visit when dismiss: 'session'),
+// and its link is rel="sponsored", as
 // search engines and honest advertising require. Campaigns render
 // above the footer, below the tool, so they never cover the tool.
 
@@ -70,6 +71,7 @@ export function normalizeCampaign(raw, today) {
     end,
     placement: PLACEMENTS.includes(raw.placement) ? raw.placement : 'both',
     frequency: FREQUENCIES.includes(raw.frequency) ? raw.frequency : 'always',
+    dismiss: raw.dismiss === 'session' ? 'session' : '',
     maxPerPage: Number.isFinite(raw.maxPerPage) && raw.maxPerPage > 0
       ? Math.floor(raw.maxPerPage)
       : 1,
@@ -127,9 +129,15 @@ function dismissKey(campaign) {
   return `${campaignKey(campaign)}_dismissed`;
 }
 
-// A visitor who closed the ad does not see it again for a week.
+// A visitor who closed the ad does not see it again for a week,
+// unless the campaign sets dismiss: 'session' (house ads), where
+// closing hides it only for the rest of this visit and any older
+// week-long dismissal is ignored.
 function notDismissed(campaign) {
   try {
+    if (campaign.dismiss === 'session') {
+      return !sessionStorage.getItem(`${dismissKey(campaign)}_session`);
+    }
     const until = Number(localStorage.getItem(dismissKey(campaign)) || 0);
     return !(until > Date.now());
   } catch {
@@ -139,7 +147,11 @@ function notDismissed(campaign) {
 
 function rememberDismissed(campaign) {
   try {
-    localStorage.setItem(dismissKey(campaign), String(Date.now() + 7 * 24 * 60 * 60 * 1000));
+    if (campaign.dismiss === 'session') {
+      sessionStorage.setItem(`${dismissKey(campaign)}_session`, '1');
+    } else {
+      localStorage.setItem(dismissKey(campaign), String(Date.now() + 7 * 24 * 60 * 60 * 1000));
+    }
   } catch {
     // Dismissal simply will not stick; the ad still closed now.
   }
