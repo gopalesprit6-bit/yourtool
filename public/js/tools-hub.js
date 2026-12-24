@@ -1794,6 +1794,603 @@ const BATCH3 = [
 TOOLS.push(...BATCH3);
 for (const t of BATCH3) SLUGS[t.id] = t.page;
 
+// ---------- batch 4 tools ----------
+function b4Canvas(w, h) { const c = el('canvas', { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) }); c.style.maxWidth = '100%'; c.style.height = 'auto'; c.style.borderRadius = '8px'; c.style.marginTop = '.6rem'; return c; }
+function b4Convert(b, accept, mime, ext, label) {
+  const f = el('input', { type: 'file', accept });
+  const out = el('output', {}, 'Pick an image to convert it to ' + label + '.');
+  const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+  b.append(el('label', {}, 'Image file'), f, el('button', { class: 'primary', type: 'button', onclick: async () => {
+    const file = f.files[0]; if (!file) { out.textContent = 'Please pick an image first.'; return; }
+    try {
+      const bmp = await createImageBitmap(file);
+      const canvas = b4Canvas(bmp.width, bmp.height);
+      const ctx = canvas.getContext('2d');
+      if (mime === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      ctx.drawImage(bmp, 0, 0);
+      canvas.toBlob((blob) => {
+        if (!blob) { out.textContent = 'Your browser could not create a ' + label + ' file from that image.'; return; }
+        download(blob, file.name.replace(/\.[^.]+$/, '') + '.' + ext);
+        img.src = URL.createObjectURL(blob);
+        out.textContent = `Done: ${bmp.width}×${bmp.height}px ${label}, ${(blob.size / 1024).toFixed(1)} KB. The file has downloaded.`;
+      }, mime, 0.92);
+    } catch (e) { out.textContent = 'Could not read that image: ' + e.message; }
+  } }, 'Convert to ' + label + ' & download'), out, img);
+}
+function b4TargetKb(b, targetKb) {
+  const f = el('input', { type: 'file', accept: 'image/*' });
+  const out = el('output', {}, 'Pick an image and it will be shrunk to under ' + targetKb + ' KB as a JPG.');
+  const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+  const blobOf = (canvas, q) => new Promise((res) => canvas.toBlob(res, 'image/jpeg', q));
+  b.append(el('label', {}, 'Image file'), f, el('button', { class: 'primary', type: 'button', onclick: async () => {
+    const file = f.files[0]; if (!file) { out.textContent = 'Please pick an image first.'; return; }
+    out.textContent = 'Shrinking your image…';
+    try {
+      const bmp = await createImageBitmap(file);
+      const limit = targetKb * 1024;
+      let scale = 1, best = null;
+      for (let attempt = 0; attempt < 8 && !best; attempt++) {
+        const canvas = b4Canvas(bmp.width * scale, bmp.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        let lo = 0.05, hi = 0.95, fit = null;
+        for (let i = 0; i < 9; i++) {
+          const q = (lo + hi) / 2;
+          const blob = await blobOf(canvas, q);
+          if (!blob) break;
+          if (blob.size <= limit) { fit = { blob, w: canvas.width, h: canvas.height, q }; lo = q; } else hi = q;
+        }
+        if (fit) best = fit; else scale *= 0.7;
+      }
+      if (!best) { out.textContent = 'That image could not be shrunk under ' + targetKb + ' KB without destroying it. Try cropping it first.'; return; }
+      download(best.blob, file.name.replace(/\.[^.]+$/, '') + '-' + targetKb + 'kb.jpg');
+      img.src = URL.createObjectURL(best.blob);
+      out.textContent = `Done: ${best.w}×${best.h}px JPG, ${(best.blob.size / 1024).toFixed(1)} KB (under ${targetKb} KB). Check the photo is still clear before submitting it.`;
+    } catch (e) { out.textContent = 'Could not process that image: ' + e.message; }
+  } }, 'Resize to ' + targetKb + ' KB & download'), out, img);
+}
+function b4Esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function b4Md5(input) {
+  const bytes = new TextEncoder().encode(input);
+  const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296));
+  const origLen = bytes.length;
+  const padded = new Uint8Array((((origLen + 9 + 63) >> 6) << 6));
+  padded.set(bytes); padded[origLen] = 0x80;
+  const dv = new DataView(padded.buffer);
+  dv.setUint32(padded.length - 8, (origLen * 8) >>> 0, true);
+  dv.setUint32(padded.length - 4, Math.floor(origLen / 536870912), true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const rot = (x, c) => (x << c) | (x >>> (32 - c));
+  for (let off = 0; off < padded.length; off += 64) {
+    const M = Array.from({ length: 16 }, (_, i) => dv.getUint32(off + i * 4, true));
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+      else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+      const tmp = D; D = C; C = B;
+      B = (B + rot((A + F + K[i] + M[g]) | 0, S[i])) | 0;
+      A = tmp;
+    }
+    a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+  }
+  return [a0, b0, c0, d0].map((n) => [0, 8, 16, 24].map((s) => ((n >>> s) & 255).toString(16).padStart(2, '0')).join('')).join('');
+}
+const BATCH4 = [
+  { id: 'jpg-to-png', cat: 'Images', name: 'JPG to PNG Converter', desc: 'Convert a JPG photo to a lossless PNG file.', page: 'jpg-to-png', run: (b) => b4Convert(b, 'image/jpeg,.jpg,.jpeg', 'image/png', 'png', 'PNG') },
+  { id: 'png-to-jpg', cat: 'Images', name: 'PNG to JPG Converter', desc: 'Convert PNG to a smaller JPG (white background).', page: 'png-to-jpg', run: (b) => b4Convert(b, 'image/png,.png', 'image/jpeg', 'jpg', 'JPG') },
+  { id: 'webp-to-png', cat: 'Images', name: 'WebP to PNG Converter', desc: 'Convert a WebP image to PNG for wider support.', page: 'webp-to-png', run: (b) => b4Convert(b, 'image/webp,.webp', 'image/png', 'png', 'PNG') },
+  { id: 'png-to-webp', cat: 'Images', name: 'PNG to WebP Converter', desc: 'Convert PNG to WebP for a much smaller file.', page: 'png-to-webp', run: (b) => b4Convert(b, 'image/png,.png', 'image/webp', 'webp', 'WebP') },
+  { id: 'resize-image-to-20kb', cat: 'Images', name: 'Resize Image to 20 KB', desc: 'Shrink a photo or signature under 20 KB for forms.', page: 'resize-image-to-20kb', run: (b) => b4TargetKb(b, 20) },
+  { id: 'resize-image-to-50kb', cat: 'Images', name: 'Resize Image to 50 KB', desc: 'Shrink a photo under 50 KB for online forms.', page: 'resize-image-to-50kb', run: (b) => b4TargetKb(b, 50) },
+  { id: 'resize-image-to-100kb', cat: 'Images', name: 'Resize Image to 100 KB', desc: 'Shrink a photo under 100 KB for uploads.', page: 'resize-image-to-100kb', run: (b) => b4TargetKb(b, 100) },
+  { id: 'add-text-to-image', cat: 'Images', name: 'Add Text to Image', desc: 'Write a caption or name on any photo.', page: 'add-text-to-image', run: (b) => {
+      const f = el('input', { type: 'file', accept: 'image/*' });
+      const text = el('input', { placeholder: 'Your text', value: 'Your text here' });
+      const size = el('input', { type: 'range', min: '2', max: '20', value: '7' });
+      const color = el('input', { type: 'color', value: '#ffffff' });
+      const pos = el('select', {}, '');
+      for (const [v, t] of [['bottom', 'Bottom'], ['center', 'Centre'], ['top', 'Top']]) pos.append(el('option', { value: v }, t));
+      const out = el('output', {}, 'Pick an image, type your text, then download.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      b.append(el('label', {}, 'Image'), f, el('label', {}, 'Text'), text, el('label', {}, 'Text size'), size,
+        el('label', {}, 'Text colour'), color, el('label', {}, 'Position'), pos,
+        el('button', { class: 'primary', type: 'button', onclick: async () => {
+          const file = f.files[0]; if (!file) { out.textContent = 'Please pick an image first.'; return; }
+          if (!text.value.trim()) { out.textContent = 'Type some text first.'; return; }
+          try {
+            const bmp = await createImageBitmap(file);
+            const canvas = b4Canvas(bmp.width, bmp.height);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(bmp, 0, 0);
+            const px = Math.max(12, Math.round(bmp.width * (+size.value) / 100));
+            ctx.font = 'bold ' + px + 'px Arial, sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            const y = pos.value === 'top' ? px : pos.value === 'center' ? bmp.height / 2 : bmp.height - px;
+            ctx.lineWidth = Math.max(2, px / 8); ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+            ctx.strokeText(text.value, bmp.width / 2, y, bmp.width * 0.94);
+            ctx.fillStyle = color.value;
+            ctx.fillText(text.value, bmp.width / 2, y, bmp.width * 0.94);
+            canvas.toBlob((blob) => { download(blob, file.name.replace(/\.[^.]+$/, '') + '-text.png'); img.src = URL.createObjectURL(blob); out.textContent = 'Done — your image with text has downloaded as a PNG.'; }, 'image/png');
+          } catch (e) { out.textContent = 'Could not process that image: ' + e.message; }
+        } }, 'Add text & download'), out, img);
+    } },
+  { id: 'youtube-thumbnail-maker', cat: 'Creator', name: 'YouTube Thumbnail Maker', desc: 'Make a 1280×720 thumbnail with big bold title text.', page: 'youtube-thumbnail-maker', run: (b) => {
+      const title = el('input', { placeholder: 'Video title', value: 'My New Video' });
+      const sub = el('input', { placeholder: 'Subtitle (optional)', value: '' });
+      const bg = el('input', { type: 'color', value: '#0f5257' });
+      const fg = el('input', { type: 'color', value: '#ffffff' });
+      const f = el('input', { type: 'file', accept: 'image/*' });
+      const canvas = b4Canvas(1280, 720);
+      const out = el('output', {}, 'Type a title — the preview updates as you type. A background photo is optional.');
+      const draw = async () => {
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = bg.value; ctx.fillRect(0, 0, 1280, 720);
+        const file = f.files[0];
+        if (file) {
+          try {
+            const bmp = await createImageBitmap(file);
+            const s = Math.max(1280 / bmp.width, 720 / bmp.height);
+            ctx.drawImage(bmp, (1280 - bmp.width * s) / 2, (720 - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
+            ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 0, 1280, 720);
+          } catch {}
+        }
+        ctx.fillStyle = fg.value; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const words = (title.value || 'My New Video').split(/\s+/);
+        const lines = []; let line = '';
+        ctx.font = 'bold 110px Arial, sans-serif';
+        for (const w of words) { if (ctx.measureText(line + ' ' + w).width > 1120 && line) { lines.push(line); line = w; } else line = line ? line + ' ' + w : w; }
+        if (line) lines.push(line);
+        const shown = lines.slice(0, 4);
+        shown.forEach((l, i) => {
+          const y = 360 + (i - (shown.length - 1) / 2) * 125 - (sub.value ? 40 : 0);
+          ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText(l, 640, y);
+          ctx.fillText(l, 640, y);
+        });
+        if (sub.value) { ctx.font = 'bold 54px Arial, sans-serif'; ctx.fillText(sub.value, 640, 360 + shown.length * 62 + 30); }
+      };
+      for (const i of [title, sub, bg, fg, f]) i.addEventListener('input', draw);
+      f.addEventListener('change', draw);
+      b.append(el('label', {}, 'Title'), title, el('label', {}, 'Subtitle'), sub,
+        el('label', {}, 'Background colour'), bg, el('label', {}, 'Text colour'), fg,
+        el('label', {}, 'Background photo (optional)'), f, canvas,
+        el('button', { class: 'primary', type: 'button', onclick: async () => { await draw(); canvas.toBlob((blob) => { download(blob, 'youtube-thumbnail.png'); out.textContent = 'Done — 1280×720 thumbnail downloaded. Upload it in YouTube Studio under Custom thumbnail.'; }, 'image/png'); } }, 'Download thumbnail (1280×720)'), out);
+      draw();
+    } },
+  { id: 'certificate-maker', cat: 'Creator', name: 'Certificate Maker', desc: 'Create a printable certificate with name and course.', page: 'certificate-maker', run: (b) => {
+      const name = el('input', { placeholder: 'Recipient name', value: 'Asha Sharma' });
+      const course = el('input', { placeholder: 'Achievement / course', value: 'for successfully completing the Web Design course' });
+      const issuer = el('input', { placeholder: 'Issued by', value: 'Your Institute' });
+      const date = el('input', { type: 'date' });
+      const canvas = b4Canvas(1600, 1131);
+      const out = el('output', {}, 'Fill the fields — the preview updates as you type.');
+      const draw = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fffdf5'; ctx.fillRect(0, 0, 1600, 1131);
+        ctx.strokeStyle = '#0f5257'; ctx.lineWidth = 10; ctx.strokeRect(40, 40, 1520, 1051);
+        ctx.lineWidth = 2; ctx.strokeRect(65, 65, 1470, 1001);
+        ctx.textAlign = 'center'; ctx.fillStyle = '#0f5257';
+        ctx.font = 'bold 84px Georgia, serif'; ctx.fillText('Certificate of Achievement', 800, 240);
+        ctx.fillStyle = '#444'; ctx.font = '40px Georgia, serif'; ctx.fillText('This certificate is proudly presented to', 800, 350);
+        ctx.fillStyle = '#111'; ctx.font = 'bold 96px Georgia, serif';
+        ctx.fillText(name.value || 'Recipient Name', 800, 500, 1400);
+        ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(350, 545); ctx.lineTo(1250, 545); ctx.stroke();
+        ctx.fillStyle = '#444'; ctx.font = '42px Georgia, serif';
+        ctx.fillText(course.value || '', 800, 640, 1350);
+        const d = date.value ? new Date(date.value + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+        ctx.font = '38px Georgia, serif';
+        ctx.fillText('Date: ' + d, 420, 900);
+        ctx.fillText(issuer.value || '', 1180, 900, 600);
+        ctx.strokeStyle = '#888'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(950, 855); ctx.lineTo(1410, 855); ctx.stroke();
+        ctx.font = '30px Georgia, serif'; ctx.fillStyle = '#666'; ctx.fillText('Signature', 1180, 950);
+      };
+      for (const i of [name, course, issuer, date]) i.addEventListener('input', draw);
+      b.append(el('label', {}, 'Recipient name'), name, el('label', {}, 'Achievement'), course,
+        el('label', {}, 'Issued by'), issuer, el('label', {}, 'Date'), date, canvas,
+        el('button', { class: 'primary', type: 'button', onclick: () => { draw(); canvas.toBlob((blob) => { download(blob, 'certificate.png'); out.textContent = 'Done — certificate downloaded as a PNG. Print it on A4 landscape for best results.'; }, 'image/png'); } }, 'Download certificate'), out);
+      draw();
+    } },
+  { id: 'emoji-picker', cat: 'Creator', name: 'Emoji Picker & Copier', desc: 'Search emojis and click to copy them anywhere.', page: 'emoji-picker', run: (b) => {
+      const EMOJI = [['😀','grinning smile happy'],['😂','laugh joy tears funny'],['🥰','love hearts smile'],['😍','heart eyes love'],['😎','cool sunglasses'],['🤔','thinking hmm'],['😴','sleep tired'],['😭','cry sad tears'],['😡','angry mad'],['🥳','party celebrate'],['👍','thumbs up yes good'],['👎','thumbs down no'],['🙏','pray thanks please namaste'],['👏','clap applause'],['🔥','fire hot trending'],['❤️','red heart love'],['💯','hundred perfect score'],['⭐','star'],['✨','sparkles shine'],['🎉','party popper celebrate'],['🎂','birthday cake'],['🎁','gift present'],['📚','books study'],['✏️','pencil write'],['💻','laptop computer code'],['📱','phone mobile'],['🎵','music note song'],['🎬','movie film clapper'],['⚽','football soccer'],['🏏','cricket bat ball'],['🚀','rocket launch'],['💡','idea bulb'],['✅','check tick done yes'],['❌','cross wrong no'],['⚠️','warning alert'],['📌','pin'],['📍','location pin place'],['🕐','clock time'],['📅','calendar date'],['💰','money bag'],['💸','money flying spend'],['🛒','shopping cart'],['🍕','pizza food'],['☕','coffee tea'],['🌧️','rain weather'],['☀️','sun sunny'],['🌙','moon night'],['🌸','flower blossom'],['🐶','dog puppy'],['🐱','cat kitten'],['🇮🇳','india flag'],['👋','wave hello hi'],['🤝','handshake deal'],['💪','muscle strong'],['🧠','brain mind'],['👀','eyes look'],['🗣️','speaking talk'],['📢','announcement loudspeaker'],['🔔','bell notification'],['🎯','target goal'],['🏆','trophy win'],['🥇','gold medal first'],['📈','chart growth up'],['📉','chart down'],['🔗','link'],['📷','camera photo'],['🎤','microphone sing'],['🎧','headphones music'],['❄️','snow cold'],['🌈','rainbow'],['⚡','lightning fast'],['💤','sleep zzz'],['🤗','hug'],['😇','angel innocent'],['🙈','see no evil monkey'],['💔','broken heart'],['🫶','heart hands love']];
+      const search = el('input', { placeholder: 'Search emojis, e.g. love, fire, study' });
+      const grid = el('div', { class: 'row' });
+      const out = el('output', {}, 'Click any emoji to copy it.');
+      const render = () => {
+        const q = search.value.trim().toLowerCase();
+        grid.textContent = '';
+        for (const [e, words] of EMOJI) {
+          if (q && !words.includes(q) && e !== q) continue;
+          const btn = el('button', { type: 'button', title: words, onclick: async () => {
+            try { await navigator.clipboard.writeText(e); out.textContent = 'Copied ' + e + ' — paste it anywhere.'; }
+            catch { out.textContent = 'Copy failed in this browser. Long-press the emoji to copy it manually: ' + e; }
+          } }, e);
+          btn.style.fontSize = '1.6rem'; btn.style.flex = '0 0 auto'; btn.style.minWidth = '3rem';
+          grid.append(btn);
+        }
+        if (!grid.children.length) out.textContent = 'No emoji matches that search. Try a simpler word.';
+      };
+      search.addEventListener('input', render);
+      b.append(el('label', {}, 'Search'), search, grid, out);
+      render();
+    } },
+  { id: 'meta-tag-generator', cat: 'Developer', name: 'Meta Tag Generator', desc: 'Generate title, description, Open Graph and Twitter tags.', page: 'meta-tag-generator', run: (b) => {
+      const fields = {};
+      const out = el('output');
+      for (const [key, label, ph] of [['title', 'Page title', 'My Page — My Site'], ['desc', 'Meta description', 'One or two sentences about the page.'], ['url', 'Page URL', 'https://example.com/page'], ['image', 'Share image URL (optional)', 'https://example.com/cover.jpg'], ['site', 'Site name (optional)', 'My Site']]) {
+        fields[key] = el('input', { placeholder: ph });
+        b.append(el('label', {}, label), fields[key]);
+      }
+      const gen = () => {
+        const t = b4Esc(fields.title.value || 'My Page'), d = b4Esc(fields.desc.value || ''), u = b4Esc(fields.url.value || ''), im = b4Esc(fields.image.value || ''), s = b4Esc(fields.site.value || '');
+        const lines = ['<title>' + t + '</title>', '<meta name="description" content="' + d + '">'];
+        if (u) lines.push('<link rel="canonical" href="' + u + '">');
+        lines.push('<meta property="og:title" content="' + t + '">', '<meta property="og:description" content="' + d + '">', '<meta property="og:type" content="website">');
+        if (u) lines.push('<meta property="og:url" content="' + u + '">');
+        if (im) lines.push('<meta property="og:image" content="' + im + '">');
+        if (s) lines.push('<meta property="og:site_name" content="' + s + '">');
+        lines.push('<meta name="twitter:card" content="' + (im ? 'summary_large_image' : 'summary') + '">', '<meta name="twitter:title" content="' + t + '">', '<meta name="twitter:description" content="' + d + '">');
+        if (im) lines.push('<meta name="twitter:image" content="' + im + '">');
+        out.textContent = lines.join('\n') + '\n\nPaste these inside the <head> of your page. Keep the description under about 160 characters (yours: ' + fields.desc.value.length + ').';
+      };
+      for (const i of Object.values(fields)) i.addEventListener('input', gen);
+      b.append(out, copyBtn(() => out.textContent.split('\n\nPaste')[0]));
+      gen();
+    } },
+  { id: 'robots-txt-generator', cat: 'Developer', name: 'Robots.txt Generator', desc: 'Build a robots.txt file for your website.', page: 'robots-txt-generator', run: (b) => {
+      const agent = el('select', {}, '');
+      for (const a of ['* (all search engines)', 'Googlebot', 'Bingbot', 'GPTBot', 'CCBot']) agent.append(el('option', { value: a.split(' ')[0] }, a));
+      const disallow = el('textarea', { rows: '4', placeholder: 'Paths to block, one per line\ne.g. /admin/\n/private/' });
+      const allow = el('textarea', { rows: '2', placeholder: 'Paths to allow, one per line (optional)' });
+      const sitemap = el('input', { placeholder: 'Sitemap URL (optional), e.g. https://example.com/sitemap.xml' });
+      const out = el('output');
+      const clean = (v) => v.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => s.startsWith('/') ? s : '/' + s);
+      const gen = () => {
+        const lines = ['User-agent: ' + (agent.value || '*')];
+        const dis = clean(disallow.value), al = clean(allow.value);
+        if (!dis.length) lines.push('Allow: /');
+        for (const p of al) lines.push('Allow: ' + p);
+        for (const p of dis) lines.push('Disallow: ' + p);
+        if (sitemap.value.trim()) lines.push('', 'Sitemap: ' + sitemap.value.trim());
+        out.textContent = lines.join('\n');
+      };
+      for (const i of [agent, disallow, allow, sitemap]) i.addEventListener('input', gen);
+      b.append(el('label', {}, 'Applies to'), agent, el('label', {}, 'Block these paths'), disallow,
+        el('label', {}, 'Allow these paths'), allow, el('label', {}, 'Sitemap'), sitemap, out,
+        copyBtn(() => out.textContent),
+        el('button', { type: 'button', onclick: () => download(new Blob([out.textContent + '\n'], { type: 'text/plain' }), 'robots.txt') }, 'Download robots.txt'));
+      gen();
+    } },
+  { id: 'sitemap-generator', cat: 'Developer', name: 'Sitemap Generator', desc: 'Turn a list of page URLs into a sitemap.xml file.', page: 'sitemap-generator', run: (b) => {
+      const urls = el('textarea', { rows: '8', placeholder: 'One full URL per line\nhttps://example.com/\nhttps://example.com/about' });
+      const freq = el('select', {}, '');
+      for (const f of ['weekly', 'daily', 'monthly', 'yearly', 'always', 'hourly', 'never']) freq.append(el('option', { value: f }, f));
+      const out = el('output', {}, 'Paste your page URLs, one per line.');
+      let xml = '';
+      b.append(el('label', {}, 'Page URLs'), urls, el('label', {}, 'Change frequency'), freq,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          const list = [...new Set(urls.value.split('\n').map((s) => s.trim()).filter(Boolean))];
+          const valid = list.filter((u) => /^https?:\/\/\S+$/.test(u));
+          if (!valid.length) { out.textContent = 'Add at least one full URL starting with https:// — one per line.'; xml = ''; return; }
+          const today = new Date().toISOString().slice(0, 10);
+          xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+            valid.map((u) => '  <url><loc>' + b4Esc(u) + '</loc><lastmod>' + today + '</lastmod><changefreq>' + freq.value + '</changefreq></url>').join('\n') +
+            '\n</urlset>\n';
+          out.textContent = xml + '\n' + valid.length + ' URL(s) included' + (list.length > valid.length ? '; ' + (list.length - valid.length) + ' line(s) skipped because they were not full URLs.' : '.') + ' Upload the file as sitemap.xml at your site root.';
+        } }, 'Generate sitemap'), out, copyBtn(() => xml),
+        el('button', { type: 'button', onclick: () => { if (xml) download(new Blob([xml], { type: 'application/xml' }), 'sitemap.xml'); else out.textContent = 'Generate the sitemap first, then download it.'; } }, 'Download sitemap.xml'));
+    } },
+  { id: 'gradient-generator', cat: 'Developer', name: 'CSS Gradient Generator', desc: 'Pick two colours and copy the CSS gradient code.', page: 'gradient-generator', run: (b) => {
+      const c1 = el('input', { type: 'color', value: '#0f5257' });
+      const c2 = el('input', { type: 'color', value: '#7fc4c4' });
+      const angle = el('input', { type: 'range', min: '0', max: '360', value: '90' });
+      const type = el('select', {}, '');
+      for (const [v, t] of [['linear', 'Linear'], ['radial', 'Radial']]) type.append(el('option', { value: v }, t));
+      const preview = el('div', { class: 'out' }, 'Preview');
+      preview.style.height = '120px'; preview.style.color = '#fff'; preview.style.textAlign = 'center';
+      const out = el('output');
+      const gen = () => {
+        const css = type.value !== 'radial'
+          ? `background: linear-gradient(${angle.value}deg, ${c1.value}, ${c2.value});`
+          : `background: radial-gradient(circle, ${c1.value}, ${c2.value});`;
+        preview.style.background = css.replace('background: ', '').replace(';', '');
+        out.textContent = css;
+      };
+      for (const i of [c1, c2, angle, type]) i.addEventListener('input', gen);
+      b.append(el('label', {}, 'First colour'), c1, el('label', {}, 'Second colour'), c2,
+        el('label', {}, 'Angle (linear only)'), angle, el('label', {}, 'Type'), type, preview, out, copyBtn(() => out.textContent));
+      gen();
+    } },
+  { id: 'box-shadow-generator', cat: 'Developer', name: 'CSS Box Shadow Generator', desc: 'Design a box shadow with sliders and copy the CSS.', page: 'box-shadow-generator', run: (b) => {
+      const sliders = {};
+      const previewWrap = el('div', { class: 'out' });
+      const box = el('div', {}, 'Preview box');
+      box.style.cssText = 'width:160px;height:100px;margin:30px auto;background:#fff;color:#111;border-radius:10px;display:flex;align-items:center;justify-content:center';
+      previewWrap.append(box);
+      const out = el('output');
+      for (const [key, label, min, max, val] of [['x', 'Horizontal offset (px)', -50, 50, 0], ['y', 'Vertical offset (px)', -50, 50, 8], ['blur', 'Blur (px)', 0, 80, 24], ['spread', 'Spread (px)', -20, 40, 0], ['opacity', 'Shadow opacity (%)', 0, 100, 25]]) {
+        sliders[key] = el('input', { type: 'range', min: String(min), max: String(max), value: String(val) });
+        b.append(el('label', {}, label), sliders[key]);
+      }
+      const color = el('input', { type: 'color', value: '#000000' });
+      const inset = el('input', { type: 'checkbox' });
+      const gen = () => {
+        const hex = color.value, r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), bl = parseInt(hex.slice(5, 7), 16);
+        const css = `box-shadow: ${inset.checked ? 'inset ' : ''}${sliders.x.value}px ${sliders.y.value}px ${sliders.blur.value}px ${sliders.spread.value}px rgba(${r}, ${g}, ${bl}, ${(sliders.opacity.value / 100).toFixed(2)});`;
+        box.style.boxShadow = css.replace('box-shadow: ', '').replace(';', '');
+        out.textContent = css;
+      };
+      for (const i of [...Object.values(sliders), color, inset]) i.addEventListener('input', gen);
+      b.append(el('label', {}, 'Shadow colour'), color, el('label', {}, 'Inset shadow'), inset, previewWrap, out, copyBtn(() => out.textContent));
+      gen();
+    } },
+  { id: 'slug-generator', cat: 'Text', name: 'Slug Generator', desc: 'Turn any title into a clean URL slug.', page: 'slug-generator', run: (b) => {
+      const t = el('input', { placeholder: 'Type a title, e.g. My First Blog Post!' });
+      const out = el('output', {}, 'Your slug appears here as you type.');
+      t.addEventListener('input', () => {
+        const slug = t.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+          .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        out.textContent = slug || 'Your slug appears here as you type.';
+      });
+      b.append(el('label', {}, 'Title'), t, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'reverse-text', cat: 'Text', name: 'Reverse Text Generator', desc: 'Flip text backwards, letter by letter or word by word.', page: 'reverse-text', run: (b) => {
+      const t = el('textarea', { rows: '4', placeholder: 'Type something to reverse…' });
+      const out = el('output');
+      const row = el('div', { class: 'row' });
+      row.append(
+        el('button', { class: 'primary', type: 'button', onclick: () => out.textContent = [...t.value].reverse().join('') }, 'Reverse letters'),
+        el('button', { type: 'button', onclick: () => out.textContent = t.value.trim().split(/\s+/).filter(Boolean).reverse().join(' ') }, 'Reverse words'),
+        el('button', { type: 'button', onclick: () => out.textContent = t.value.split('\n').reverse().join('\n') }, 'Reverse lines'));
+      b.append(t, row, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'bold-text-generator', cat: 'Text', name: 'Bold Text Generator', desc: 'Unicode bold, italic and monospace text for social media.', page: 'bold-text-generator', run: (b) => {
+      const t = el('textarea', { rows: '3', placeholder: 'Type your text…' });
+      const out = el('output', {}, 'Pick a style and copy the result. It works in bios, captions and chats because these are real Unicode characters, not formatting.');
+      const map = (s, upper, lower, digit) => [...s].map((ch) => {
+        const c = ch.codePointAt(0);
+        if (c >= 65 && c <= 90 && upper) return String.fromCodePoint(upper + c - 65);
+        if (c >= 97 && c <= 122 && lower) return String.fromCodePoint(lower + c - 97);
+        if (c >= 48 && c <= 57 && digit) return String.fromCodePoint(digit + c - 48);
+        return ch;
+      }).join('');
+      const styles = {
+        '𝐁𝐨𝐥𝐝': (s) => map(s, 0x1D400, 0x1D41A, 0x1D7CE),
+        '𝐼𝑡𝑎𝑙𝑖𝑐': (s) => map(s, 0x1D434, 0x1D44E, 0).replace(/h/g, 'ℎ'),
+        '𝑩𝒐𝒍𝒅 𝑰𝒕𝒂𝒍𝒊𝒄': (s) => map(s, 0x1D468, 0x1D482, 0),
+        '𝙼𝚘𝚗𝚘𝚜𝚙𝚊𝚌𝚎': (s) => map(s, 0x1D670, 0x1D68A, 0x1D7F6),
+        '𝕆𝕦𝕥𝕝𝕚𝕟𝕖': (s) => map(s, 0x1D538, 0x1D552, 0x1D7D8).replace(/R/g, 'ℝ').replace(/Z/g, 'ℤ').replace(/N/g, 'ℕ').replace(/P/g, 'ℙ').replace(/Q/g, 'ℚ').replace(/H/g, 'ℍ').replace(/C/g, 'ℂ'),
+      };
+      const row = el('div', { class: 'row' });
+      for (const [name, fn] of Object.entries(styles)) row.append(el('button', { type: 'button', onclick: () => out.textContent = fn(t.value) || 'Type some text first.' }, name));
+      b.append(t, row, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'word-frequency-counter', cat: 'Text', name: 'Word Frequency Counter', desc: 'See which words appear most often in a text.', page: 'word-frequency-counter', run: (b) => {
+      const t = el('textarea', { rows: '8', placeholder: 'Paste your text…' });
+      const minLen = el('input', { type: 'number', value: '1', min: '1', max: '10' });
+      const out = el('output', {}, 'Paste text and click Count words.');
+      b.append(t, el('label', {}, 'Minimum word length'), minLen,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          const words = (t.value.toLowerCase().match(/[a-z0-9']+/g) || []).filter((w) => w.length >= (+minLen.value || 1));
+          if (!words.length) { out.textContent = 'No words found. Paste some text first.'; return; }
+          const counts = new Map();
+          for (const w of words) counts.set(w, (counts.get(w) || 0) + 1);
+          const top = [...counts.entries()].sort((a, b2) => b2[1] - a[1]).slice(0, 50);
+          out.textContent = `${words.length} words counted, ${counts.size} unique.\n\n` +
+            top.map(([w, n], i) => `${i + 1}. ${w} — ${n} (${(n / words.length * 100).toFixed(1)}%)`).join('\n');
+        } }, 'Count words'), out, copyBtn(() => out.textContent));
+    } },
+  { id: 'duplicate-word-remover', cat: 'Text', name: 'Duplicate Word Remover', desc: 'Remove repeated words, keeping the first occurrence.', page: 'duplicate-word-remover', run: (b) => {
+      const t = el('textarea', { rows: '6', placeholder: 'Paste text with repeated words…' });
+      const out = el('output');
+      b.append(t, el('button', { class: 'primary', type: 'button', onclick: () => {
+        const seen = new Set(); let removed = 0;
+        const kept = t.value.split(/(\s+)/).filter((tok) => {
+          if (!tok.trim()) return true;
+          const key = tok.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (!key) return true;
+          if (seen.has(key)) { removed++; return false; }
+          seen.add(key); return true;
+        }).join('').replace(/[ \t]{2,}/g, ' ').replace(/ ([,.!?;:])/g, '$1').trim();
+        out.textContent = kept + '\n\n(' + removed + ' duplicate word' + (removed === 1 ? '' : 's') + ' removed)';
+      } }, 'Remove duplicates'), out, copyBtn(() => out.textContent.replace(/\n\n\(\d+ duplicate.*\)$/, '')));
+    } },
+  { id: 'morse-code-translator', cat: 'Text', name: 'Morse Code Translator', desc: 'Translate text to Morse code and back, with sound.', page: 'morse-code-translator', run: (b) => {
+      const MAP = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.', 0: '-----', '.': '.-.-.-', ',': '--..--', '?': '..--..', "'": '.----.', '!': '-.-.--', '/': '-..-.', '(': '-.--.', ')': '-.--.-', '&': '.-...', ':': '---...', ';': '-.-.-.', '=': '-...-', '+': '.-.-.', '-': '-....-', '_': '..--.-', '"': '.-..-.', '@': '.--.-.' };
+      const REV = Object.fromEntries(Object.entries(MAP).map(([k, v]) => [v, k]));
+      const t = el('textarea', { rows: '4', placeholder: 'Type text, or paste Morse code like ... --- ...' });
+      const out = el('output', {}, 'Letters become Morse; Morse becomes letters. Words are separated by / in Morse.');
+      const convert = () => {
+        const v = t.value.trim(); if (!v) return '';
+        if (/^[.\-\/\s]+$/.test(v)) return v.split(/\s*\/\s*|\s{2,}/).map((word) => word.trim().split(/\s+/).map((code) => REV[code] || '�').join('')).join(' ');
+        return v.toUpperCase().split(/\s+/).map((word) => [...word].map((ch) => MAP[ch] || '').filter(Boolean).join(' ')).join(' / ');
+      };
+      const row = el('div', { class: 'row' });
+      row.append(el('button', { class: 'primary', type: 'button', onclick: () => out.textContent = convert() || 'Type something first.' }, 'Translate'),
+        el('button', { type: 'button', onclick: () => {
+          const morse = /^[.\-\/\s]+$/.test(t.value.trim()) ? t.value.trim() : convert();
+          if (!morse) { out.textContent = 'Type something first.'; return; }
+          try {
+            const ctx = new AudioContext(); let at = ctx.currentTime + 0.05;
+            for (const ch of morse) {
+              if (ch === '.' || ch === '-') {
+                const osc = ctx.createOscillator(), gain = ctx.createGain();
+                osc.frequency.value = 620; gain.gain.value = 0.15;
+                osc.connect(gain); gain.connect(ctx.destination);
+                const dur = ch === '.' ? 0.09 : 0.27;
+                osc.start(at); osc.stop(at + dur); at += dur + 0.09;
+              } else if (ch === ' ') at += 0.12; else if (ch === '/') at += 0.3;
+            }
+            out.textContent = morse + '\n\nPlaying… listen for the beeps.';
+          } catch { out.textContent = morse + '\n\nSound is not available in this browser.'; }
+        } }, 'Play sound'));
+      b.append(t, row, out, copyBtn(() => out.textContent.split('\n\n')[0]));
+    } },
+  { id: 'binary-translator', cat: 'Text', name: 'Binary Translator', desc: 'Convert text to binary code and binary back to text.', page: 'binary-translator', run: (b) => {
+      const t = el('textarea', { rows: '4', placeholder: 'Type text, or paste binary like 01001000 01101001' });
+      const out = el('output', {}, 'Text becomes 8-bit binary; binary becomes text. Emoji and Hindi text work too (UTF-8).');
+      const row = el('div', { class: 'row' });
+      row.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+          if (!t.value) { out.textContent = 'Type some text first.'; return; }
+          out.textContent = [...new TextEncoder().encode(t.value)].map((n) => n.toString(2).padStart(8, '0')).join(' ');
+        } }, 'Text to binary'),
+        el('button', { type: 'button', onclick: () => {
+          const bits = t.value.replace(/[^01]/g, '');
+          if (!bits || bits.length % 8) { out.textContent = 'Paste binary in groups of 8 bits (spaces are fine). You gave ' + bits.length + ' bits.'; return; }
+          const bytes = new Uint8Array(bits.length / 8);
+          for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+          out.textContent = new TextDecoder().decode(bytes);
+        } }, 'Binary to text'));
+      b.append(t, row, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'md5-generator', cat: 'Security', name: 'MD5 Hash Generator', desc: 'Generate an MD5 hash of any text, on your device.', page: 'md5-generator', run: (b) => {
+      const t = el('textarea', { rows: '4', placeholder: 'Type or paste text…' });
+      const out = el('output', {}, 'Your MD5 hash appears here as you type.');
+      t.addEventListener('input', () => { out.textContent = t.value ? b4Md5(t.value) : 'Your MD5 hash appears here as you type.'; });
+      b.append(t, out, copyBtn(() => out.textContent),
+        el('p', { class: 'hint' }, 'MD5 is fine for checksums and fingerprints, but it is not safe for storing passwords — use a proper password hash for that.'));
+    } },
+  { id: 'username-generator', cat: 'Security', name: 'Username Generator', desc: 'Generate username ideas for games and social media.', page: 'username-generator', run: (b) => {
+      const base = el('input', { placeholder: 'Your name or keyword (optional), e.g. gopal' });
+      const out = el('output');
+      const ADJ = ['swift', 'silent', 'brave', 'cosmic', 'royal', 'wild', 'golden', 'midnight', 'electric', 'lucky', 'fearless', 'gentle', 'rapid', 'stellar', 'urban', 'velvet'];
+      const NOUN = ['tiger', 'falcon', 'wolf', 'phoenix', 'rider', 'storm', 'shadow', 'comet', 'panther', 'eagle', 'viper', 'legend', 'hunter', 'spark', 'orbit', 'echo'];
+      const pick = (arr) => { const buf = new Uint32Array(1); crypto.getRandomValues(buf); return arr[buf[0] % arr.length]; };
+      const num2 = () => { const buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0] % 900 + 10; };
+      const gen = () => {
+        const seed = base.value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+        const names = new Set();
+        while (names.size < 12) {
+          const a = pick(ADJ), n = pick(NOUN);
+          const options = seed
+            ? [seed + '.' + n, 'the' + seed, seed + '_' + a, a + seed, seed + num2(), 'its' + seed, seed + '.official', n + '.' + seed]
+            : [a + '.' + n, a + '_' + n, 'the' + a + n, a + n + num2(), n + '.' + a, a + n + '.x'];
+          names.add(pick(options));
+        }
+        out.textContent = [...names].join('\n') + '\n\nAvailability depends on each platform — try your favourite and add a number if it is taken.';
+      };
+      b.append(el('label', {}, 'Keyword'), base, el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate usernames'), out, copyBtn(() => out.textContent.split('\n\n')[0]));
+      gen();
+    } },
+  { id: 'gratuity-calculator', cat: 'Calculators', name: 'Gratuity Calculator (India)', desc: 'Estimate gratuity from last salary and years of service.', page: 'gratuity-calculator', run: (b) => {
+      const covered = el('select', {}, '');
+      covered.append(el('option', { value: '26' }, 'Covered under the Payment of Gratuity Act (15/26)'), el('option', { value: '30' }, 'Not covered (15/30)'));
+      b.append(el('label', {}, 'Employer type'), covered);
+      const holder = el('div', {});
+      b.append(holder);
+      const render = () => {
+        holder.textContent = '';
+        calcTool(holder, [['salary', 'Last drawn monthly salary (Basic + DA) ₹', 50000], ['years', 'Years of service', 10], ['months', 'Extra months (0-11)', 0]], (v) => {
+          let yrs = Math.floor(v.years);
+          if ((covered.value || '26') === '26' && v.months >= 6) yrs += 1;
+          const amount = 15 / (+(covered.value || '26')) * v.salary * yrs;
+          return `Estimated gratuity: ${inr(amount)}\nFormula: 15/${covered.value || '26'} × ${inr(v.salary)} × ${yrs} year(s) counted.\nGratuity is generally payable after 5 years of continuous service. This is an estimate, not legal or payroll advice — your employer's calculation decides the final amount.`;
+        });
+      };
+      covered.addEventListener('input', render);
+      render();
+    } },
+  { id: 'epf-calculator', cat: 'Calculators', name: 'EPF Calculator (India)', desc: 'Estimate your Provident Fund balance at retirement.', page: 'epf-calculator', run: (b) => calcTool(b,
+      [['basic', 'Monthly Basic + DA ₹', 30000], ['balance', 'Current EPF balance ₹', 100000], ['years', 'Years until withdrawal', 20], ['rate', 'Interest rate % per year', 8.25], ['hike', 'Yearly salary hike %', 5]],
+      (v) => {
+        let bal = v.balance, basic = v.basic, contributed = 0;
+        const months = Math.max(0, Math.round(v.years * 12));
+        for (let m = 0; m < months; m++) {
+          if (m > 0 && m % 12 === 0) basic *= 1 + v.hike / 100;
+          const monthly = basic * 0.12 + Math.min(basic, 15000) * 0.0367 + Math.max(0, basic - 15000) * 0.12;
+          bal += monthly; contributed += monthly;
+          bal += bal * (v.rate / 100) / 12;
+        }
+        return `Estimated EPF balance: ${inr(bal)}\nYou and your employer add about ${inr(contributed)} over ${v.years} year(s); the rest is interest.\nAssumes 12% employee contribution and the employer share after the EPS pension split (8.33% of wages up to ₹15,000 goes to EPS). The actual EPFO rate changes yearly, so treat this as an estimate.`;
+      }) },
+  { id: 'profit-margin-calculator', cat: 'Calculators', name: 'Profit Margin Calculator', desc: 'Margin, markup and profit from cost and selling price.', page: 'profit-margin-calculator', run: (b) => calcTool(b,
+      [['cost', 'Cost price ₹', 400], ['price', 'Selling price ₹', 500], ['qty', 'Quantity sold', 100]],
+      (v) => {
+        const profit = v.price - v.cost;
+        const margin = v.price ? profit / v.price * 100 : 0;
+        const markup = v.cost ? profit / v.cost * 100 : 0;
+        return `Profit per item: ${inr(profit)}\nProfit margin: ${margin.toFixed(1)}% of the selling price\nMarkup: ${markup.toFixed(1)}% over the cost price\nTotal profit on ${v.qty} item(s): ${inr(profit * v.qty)}\nMargin and markup are different: margin divides by price, markup divides by cost.`;
+      }) },
+  { id: 'todo-list', cat: 'Productivity', name: 'To-Do List', desc: 'A simple task list saved in your browser.', page: 'todo-list', run: (b) => {
+      const KEY = 'yourtool_todo';
+      let items = [];
+      try { items = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch {}
+      const input = el('input', { placeholder: 'Add a task and press Add' });
+      const list = el('div', { class: 'out' });
+      const out = el('output');
+      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch {} };
+      const render = () => {
+        list.textContent = '';
+        if (!items.length) list.append(el('p', {}, 'No tasks yet. Add your first one above.'));
+        items.forEach((item, i) => {
+          const row = el('div', { class: 'row' });
+          const check = el('input', { type: 'checkbox' }); check.checked = !!item.done; check.style.flex = '0 0 auto';
+          check.addEventListener('change', () => { item.done = check.checked; save(); render(); });
+          const label = el('span', {}, item.text);
+          if (item.done) label.style.textDecoration = 'line-through';
+          const del = el('button', { type: 'button', onclick: () => { items.splice(i, 1); save(); render(); } }, 'Delete');
+          del.style.flex = '0 0 auto';
+          row.append(check, label, del);
+          list.append(row);
+        });
+        const done = items.filter((i) => i.done).length;
+        out.textContent = items.length ? `${done} of ${items.length} task(s) done. Saved in this browser only.` : 'Your list is saved in this browser only — no account, nothing uploaded.';
+      };
+      const add = () => { const text = input.value.trim(); if (!text) return; items.push({ text, done: false }); input.value = ''; save(); render(); };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+      b.append(el('label', {}, 'New task'), input,
+        el('button', { class: 'primary', type: 'button', onclick: add }, 'Add task'), list,
+        el('button', { type: 'button', onclick: () => { items = items.filter((i) => !i.done); save(); render(); } }, 'Clear completed'), out);
+      render();
+    } },
+  { id: 'expense-tracker', cat: 'Productivity', name: 'Expense Tracker', desc: 'Track daily spending, saved in your browser.', page: 'expense-tracker', run: (b) => {
+      const KEY = 'yourtool_expenses';
+      let items = [];
+      try { items = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch {}
+      const amount = el('input', { type: 'number', placeholder: 'Amount ₹', min: '0' });
+      const cat = el('select', {}, '');
+      for (const c of ['Food', 'Travel', 'Study', 'Shopping', 'Bills', 'Entertainment', 'Health', 'Other']) cat.append(el('option', { value: c }, c));
+      const note = el('input', { placeholder: 'Note (optional)' });
+      const list = el('div', { class: 'out' });
+      const out = el('output');
+      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch {} };
+      const render = () => {
+        list.textContent = '';
+        const now = new Date();
+        const month = items.filter((i) => { const d = new Date(i.date); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+        const total = month.reduce((s, i) => s + i.amount, 0);
+        const byCat = {};
+        for (const i of month) byCat[i.cat] = (byCat[i.cat] || 0) + i.amount;
+        if (!items.length) list.append(el('p', {}, 'No expenses yet. Add your first one above.'));
+        [...items].reverse().slice(0, 30).forEach((item) => {
+          const row = el('div', { class: 'row' });
+          row.append(el('span', {}, `${new Date(item.date).toLocaleDateString('en-IN')} · ${item.cat}${item.note ? ' · ' + item.note : ''}`),
+            el('strong', {}, inr(item.amount)),
+            el('button', { type: 'button', onclick: () => { items = items.filter((x) => x !== item); save(); render(); } }, 'Delete'));
+          list.append(row);
+        });
+        out.textContent = `Spent this month: ${inr(total)} across ${month.length} expense(s).` +
+          (Object.keys(byCat).length ? '\n' + Object.entries(byCat).sort((a, b2) => b2[1] - a[1]).map(([c, n]) => `${c}: ${inr(n)}`).join(' · ') : '') +
+          '\nSaved in this browser only — clearing browser data deletes the list.';
+      };
+      b.append(el('label', {}, 'Amount (₹)'), amount, el('label', {}, 'Category'), cat, el('label', {}, 'Note'), note,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          const amt = num(amount.value);
+          if (!amt || amt <= 0) { out.textContent = 'Enter an amount above zero first.'; return; }
+          items.push({ amount: amt, cat: cat.value, note: note.value.trim(), date: new Date().toISOString() });
+          amount.value = ''; note.value = ''; save(); render();
+        } }, 'Add expense'), list, out);
+      render();
+    } },
+];
+TOOLS.push(...BATCH4);
+for (const t of BATCH4) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
