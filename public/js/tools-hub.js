@@ -472,18 +472,70 @@ const BATCH2 = [
         } catch (e) { out.textContent = e.message; }
       } }, 'Scan'), out, copyBtn(() => out.textContent));
     } },
-  { id: 'ocr', cat: 'Images', name: 'Image to Text (OCR)', desc: 'Extract text from a photo or screenshot.', page: 'image-to-text-ocr', run: (b) => {
-      const f = el('input', { type: 'file', accept: 'image/*' });
-      const out = el('output', {}, 'Pick an image with clear printed text. First run downloads the OCR engine, so it takes a little longer.');
-      b.append(el('label', {}, 'Image'), f, el('button', { class: 'primary', type: 'button', onclick: async () => {
-        const file = f.files[0]; if (!file) { out.textContent = 'Please pick an image first.'; return; }
-        out.textContent = 'Reading text… this can take 10–30 seconds.';
+  { id: 'ocr', cat: 'Images', name: 'Image to Text (OCR)', desc: 'Extract English or Hindi text from a photo, screenshot or scanned PDF.', page: 'image-to-text-ocr', run: (b) => {
+      const f = el('input', { type: 'file', accept: 'image/*,application/pdf,.pdf' });
+      const lang = el('select', {});
+      for (const [v, t] of [['eng', 'English'], ['hin', 'Hindi (Devanagari)'], ['eng+hin', 'English + Hindi mixed']]) lang.append(el('option', { value: v }, t));
+      const out = el('output', {}, 'Pick an image or a scanned PDF with clear printed text. First run downloads the OCR engine and language data, so it takes a little longer. Everything runs on your device.');
+      const result = el('textarea', { rows: '12', readonly: '', placeholder: 'Extracted text will appear here…' });
+      result.style.width = '100%';
+      const bar = el('progress', { max: '100', value: '0' });
+      bar.style.width = '100%'; bar.hidden = true;
+      let fileName = 'ocr-text';
+      const runOcr = async (input, label) => {
+        const { data } = await window.Tesseract.recognize(input, lang.value, {
+          logger: (m) => {
+            if (m && m.status === 'recognizing text' && typeof m.progress === 'number') {
+              bar.hidden = false; bar.value = Math.round(m.progress * 100);
+              out.textContent = label + ' — reading text… ' + Math.round(m.progress * 100) + '%';
+            } else if (m && m.status) {
+              out.textContent = label + ' — ' + m.status + '…';
+            }
+          },
+        });
+        return (data.text || '').trim();
+      };
+      const btn = el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const file = f.files[0]; if (!file) { out.textContent = 'Please pick an image or PDF first.'; return; }
+        fileName = file.name.replace(/\.[^.]+$/, '') || 'ocr-text';
+        btn.disabled = true; result.value = '';
         try {
-          if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-          const { data } = await window.Tesseract.recognize(file, 'eng');
-          out.textContent = data.text.trim() || 'No readable text found. Try a sharper image with printed (not handwritten) text.';
-        } catch (e) { out.textContent = 'OCR failed: ' + e.message; }
-      } }, 'Extract text'), out, copyBtn(() => out.textContent));
+          if (!window.Tesseract) { out.textContent = 'Loading the OCR engine (one-time download)…'; await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); }
+          const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+          if (!isPdf) {
+            result.value = await runOcr(file, 'Image');
+          } else {
+            const pdfjs = await edPdfjs();
+            const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+            const total = Math.min(pdf.numPages, 20);
+            if (pdf.numPages > 20) out.textContent = 'This PDF has ' + pdf.numPages + ' pages — reading the first 20. Split it first if you need the rest.';
+            const parts = [];
+            for (let p = 1; p <= total; p++) {
+              const page = await pdf.getPage(p);
+              const vp = page.getViewport({ scale: 2 });
+              const canvas = el('canvas', { width: Math.ceil(vp.width), height: Math.ceil(vp.height) });
+              await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+              const text = await runOcr(canvas, 'Page ' + p + ' of ' + total);
+              parts.push('--- Page ' + p + ' ---\n' + text);
+              result.value = parts.join('\n\n');
+            }
+          }
+          bar.hidden = true;
+          out.textContent = result.value.replace(/--- Page \d+ ---/g, '').trim()
+            ? 'Done — check the text below, then copy or download it. OCR can misread similar-looking letters, so proofread names and numbers.'
+            : 'No readable text found. Try a sharper, straighter image with printed (not handwritten) text, and the right language above.';
+        } catch (e) {
+          bar.hidden = true;
+          out.textContent = 'OCR failed: ' + e.message + ' — check your internet connection for the first-run engine download, then try again.';
+        } finally { btn.disabled = false; }
+      } }, 'Extract text');
+      b.append(el('label', {}, 'Image or scanned PDF'), f,
+        el('label', {}, 'Language of the text'), lang, btn, bar, out, result,
+        copyBtn(() => result.value),
+        el('button', { type: 'button', onclick: () => {
+          if (!result.value.trim()) { out.textContent = 'Nothing to download yet — extract text first.'; return; }
+          download(new Blob([result.value], { type: 'text/plain;charset=utf-8' }), fileName + '-text.txt');
+        } }, 'Download .txt'));
     } },
   { id: 'dup-lines', cat: 'Text', name: 'Remove Duplicate Lines', desc: 'Keep each line once, in original order.', page: 'remove-duplicate-lines', run: (b) => textTool(b, 'Paste lines here…', 'Remove duplicates',
       (s) => [...new Set(s.split('\n'))].join('\n')) },
@@ -6431,7 +6483,7 @@ const EDITORS = [
         ['select', 'Select / move'], ['pen', 'Pen'], ['highlight', 'Highlighter'],
         ['underline', 'Underline'], ['rect', 'Rectangle'], ['ellipse', 'Ellipse'],
         ['line', 'Line'], ['arrow', 'Arrow'], ['text', 'Text'], ['note', 'Sticky note'],
-        ['stamp', 'Stamp'], ['cover', 'Cover-up'], ['eraser', 'Eraser'], ['crop', 'Crop box'],
+        ['stamp', 'Stamp'], ['edit-text', 'Edit text'], ['cover', 'Cover-up'], ['eraser', 'Eraser'], ['crop', 'Crop box'],
       ];
       const toolBtns = {};
       const setTool = (t) => {
@@ -6460,7 +6512,7 @@ const EDITORS = [
         ['APPROVED', 'Approved'], ['PAID', 'Paid'], ['DRAFT', 'Draft'],
         ['RECEIVED', 'Received'], ['DATE', 'Today\u2019s date'],
       ]);
-      note('Cover-up paints a white box over content. It hides what is underneath visually but does NOT remove the underlying text or image from the file — anyone can still extract it. Do not use it to redact secrets. Existing text in a PDF cannot be retyped here (that needs the original fonts and layout); to change wording, cover the old text and write the new text over it with the Text tool.');
+      note('Cover-up paints a white box over content. It hides what is underneath visually but does NOT remove the underlying text or image from the file — anyone can still extract it. Do not use it to redact secrets. To change existing wording, use the Edit text tool: click a line of text, retype it, and the old line is covered and rewritten at the same size and position in a standard font. The original text stays hidden underneath, so do not use it to remove secrets.');
 
       heading('Signature and images');
       note('Draw a signature, or upload a signature / image file, then click the page where it should go. Images are placed at about a third of the page width; use Select to move one, or delete and place again to resize.');
@@ -6784,6 +6836,53 @@ const EDITORS = [
           redraw();
           return;
         }
+        if (tool === 'edit-text') {
+          if (e.src < 0 || !pdf) { setStatus('This is a blank page added here — there is no original text to edit. Use the Text tool instead.'); return; }
+          setStatus('Reading the text on this page…');
+          (async () => {
+            try {
+              const page = await pdf.getPage(e.src + 1);
+              const vp = page.getViewport({ scale: 1, rotation: totalRot(e) });
+              const tc = await page.getTextContent();
+              const items = tc.items.filter((i) => i.str && i.str.trim()).map((i) => {
+                const size = Math.hypot(i.transform[2], i.transform[3]) || i.height || 12;
+                // Convert the item baseline into displayed-page points.
+                let px, py;
+                const R = totalRot(e);
+                if (R === 90) { px = i.transform[5]; py = i.transform[4]; }
+                else if (R === 180) { px = vp.width - i.transform[4] - (i.width || 0); py = i.transform[5]; }
+                else if (R === 270) { px = vp.width - i.transform[5]; py = vp.height - i.transform[4] - (i.width || 0); }
+                else { px = i.transform[4]; py = vp.height - i.transform[5]; }
+                return { str: i.str, x: px / DW, y: py / DH, w: (i.width || i.str.length * size * 0.5) / DW, size, bold: /bold|black|heavy/i.test(i.fontName || '') };
+              });
+              if (!items.length) { setStatus('No text layer on this page — it may be a scanned image. Use the Image to Text (OCR) tool to read it, or add text with the Text tool.'); return; }
+              let best = null, bestScore = Infinity;
+              for (const it of items) {
+                const inX = x >= it.x - 0.01 && x <= it.x + it.w + 0.01;
+                const dy = Math.abs(y - (it.y - it.size / DH / 2));
+                const score = dy + (inX ? 0 : Math.min(Math.abs(x - it.x), Math.abs(x - it.x - it.w)) * 2);
+                if (score < bestScore) { bestScore = score; best = it; }
+              }
+              if (!best || bestScore > 0.08) { setStatus('No text found near that click. Click directly on a line of text.'); return; }
+              const entered = typeof prompt === 'function'
+                ? prompt('Edit this text (it will be rewritten at the same size and place; the old text is covered, not deleted):', best.str) : null;
+              if (entered == null) { setStatus('Edit cancelled.'); return; }
+              if (entered === best.str) { setStatus('Text unchanged.'); return; }
+              pushHist();
+              const padX = 3 / DW, padY = 3 / DH;
+              e.marks.push({ type: 'cover', color: '#ffffff', x: Math.max(0, best.x - padX), y: Math.max(0, best.y - best.size / DH - padY), w: best.w + padX * 2, h: best.size * 1.25 / DH + padY * 2 });
+              if (entered.trim()) {
+                e.marks.push({ type: 'text', x: best.x, y: best.y, text: entered.trim(), color: '#000000', size: Math.round(best.size * 10) / 10, bold: best.bold });
+              }
+              selected = e.marks.length - 1;
+              redraw();
+              setStatus(entered.trim()
+                ? 'Text updated at the original size (' + Math.round(best.size) + ' pt). Undo removes it. Note: the old text is covered, not deleted from the file.'
+                : 'Text covered over. Undo removes the cover. The old text is hidden, not deleted from the file.');
+            } catch (err) { setStatus('Could not read this page\u2019s text: ' + err.message); }
+          })();
+          return;
+        }
         if (tool === 'text' || tool === 'note') {
           if (!textIn.value.trim()) { setStatus('Type the text in the box above first, then click where it should go.'); return; }
           pushHist();
@@ -7053,7 +7152,9 @@ const EDITORS = [
       };
 
       heading('6. Passwords');
-      note('Adding a password: this editor cannot password-protect a PDF. The free library used here (pdf-lib) has no encryption support, and pretending otherwise would leave your file unprotected — use a dedicated tool if you need a password on the saved file.');
+      note('Adding a password: type a password below and the saved PDF will be locked with AES-256 encryption — anyone opening it will need that password. Leave both boxes empty to save without a password. There is no way to recover a forgotten password, so keep it somewhere safe.');
+      const savePw = b5Field(b, 'Password for the saved PDF (optional)', { type: 'password', autocomplete: 'new-password', placeholder: 'Leave empty for no password' });
+      const savePw2 = b5Field(b, 'Type the password again', { type: 'password', autocomplete: 'new-password' });
       note('Removing a password: if you opened the PDF with its password, “Save unlocked copy” re-saves it without asking again. This works reliably when the password only restricted printing/copying. If the file\u2019s contents themselves are encrypted with an opening password, the library cannot decrypt them and the copy may not open correctly — always check the downloaded copy before deleting the original. Only remove passwords from files you own or are allowed to edit.');
 
       heading('7. Save');
@@ -7220,8 +7321,17 @@ const EDITORS = [
           if (pages.some((e) => e.crop)) warnings.push('cropped areas are hidden, not deleted from the file');
           if (pages.some((e) => e.marks.some((m) => m.type === 'cover'))) warnings.push('cover-up boxes hide content visually but do not remove the underlying text');
           if (passwordUsed) warnings.push('the original needed a password; check the saved file opens correctly, as encrypted content cannot be decrypted by this library');
-          download(new Blob([await doc.save()], { type: 'application/pdf' }), edBase(file.name) + '-edited.pdf');
-          setStatus('Done — your edited PDF has downloaded (' + pages.length + ' page(s)).' +
+          const pw = savePw.value;
+          if (pw) {
+            if (pw !== savePw2.value) { setStatus('The two passwords do not match. Fix them and save again — nothing was downloaded.'); return; }
+            if (typeof doc.encrypt !== 'function') { setStatus('Password protection is not available in this browser session. Save without a password, then use the Protect PDF tool.'); return; }
+            doc.encrypt({
+              userPassword: pw, ownerPassword: pw, algorithm: 'AES-256',
+              permissions: { printing: 'highResolution', copying: true, modifying: false, annotating: true, fillingForms: true, contentAccessibility: true, documentAssembly: false },
+            });
+          }
+          download(new Blob([await doc.save()], { type: 'application/pdf' }), edBase(file.name) + (pw ? '-edited-protected.pdf' : '-edited.pdf'));
+          setStatus('Done — your edited PDF has downloaded (' + pages.length + ' page(s))' + (pw ? ', locked with your password (AES-256). Keep the password safe — it cannot be recovered.' : '') + '.' +
             (warnings.length ? ' Please note: ' + warnings.join('; ') + '.' : '') +
             ' Added text uses a standard font, so characters outside Latin script may show as “?”.');
         } catch (e) {
@@ -7234,7 +7344,7 @@ const EDITORS = [
         edBtn('Save edited PDF', () => save(false), true),
         edBtn('Save unlocked copy (no edits)', () => save(true)));
       b.append(saveMsg);
-      note('Limits, honestly: existing text cannot be retyped; cover-up and crop hide content without deleting it; a password cannot be added; sticky notes and stamps are drawn onto the page (not interactive PDF annotations); form signature fields cannot be filled. Everything else above — marks, signatures, images, page order, rotation, crop and form values — is written into the saved PDF.');
+      note('Limits, honestly: Edit text covers the old line and rewrites it in a standard font at the same size — the original text stays hidden underneath, and the new font may not match exactly; cover-up and crop hide content without deleting it; sticky notes and stamps are drawn onto the page (not interactive PDF annotations); form signature fields cannot be filled. Everything else above — marks, signatures, images, page order, rotation, crop and form values — is written into the saved PDF.');
 
       // ---- open ---------------------------------------------------------
       edDrop(dropBox, 'application/pdf,.pdf', 'Drag and drop a PDF here to edit it.', async (f) => {
@@ -8479,11 +8589,14 @@ const EDITORS = [
     } },
   { id: 'video-trimmer', cat: 'Editors & Viewers', name: 'Video Trimmer', desc: 'Cut the start and end off a video in your browser and download the clip.', page: 'video-trimmer', run: (b) => {
       const out = b8Out(b);
-      out.textContent = 'Open a video, choose start and end times, then export. Export plays the clip once while recording it, so a 30-second clip takes about 30 seconds — keep this tab in front.';
+      out.textContent = 'Open a video, choose start and end times, then export. Export plays the clip once while recording it, so a 30-second clip takes about 30 seconds — keep this tab in front. MP4 is used when your browser supports recording it, otherwise WebM.';
       const video = el('video', { controls: '' }); video.style.maxWidth = '100%'; video.style.borderRadius = '8px';
       const startIn = b5Field(b, 'Start (seconds)', { type: 'number', value: '0', min: '0', step: '0.1' });
       const endIn = b5Field(b, 'End (seconds)', { type: 'number', value: '0', min: '0', step: '0.1' });
-      let fileName = 'video', stopAt = null;
+      const quality = b5Select(b, 'Export quality', [['2500000', 'Smaller file (2.5 Mbps)'], ['5000000', 'Balanced (5 Mbps)'], ['10000000', 'Best quality (10 Mbps)']], '5000000');
+      const bar = el('progress', { max: '100', value: '0' });
+      bar.style.width = '100%'; bar.hidden = true;
+      let fileName = 'video', stopAt = null, recording = false, cancelRec = false;
       video.addEventListener('loadedmetadata', () => {
         endIn.value = video.duration.toFixed(1);
         out.textContent = 'Video open: ' + edTime(video.duration) + ' long (' + video.videoWidth + '×' + video.videoHeight + '). Set the start and end, preview, then export.';
@@ -8509,40 +8622,57 @@ const EDITORS = [
           c.toBlob((blob) => { if (blob) download(blob, fileName + '-frame.png'); }, 'image/png');
           out.textContent = 'Done — the current frame has downloaded as a PNG.';
         }),
-        edBtn('Export trimmed clip (WebM)', async () => {
+        edBtn('Cancel export', () => {
+          if (!recording) { out.textContent = 'Nothing is exporting right now.'; return; }
+          cancelRec = true;
+          out.textContent = 'Cancelling…';
+        }),
+        edBtn('Export trimmed clip', async () => {
           if (!video.videoWidth) { out.textContent = 'Open a video first.'; return; }
           const capture = video.captureStream || video.mozCaptureStream;
           if (!capture || typeof MediaRecorder === 'undefined') {
             out.textContent = 'This browser cannot record video clips (try Chrome or Edge on desktop/Android). You can still preview the selection and save frames here.';
             return;
           }
+          if (recording) { out.textContent = 'An export is already running — wait for it, or press Cancel export.'; return; }
           const s = Math.max(0, num(startIn.value)), e = Math.min(video.duration || 0, num(endIn.value));
+          if (!isFinite(video.duration) || !video.duration) { out.textContent = 'The video is still loading — wait a moment and try again.'; return; }
           if (e <= s) { out.textContent = 'The end time must be after the start time.'; return; }
+          if (e - s > 1800) { out.textContent = 'That selection is over 30 minutes. Export happens in real time and very long clips can run out of memory — trim a shorter section.'; return; }
           try {
-            const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+            const mime = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+            const isMp4 = mime.startsWith('video/mp4');
             const stream = capture.call(video);
-            const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : undefined);
+            const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: parseInt(quality.value, 10) || 5000000 } : undefined);
+            recording = true; cancelRec = false; bar.hidden = false; bar.value = 0;
             const chunks = [];
             rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
             const done = new Promise((res) => { rec.onstop = res; });
             video.pause(); video.currentTime = s;
             await new Promise((res) => { video.onseeked = res; setTimeout(res, 1500); });
-            out.textContent = 'Recording your clip… keep this tab visible until it finishes (' + (e - s).toFixed(0) + ' seconds).';
+            out.textContent = 'Recording your clip… keep this tab visible until it finishes (' + (e - s).toFixed(0) + ' seconds). Press Cancel export to stop.';
             rec.start(250);
             stopAt = null;
             await video.play();
             await new Promise((res) => {
               const check = setInterval(() => {
-                out.textContent = 'Recording… ' + Math.max(0, e - video.currentTime).toFixed(0) + ' second(s) left. Keep this tab in front.';
-                if (video.currentTime >= e || video.ended) { clearInterval(check); res(); }
+                const pct = Math.min(100, Math.max(0, (video.currentTime - s) / (e - s) * 100));
+                bar.value = Math.round(pct);
+                out.textContent = 'Recording… ' + Math.round(pct) + '% (' + Math.max(0, e - video.currentTime).toFixed(0) + ' second(s) left). Keep this tab in front.';
+                if (cancelRec || video.currentTime >= e || video.ended) { clearInterval(check); res(); }
               }, 250);
             });
-            video.pause(); rec.stop(); await done;
-            download(new Blob(chunks, { type: 'video/webm' }), fileName + '-trimmed.webm');
-            out.textContent = 'Done — your trimmed clip has downloaded as WebM (plays in browsers, VLC and most editors; WhatsApp/Instagram may prefer MP4, which needs a converter). Quality is close to the original but re-recorded, not a bit-exact cut.';
-          } catch (err) { out.textContent = 'Export failed: ' + err.message; }
+            video.pause(); if (rec.state !== 'inactive') rec.stop(); await done;
+            recording = false; bar.hidden = true;
+            if (cancelRec) { out.textContent = 'Export cancelled — nothing was downloaded. Your selection is still set.'; return; }
+            if (!chunks.length) { out.textContent = 'Export produced no data. Try Chrome or Edge, a shorter clip, or a different video file.'; return; }
+            download(new Blob(chunks, { type: isMp4 ? 'video/mp4' : 'video/webm' }), fileName + '-trimmed.' + (isMp4 ? 'mp4' : 'webm'));
+            out.textContent = isMp4
+              ? 'Done — your trimmed clip has downloaded as MP4, ready for WhatsApp, Instagram and most editors. It is re-recorded at your chosen quality, not a bit-exact cut.'
+              : 'Done — your trimmed clip has downloaded as WebM (plays in browsers, VLC and most editors; WhatsApp/Instagram may prefer MP4, which this browser cannot record — Chrome on some systems can). Quality is close to the original but re-recorded, not a bit-exact cut.';
+          } catch (err) { recording = false; bar.hidden = true; out.textContent = 'Export failed: ' + err.message; }
         }, true));
-      b.append(video, out);
+      b.append(video, bar, out);
     } },
   { id: 'docx-viewer-editor', cat: 'Editors & Viewers', name: 'DOCX Viewer & Editor', desc: 'Open a Word .docx or start blank, edit rich text with formatting, export DOCX, HTML or text.', page: 'docx-viewer-editor', run: (b) => {
       const out = b8Out(b);
@@ -16211,6 +16341,172 @@ const BATCH17 = [
 ];
 TOOLS.push(...BATCH17);
 for (const t of BATCH17) SLUGS[t.id] = t.page;
+// ---------- gap-closing batch: PDF to Word ----------
+// Original code. PDF.js (Apache-2.0) reads the text layer; JSZip (MIT)
+// packs the .docx. No other library is involved.
+// __GAP_PURE_START__
+function gapEscXml(s) {
+  return String(s == null ? '' : s)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+// items: [{str, x, y, size, bold}] with y = baseline from page top (points).
+// Groups items into lines, then lines into paragraphs. Returns
+// [{text, size, bold, heading}] in reading order.
+function gapParagraphs(items) {
+  const clean = items.filter((i) => i && i.str && i.str.trim());
+  if (!clean.length) return [];
+  const sizes = clean.map((i) => i.size || 12).sort((a, b) => a - b);
+  const median = sizes[Math.floor(sizes.length / 2)] || 12;
+  const sorted = [...clean].sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const lines = [];
+  for (const it of sorted) {
+    const tol = Math.max(2, (it.size || 12) * 0.45);
+    const line = lines.find((l) => Math.abs(l.y - it.y) <= tol);
+    if (line) { line.items.push(it); line.y = (line.y + it.y) / 2; }
+    else lines.push({ y: it.y, items: [it] });
+  }
+  lines.sort((a, b) => a.y - b.y);
+  const paras = [];
+  let prev = null;
+  for (const line of lines) {
+    const its = line.items.sort((a, b) => a.x - b.x);
+    let text = '';
+    let lastEnd = null;
+    for (const it of its) {
+      if (lastEnd != null && it.x - lastEnd > (it.size || 12) * 0.25 && !text.endsWith(' ')) text += ' ';
+      text += it.str;
+      lastEnd = it.x + (it.width || it.str.length * (it.size || 12) * 0.5);
+    }
+    text = text.replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const size = Math.max(...its.map((i) => i.size || 12));
+    const bold = its.every((i) => i.bold);
+    const heading = size >= median * 1.3 && text.length <= 120;
+    const gap = prev ? line.y - prev.y : 0;
+    const newPara = !prev || heading || prev.heading || gap > Math.max(size, prev.size) * 1.7;
+    if (newPara || !paras.length) paras.push({ text, size, bold, heading });
+    else {
+      const p = paras[paras.length - 1];
+      p.text += (p.text.endsWith('-') ? '' : ' ') + text;
+      if (p.text.endsWith('- ')) p.text = p.text.replace(/- $/, '');
+    }
+    prev = { y: line.y, size, heading };
+  }
+  return paras;
+}
+// pages: array of paragraph arrays (one per PDF page). Builds word/document.xml.
+function gapDocxDocumentXml(pages) {
+  const body = [];
+  pages.forEach((paras, pi) => {
+    if (pi > 0) body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+    for (const p of paras) {
+      const sz = Math.round(Math.min(36, Math.max(8, p.size || 12)) * 2);
+      const rPr = '<w:rPr>' + (p.bold || p.heading ? '<w:b/>' : '') +
+        '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/></w:rPr>';
+      const pPr = p.heading ? '<w:pPr><w:spacing w:before="240" w:after="120"/></w:pPr>'
+        : '<w:pPr><w:spacing w:after="120"/></w:pPr>';
+      body.push('<w:p>' + pPr + '<w:r>' + rPr + '<w:t xml:space="preserve">' +
+        gapEscXml(p.text) + '</w:t></w:r></w:p>');
+    }
+  });
+  if (!body.length) body.push('<w:p><w:r><w:t></w:t></w:r></w:p>');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    body.join('') +
+    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>' +
+    '</w:body></w:document>';
+}
+// __GAP_PURE_END__
+const GAP_TOOLS = [
+  { id: 'pdf-to-word', cat: 'PDF', name: 'PDF to Word', desc: 'Turn a PDF into an editable Word (.docx) document in your browser — no upload.', page: 'pdf-to-word', run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'Open a PDF and download it as an editable Word document. Headings, paragraphs and page breaks are kept; exact layout, tables and images are not — a PDF stores positioned text, not a Word layout, so check the result before sending it on.';
+      const preview = el('textarea', { rows: '12', readonly: '', placeholder: 'Extracted text preview will appear here…' });
+      preview.style.width = '100%';
+      let pages = [], fileName = 'document';
+      const bar = el('progress', { max: '100', value: '0' });
+      bar.style.width = '100%'; bar.hidden = true;
+      edDrop(b, 'application/pdf,.pdf', 'Drag and drop a PDF here to convert it to Word.', async (f) => {
+        try {
+          fileName = edBase(f.name);
+          out.textContent = 'Reading your PDF…';
+          const pdfjs = await edPdfjs();
+          let pdf;
+          try {
+            pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+          } catch (e) {
+            if (e && (e.name === 'PasswordException' || e.code === 1 || e.code === 2)) {
+              const pw = typeof prompt === 'function' ? prompt('This PDF is password-protected. Enter its password (used only on this device):') : '';
+              if (!pw) { out.textContent = 'A password is needed to open this PDF. Nothing was converted.'; return; }
+              pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()), password: pw }).promise;
+            } else throw e;
+          }
+          pages = [];
+          bar.hidden = false;
+          for (let p = 1; p <= pdf.numPages; p++) {
+            bar.value = Math.round(p / pdf.numPages * 100);
+            out.textContent = 'Reading page ' + p + ' of ' + pdf.numPages + '…';
+            const page = await pdf.getPage(p);
+            const vp = page.getViewport({ scale: 1 });
+            const tc = await page.getTextContent();
+            const items = tc.items.filter((i) => i.str).map((i) => {
+              const size = Math.hypot(i.transform[2], i.transform[3]) || i.height || 12;
+              return {
+                str: i.str, x: i.transform[4], y: vp.height - i.transform[5],
+                width: i.width, size, bold: /bold|black|heavy/i.test(i.fontName || ''),
+              };
+            });
+            pages.push(gapParagraphs(items));
+          }
+          bar.hidden = true;
+          const totalParas = pages.reduce((n, p) => n + p.length, 0);
+          preview.value = pages.map((paras, i) =>
+            '--- Page ' + (i + 1) + ' ---\n' + paras.map((p) => p.text).join('\n\n')).join('\n\n');
+          out.textContent = totalParas
+            ? 'Done reading ' + pdf.numPages + ' page(s). Download the Word file below, or copy the preview text.'
+            : 'No text layer found — this looks like a scanned PDF. Use the Image to Text (OCR) tool on it instead; it reads scanned pages in English and Hindi.';
+        } catch (e) {
+          bar.hidden = true;
+          out.textContent = 'Could not convert: ' + e.message;
+        }
+      });
+      edRow(b,
+        edBtn('Download Word (.docx)', async () => {
+          if (!pages.length || !pages.some((p) => p.length)) { out.textContent = 'Open a PDF with a text layer first.'; return; }
+          try {
+            const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+            const zip = new JSZip();
+            zip.file('[Content_Types].xml',
+              '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+              '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+              '<Default Extension="xml" ContentType="application/xml"/>' +
+              '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+              '</Types>');
+            zip.file('_rels/.rels',
+              '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+              '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+              '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+              '</Relationships>');
+            zip.file('word/document.xml', gapDocxDocumentXml(pages));
+            const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+            download(blob, fileName + '.docx');
+            out.textContent = 'Done — ' + fileName + '.docx has downloaded. Open it in Word, Google Docs or LibreOffice and check headings and spacing.';
+          } catch (e) { out.textContent = 'Could not build the Word file: ' + e.message; }
+        }, true),
+        edBtn('Download text (.txt)', () => {
+          if (!preview.value.trim()) { out.textContent = 'Open a PDF first.'; return; }
+          download(new Blob([preview.value], { type: 'text/plain;charset=utf-8' }), fileName + '.txt');
+        }),
+        copyBtn(() => preview.value));
+      b.append(bar, preview);
+    } },
+];
+TOOLS.push(...GAP_TOOLS);
+for (const t of GAP_TOOLS) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {

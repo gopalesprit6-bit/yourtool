@@ -3,25 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PDF to Word Converter — Free Online | YourTool</title>
-  <meta name="description" content="PDF to Word on YourTool — coming soon. Free PDF and everyday tools that run in your browser in the meantime.>
+  <title>PDF to Word Converter Online — Free | YourTool</title>
+  <meta name="description" content="Convert PDF to Word (.docx) online for free in your browser. Headings and paragraphs kept, no upload, no sign-up.">
   <script>
-  // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in ../js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
   <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/tools-hub.css">
   <link rel="manifest" href="../manifest.json">
   <meta name="theme-color" content="#0f5257">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/pdf-to-word.html">
-  <meta property="og:title" content="PDF to Word Converter — Free Online | YourTool">
-  <meta property="og:description" content="Convert PDF to Word (.docx) online for free — turn a PDF into an editable Word document. No sign-up needed.">
+  <meta property="og:title" content="PDF to Word Converter Online — Free | YourTool">
+  <meta property="og:description" content="Convert PDF to Word (.docx) online for free in your browser. Headings and paragraphs kept, no upload, no sign-up.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/pdf-to-word.html">
-  
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "PDF to Word Converter Online \u2014 Free | YourTool", "description": "Convert PDF to Word (.docx) online for free in your browser. Headings and paragraphs kept, no upload, no sign-up.", "url": "https://gopalesprit6-bit.github.io/yourtool/public/tools/pdf-to-word.html", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Web", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "provider": {"@type": "Organization", "name": "Gopal Kumar"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://gopalesprit6-bit.github.io/yourtool/public/"}, {"@type": "ListItem", "position": 2, "name": "Tools Hub", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html"}, {"@type": "ListItem", "position": 3, "name": "PDF to Word", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools/pdf-to-word.html"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does it work on scanned PDFs?", "acceptedAnswer": {"@type": "Answer", "text": "No. A scanned PDF has no text layer to convert. Use the Image to Text (OCR) tool instead \u2014 it reads scanned pages in English and Hindi."}}, {"@type": "Question", "name": "Will tables and images come across?", "acceptedAnswer": {"@type": "Answer", "text": "Not reliably. Text is rebuilt into headings and paragraphs in reading order; tables may arrive as plain lines of text and images are not copied."}}, {"@type": "Question", "name": "Is my PDF uploaded?", "acceptedAnswer": {"@type": "Answer", "text": "No. Conversion runs entirely in your browser."}}]}]}</script>
 </head>
-<body>
+<body data-tool="pdf-to-word">
 <header class="site-header">
   <a class="logo" href="../index.html">YourTool</a>
   <nav>
@@ -34,11 +33,42 @@
     <a href="../about.html" data-i18n="nav.about">About</a>
   </nav>
 </header>
-  <main>
+    <main>
+    <p class="hint"><a href="../tools-hub.html">Tools Hub</a> / PDF</p>
     <h1>PDF to Word</h1>
-    <p class="lede">Turning a PDF into an editable Word document is not available on YourTool yet. It needs heavier processing than a browser tab can do well today, so rather than offer a broken tool, I am leaving it out until it can run properly on your device.</p>
-    <p>In the meantime, the PDF tools and the <a href="../tools-hub.html">Tools Hub</a> all run in your browser and are free to use — your files never leave your device.</p>
-    <p><a class="btn-primary" href="../index.html">Browse the tools</a></p>
+    <p class="lede">Turn a PDF into an editable Word document, right in your browser. Your file is never uploaded.</p>
+    <section class="tool-panel" id="tool-panel">
+      <div id="panel-body"></div>
+    </section>
+    <section class="how-it-works">
+      <h2 data-i18n="common.howItWorks">How it works</h2>
+      <ol>
+        <li>Drop your PDF on the box above.</li>
+        <li>Wait while each page is read — a progress bar shows how far it has got.</li>
+        <li>Check the text preview, then download the Word (.docx) file.</li>
+      </ol>
+    </section>
+    <section class="how-it-works">
+      <h2>When it helps</h2>
+      <p>Editing a notice, assignment or report that you only have as a PDF, without retyping it. Headings, paragraphs and page breaks are kept. Exact layout, tables, columns and images are not — a PDF stores positioned text rather than a Word layout, so check the document before sending it on.</p>
+      <h2>Common questions</h2>
+      <h3>Does it work on scanned PDFs?</h3>
+      <p>No. A scanned PDF has no text layer to convert. Use the Image to Text (OCR) tool instead — it reads scanned pages in English and Hindi.</p>
+      <h3>Will tables and images come across?</h3>
+      <p>Not reliably. Text is rebuilt into headings and paragraphs in reading order; tables may arrive as plain lines of text and images are not copied.</p>
+      <h3>Is my PDF uploaded?</h3>
+      <p>No. Conversion runs entirely in your browser.</p>
+    </section>
+    <section class="how-it-works">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="image-to-text-ocr.html">Image to Text (OCR)</a></li>
+        <li><a href="pdf-editor.html">PDF Editor</a></li>
+        <li><a href="merge.html">Merge PDF</a></li>
+        <li><a href="../tools-hub.html">All tools</a></li>
+      </ul>
+    </section>
+    <p class="privacy-note" data-i18n="common.privacyBrowser">Your files never leave your device. Everything on this page runs in your browser — nothing is uploaded, and closing the tab deletes your files from memory.</p>
   </main>
 <footer class="site-footer">
   <div class="footer-inner">
@@ -70,6 +100,7 @@
     <span data-i18n="footer.noAccount">No account needed. Nothing is uploaded.</span>
   </div>
 </footer>
+  <script type="module" src="../js/tools-hub.js"></script>
 <script type="module" src="../js/site.js"></script>
 </body>
 </html>
