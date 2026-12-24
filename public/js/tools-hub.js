@@ -355,8 +355,64 @@ const BATCH2 = [
           out.textContent = `Done: ${(blob.size / 1024).toFixed(1)} KB (limit ${kb.value} KB).`;
         } }, 'Resize & download'), out);
     } },
-  { id: 'cgpa', cat: 'Calculators', name: 'CGPA Calculator', desc: 'CGPA to percentage and percentage to CGPA.', page: 'cgpa-calculator', run: (b) => calcTool(b,
-      [['cgpa', 'CGPA (out of 10)', '8.5', '0.01']], (v) => `Percentage (CGPA × 9.5): ${(v.cgpa * 9.5).toFixed(2)}%\nPercentage (CGPA × 10): ${(v.cgpa * 10).toFixed(2)}%\nNote: many universities use ×9.5 — check yours.` ) },
+  { id: 'cgpa', cat: 'Education', name: 'CGPA Calculator', desc: 'Semester-wise SGPA and CGPA on your grading scale, plus CGPA to percentage.', page: 'cgpa-calculator', run: (b) => {
+      const out = el('output', {}, 'Set up your scale, add semesters and subjects, then calculate.');
+      const semBox = el('div');
+      const addSemester = () => {
+        if (semBox.children.length >= 12) { out.textContent = 'You can add up to 12 semesters.'; return; }
+        const sem = el('div', { class: 'gs-semester' });
+        const title = el('h3', {}, 'Semester ' + (semBox.children.length + 1));
+        const subjects = gsSubjectList(3);
+        const del = el('button', { type: 'button' }, 'Remove semester');
+        del.onclick = () => { sem.remove(); [...semBox.children].forEach((x, i) => x.querySelector('h3').textContent = 'Semester ' + (i + 1)); };
+        sem.append(title, el('p', {}, 'For each subject enter credits (1–5) and marks, a letter grade, or grade points.'), subjects, del);
+        sem._read = () => subjects._read();
+        semBox.append(sem);
+      };
+      addSemester();
+      const addSem = el('button', { type: 'button', onclick: addSemester }, 'Add semester (up to 12)');
+      const prevCredits = el('input', { type: 'number', min: '0', step: 'any', placeholder: 'e.g. 120' });
+      const prevCgpa = el('input', { type: 'number', min: '0', step: 'any', placeholder: 'e.g. 8.40' });
+      const calc = el('button', { class: 'primary', type: 'button', onclick: () => {
+        const lines = [], errors = [];
+        let totalCredits = 0, totalPoints = 0;
+        [...semBox.children].forEach((sem, i) => {
+          const { subjects, errors: errs } = sem._read();
+          errors.push(...errs.map((e) => 'Semester ' + (i + 1) + ' — ' + e));
+          if (!subjects.length) return;
+          const w = gsWeighted(subjects);
+          lines.push('Semester ' + (i + 1) + ' SGPA: ' + w.value.toFixed(2) + '  (' + w.credits + ' credits)');
+          subjects.forEach((x) => lines.push('  ' + gsSubjectLine(x)));
+          totalCredits += w.credits; totalPoints += w.credits * w.value;
+        });
+        const pc = num(prevCredits.value, 0), pg = num(prevCgpa.value, NaN);
+        if ((pc > 0) !== (pg >= 0)) errors.push('Previous credits and previous CGPA must be entered together, or both left blank.');
+        else if (pc > 0) {
+          if (pg > gsMaxPoints()) errors.push('Previous CGPA cannot exceed ' + gsMaxPoints() + ' on the selected scale.');
+          else { totalCredits += pc; totalPoints += pc * pg; lines.push('Previous record: CGPA ' + pg.toFixed(2) + ' over ' + pc + ' credits'); }
+        }
+        if (errors.length) { out.textContent = errors.join('\n'); return; }
+        if (!totalCredits) { out.textContent = 'Add at least one subject with credits.'; return; }
+        out.textContent = lines.join('\n') + '\n\nCGPA: ' + (totalPoints / totalCredits).toFixed(2) +
+          ' out of ' + gsMaxPoints() + '  (credit-weighted over ' + totalCredits + ' credits)';
+      } }, 'Calculate SGPA & CGPA');
+      const quick = el('input', { type: 'number', step: 'any', value: '8.5' });
+      const quickOut = el('output');
+      const quickRun = () => {
+        const v = num(quick.value, NaN), max = gsMaxPoints();
+        quickOut.textContent = !(v >= 0 && v <= max) ? 'Enter a CGPA between 0 and ' + max + ' on the selected scale.'
+          : max === 10 ? 'Percentage (CGPA × 9.5): ' + (v * 9.5).toFixed(2) + '%\nPercentage (CGPA × 10): ' + (v * 10).toFixed(2) + '%\nNote: many universities use ×9.5 — check yours.'
+          : 'Your CGPA is ' + v.toFixed(2) + ' out of ' + max + ' (' + (v / max * 100).toFixed(1) + '% of the scale maximum). Percentage conversion depends on your institution.';
+      };
+      quick.oninput = quickRun;
+      b.append(gsSetupUI(quickRun), el('h3', {}, 'Step 2 — Add semesters and subjects'), semBox, addSem,
+        el('h3', {}, 'Previous record (optional)'),
+        el('p', {}, 'Already have a CGPA from earlier semesters? Enter both values and they are combined credit-weighted with the semesters above.'),
+        el('label', {}, 'Previous credits'), prevCredits, el('label', {}, 'Previous CGPA'), prevCgpa,
+        calc, out, el('h3', {}, 'Quick check: CGPA to percentage'),
+        el('label', {}, 'CGPA'), quick, quickOut);
+      quickRun();
+    } },
   { id: 'gst', cat: 'Calculators', name: 'GST Calculator', desc: 'Add or remove GST at any rate, with CGST/SGST split.', page: 'gst-calculator', run: (b) => calcTool(b,
       [['amt', 'Amount (₹)', '1000'], ['rate', 'GST rate (%)', '18']],
       (v) => { const gst = v.amt * v.rate / 100; const base = v.amt / (1 + v.rate / 100);
@@ -541,30 +597,294 @@ const BATCH2 = [
 ];
 TOOLS.push(...BATCH2);
 for (const t of BATCH2) SLUGS[t.id] = t.page;
+// ---------- shared grade-system setup ----------
+// One setup, chosen before calculating, shared by the CGPA, GPA, grade,
+// percentage-to-CGPA, gradebook and student-dashboard tools. The choice
+// (including any custom scale) is stored in this browser only.
+const GS_KEY = 'yourtool_grade_system';
+const GS_PRESETS = {
+  standard: { label: 'Standard 10-point (O = 10)', grades: [
+    ['O', 10, 90, 'Outstanding'], ['A+', 9, 80, 'Excellent'], ['A', 8, 70, 'Very good'],
+    ['B+', 7, 60, 'Good'], ['B', 6, 50, 'Above average'], ['C', 5, 45, 'Average'],
+    ['P', 4, 40, 'Pass'], ['F', 0, 0, 'Fail']] },
+  institutional: { label: 'Institutional 10-point (A+ = 10)', grades: [
+    ['A+', 10, 90, 'Outstanding'], ['A', 9, 80, 'Excellent'], ['B+', 8, 70, 'Very good'],
+    ['B', 7, 60, 'Good'], ['C+', 6, 50, 'Average'], ['C', 5, 45, 'Below average'],
+    ['D', 4, 40, 'Marginal'], ['F', 0, 0, 'Fail (E / F / I / X = 0)']] },
+  us4: { label: 'US 4.0 (A = 4)', grades: [
+    ['A', 4, 90, 'Excellent'], ['B', 3, 80, 'Good'], ['C', 2, 70, 'Average'],
+    ['D', 1, 60, 'Below average'], ['F', 0, 0, 'Fail']] },
+  percentage: { label: 'Percentage-based (points = % ÷ 10)', grades: [] },
+  custom: { label: 'Custom scale', grades: [] },
+};
+const GS_DEFAULT_CUSTOM = GS_PRESETS.standard.grades.map(([name, points, min, description]) =>
+  ({ name, points, min, description }));
+function gsLoad() {
+  try {
+    const s = JSON.parse(localStorage.getItem(GS_KEY) || 'null');
+    if (s && GS_PRESETS[s.preset]) return { preset: s.preset, custom: Array.isArray(s.custom) && s.custom.length ? s.custom : GS_DEFAULT_CUSTOM };
+  } catch {}
+  return { preset: 'standard', custom: GS_DEFAULT_CUSTOM };
+}
+function gsSave(state) { try { localStorage.setItem(GS_KEY, JSON.stringify(state)); } catch {} }
+// Current scale as [{name, points, min, description}] sorted by marks band.
+function gsGrades(state) {
+  const s = state || gsLoad();
+  const raw = s.preset === 'custom' ? s.custom
+    : GS_PRESETS[s.preset].grades.map(([name, points, min, description]) => ({ name, points, min, description }));
+  return [...raw].sort((a, b) => b.min - a.min);
+}
+function gsMaxPoints(state) {
+  const s = state || gsLoad();
+  if (s.preset === 'percentage') return 10;
+  return Math.max(...gsGrades(s).map((g) => g.points), 0);
+}
+// Marks percentage -> {name, points, description} on the selected scale.
+function gsForMarks(pct, state) {
+  const s = state || gsLoad();
+  const p = Math.max(0, Math.min(100, pct));
+  if (s.preset === 'percentage') return { name: p.toFixed(1) + '%', points: p / 10, description: 'Percentage-based' };
+  return gsGrades(s).find((g) => p >= g.min) || { name: 'F', points: 0, description: 'Fail' };
+}
+// Letter grade -> scale entry, or null if it is not on the selected scale.
+function gsByName(name, state) {
+  const s = state || gsLoad();
+  const key = String(name || '').trim().toUpperCase();
+  if (s.preset === 'institutional' && ['E', 'I', 'X'].includes(key)) return { name: key, points: 0, min: 0, description: 'Fail' };
+  return gsGrades(s).find((g) => g.name.toUpperCase() === key) || null;
+}
+function gsValidateCustom(rows) {
+  const names = new Set(), bounds = new Set();
+  for (const r of rows) {
+    if (!r.name) return 'Every grade needs a name.';
+    if (names.has(r.name.toUpperCase())) return 'Grade names must be unique: ' + r.name;
+    names.add(r.name.toUpperCase());
+    if (!(r.points >= 0 && r.points <= 10)) return 'Points for ' + r.name + ' must be between 0 and 10.';
+    if (!(r.min >= 0 && r.min <= 100)) return 'Minimum marks for ' + r.name + ' must be between 0 and 100.';
+    if (bounds.has(r.min)) return 'Marks boundaries must be unique: ' + r.min + '% is used twice.';
+    bounds.add(r.min);
+  }
+  if (!bounds.has(0)) return 'Add a grade starting at 0% so every mark has a grade.';
+  return '';
+}
+// Setup-first panel: pick a preset or edit a custom scale, then calculate.
+function gsSetupUI(onChange) {
+  const state = gsLoad();
+  const box = el('div', { class: 'gs-setup' });
+  const sel = el('select', { 'aria-label': 'Grading scale' });
+  for (const [key, p] of Object.entries(GS_PRESETS)) sel.append(el('option', { value: key }, p.label));
+  sel.value = state.preset;
+  const bands = el('div', { class: 'gs-bands' });
+  const editor = el('div', { class: 'gs-editor' });
+  const msg = el('p', { class: 'gs-msg', role: 'status' });
+  const renderBands = () => {
+    bands.textContent = '';
+    if (state.preset === 'percentage') {
+      bands.append(el('p', {}, 'No letter bands: grade points are your percentage divided by 10 (82% = 8.20 points).'));
+      return;
+    }
+    const table = el('table', { class: 'gs-table' });
+    const head = el('tr');
+    for (const h of ['Grade', 'Points', 'Marks from', 'Description']) head.append(el('th', {}, h));
+    table.append(head);
+    for (const g of gsGrades(state)) {
+      const tr = el('tr');
+      tr.append(el('td', {}, g.name), el('td', {}, String(g.points)),
+        el('td', {}, g.min + '%'), el('td', {}, g.description || ''));
+      table.append(tr);
+    }
+    bands.append(table);
+  };
+  const renderEditor = () => {
+    editor.textContent = '';
+    if (state.preset !== 'custom') return;
+    editor.append(el('p', {}, 'Edit your scale — grade name, points (0–10) and minimum marks (0–100). Names and boundaries must be unique, and one grade must start at 0%. Saved in this browser only.'));
+    const rowsBox = el('div');
+    const addRow = (g) => {
+      const row = el('div', { class: 'row gs-row' });
+      const name = el('input', { placeholder: 'Grade (e.g. A+)', value: g.name, 'aria-label': 'Grade name' });
+      const points = el('input', { type: 'number', step: 'any', min: '0', max: '10', value: g.points, 'aria-label': 'Grade points' });
+      const min = el('input', { type: 'number', step: 'any', min: '0', max: '100', value: g.min, 'aria-label': 'Minimum marks percent' });
+      const desc = el('input', { placeholder: 'Description (optional)', value: g.description || '', 'aria-label': 'Description' });
+      const del = el('button', { type: 'button' }, 'Remove');
+      del.onclick = () => { row.remove(); };
+      row.append(name, points, min, desc, del);
+      row._read = () => ({ name: name.value.trim(), points: num(points.value, NaN), min: num(min.value, NaN), description: desc.value.trim() });
+      rowsBox.append(row);
+    };
+    state.custom.forEach(addRow);
+    const add = el('button', { type: 'button' }, 'Add grade');
+    add.onclick = () => addRow({ name: '', points: 0, min: 0, description: '' });
+    const save = el('button', { class: 'primary', type: 'button' }, 'Save custom scale');
+    save.onclick = () => {
+      const rows = [...rowsBox.children].map((r) => r._read());
+      const err = gsValidateCustom(rows);
+      if (err) { msg.textContent = err; return; }
+      state.custom = rows; gsSave(state); msg.textContent = 'Custom scale saved in this browser.';
+      renderBands(); if (onChange) onChange(state);
+    };
+    editor.append(rowsBox, add, save);
+  };
+  sel.onchange = () => {
+    state.preset = sel.value; gsSave(state);
+    msg.textContent = 'Grading scale saved — it is shared by the education tools on this device.';
+    renderBands(); renderEditor(); if (onChange) onChange(state);
+  };
+  box.append(el('h3', {}, 'Step 1 — Set up your grading scale'),
+    el('p', {}, 'Choose the scale your institution uses before calculating. Your choice is saved in this browser and shared across the CGPA, GPA, grade, gradebook and dashboard tools.'),
+    el('label', {}, 'Grading scale'), sel, bands, editor, msg);
+  renderBands(); renderEditor();
+  box._state = () => state;
+  return box;
+}
+// Marks entry: "82/100", or weighted components "18/20/30, 72/100/70"
+// (obtained / maximum / weight %). Weights may add up to at most 100.
+function gsParseMarks(text) {
+  const parts = String(text || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) return { error: 'Enter marks like 82/100, or components like 18/20/30, 72/100/70.' };
+  let weighted = 0, weightSum = 0;
+  for (const part of parts) {
+    const [obtained, maximum, weight] = part.split('/').map((v) => num(v, NaN));
+    if (!(maximum > 0) || !(obtained >= 0)) return { error: 'Check "' + part + '" — use obtained/maximum, for example 82/100.' };
+    if (obtained > maximum) return { error: 'Obtained marks cannot exceed maximum marks in "' + part + '".' };
+    const w = parts.length === 1 && weight === undefined ? 100 : weight;
+    if (!(w > 0)) return { error: 'Each component needs a weight, for example 18/20/30 (obtained/maximum/weight %).' };
+    weighted += (obtained / maximum) * w; weightSum += w;
+  }
+  if (weightSum > 100.0001) return { error: 'Component weights add up to ' + weightSum + '% — they must total 100% or less.' };
+  return { pct: weighted / weightSum * 100, weightSum };
+}
+// One subject row: name, credits (1–5) and marks / letter grade / points.
+function gsSubjectRow() {
+  const row = el('div', { class: 'gs-subject' });
+  const name = el('input', { placeholder: 'Subject name', 'aria-label': 'Subject name' });
+  const credits = el('input', { type: 'number', min: '1', max: '5', step: 'any', value: '4', 'aria-label': 'Credits (1 to 5)' });
+  const mode = el('select', { 'aria-label': 'Entry mode' });
+  for (const [v, t] of [['marks', 'Marks'], ['letter', 'Letter grade'], ['points', 'Grade points']]) mode.append(el('option', { value: v }, t));
+  const value = el('input', { placeholder: '82/100 or 18/20/30, 72/100/70', 'aria-label': 'Marks, letter grade or grade points' });
+  const letter = el('select', { 'aria-label': 'Letter grade', hidden: '' });
+  const fillLetters = () => {
+    letter.textContent = '';
+    for (const g of gsGrades()) letter.append(el('option', { value: g.name }, g.name + ' (' + g.points + ' pts)'));
+    if (gsLoad().preset === 'institutional') for (const x of ['E', 'I', 'X']) letter.append(el('option', { value: x }, x + ' (0 pts)'));
+    if (gsLoad().preset === 'percentage') letter.append(el('option', { value: '' }, 'Not used — enter marks %'));
+  };
+  fillLetters();
+  const syncMode = () => {
+    const isLetter = mode.value === 'letter';
+    letter.hidden = !isLetter; value.hidden = isLetter;
+    value.placeholder = mode.value === 'points' ? 'Grade points, e.g. 8.5' : '82/100 or 18/20/30, 72/100/70';
+    if (isLetter) fillLetters();
+  };
+  mode.onchange = syncMode;
+  const del = el('button', { type: 'button' }, 'Remove subject');
+  del.onclick = () => row.remove();
+  const top = el('div', { class: 'row' }); top.append(name, credits);
+  const bottom = el('div', { class: 'row' }); bottom.append(mode, value, letter, del);
+  row.append(top, bottom);
+  row._read = () => {
+    const cr = num(credits.value, NaN);
+    const label = name.value.trim() || 'Subject';
+    if (!(cr >= 1 && cr <= 5)) return { error: label + ': credits must be between 1 and 5.' };
+    if (mode.value === 'letter') {
+      const g = gsByName(letter.value);
+      if (!g) return { error: label + ': "' + letter.value + '" is not a grade on the selected scale.' };
+      return { name: label, credits: cr, points: g.points, grade: g.name };
+    }
+    if (mode.value === 'points') {
+      const p = num(value.value, NaN), max = gsMaxPoints();
+      if (!(p >= 0 && p <= max)) return { error: label + ': grade points must be between 0 and ' + max + ' on the selected scale.' };
+      return { name: label, credits: cr, points: p, grade: '' };
+    }
+    const m = gsParseMarks(value.value);
+    if (m.error) return { error: label + ': ' + m.error };
+    const g = gsForMarks(m.pct);
+    return { name: label, credits: cr, points: g.points, grade: g.name, pct: m.pct, weightSum: m.weightSum };
+  };
+  return row;
+}
+function gsSubjectList(initial) {
+  const box = el('div');
+  const rows = el('div');
+  for (let i = 0; i < (initial || 3); i++) rows.append(gsSubjectRow());
+  const add = el('button', { type: 'button' }, 'Add subject');
+  add.onclick = () => rows.append(gsSubjectRow());
+  box.append(rows, add);
+  box._read = () => {
+    const subjects = [], errors = [];
+    for (const r of rows.children) { const s = r._read(); if (s.error) errors.push(s.error); else subjects.push(s); }
+    return { subjects, errors };
+  };
+  return box;
+}
+const gsWeighted = (subjects) => {
+  const credits = subjects.reduce((s, x) => s + x.credits, 0);
+  return { credits, value: credits ? subjects.reduce((s, x) => s + x.credits * x.points, 0) / credits : null };
+};
+const gsSubjectLine = (s) => s.name + ': ' + (s.pct != null ? s.pct.toFixed(1) + '% → ' : '') +
+  (s.grade ? 'grade ' + s.grade + ', ' : '') + s.points.toFixed(2) + ' points × ' + s.credits + ' credits' +
+  (s.weightSum != null && s.weightSum < 100 ? ' (components total ' + s.weightSum + '% weight, normalised)' : '');
+
+
 // ---------- education / gradebook tools ----------
 const EDU = [
-  { id: 'gpa', cat: 'Education', name: 'GPA Calculator', desc: 'Semester GPA from subject grades and credits.', page: 'gpa-calculator', run: (b) => {
-      const t = el('textarea', { rows: '6', placeholder: 'One subject per line: grade points, credits\n9, 4\n8, 3\n10, 2' });
-      const out = el('output');
-      b.append(el('label', {}, 'Grade points and credits per subject'), t,
+  { id: 'gpa', cat: 'Education', name: 'GPA Calculator', desc: 'Semester GPA from marks, letter grades or grade points and credits, on your grading scale.', page: 'gpa-calculator', run: (b) => {
+      const subjects = gsSubjectList(4);
+      const out = el('output', {}, 'Set up your scale, enter subjects, then calculate.');
+      b.append(gsSetupUI(), el('h3', {}, 'Step 2 — Subjects this semester'),
+        el('p', {}, 'For each subject enter credits (1–5) and marks (82/100, or weighted components like 18/20/30, 72/100/70), a letter grade from your scale, or grade points directly.'),
+        subjects,
         el('button', { class: 'primary', type: 'button', onclick: () => {
-          let pts = 0, cr = 0;
-          for (const line of t.value.split('\n')) { const [g, c] = line.split(/[,\s]+/).map(Number); if (g >= 0 && c > 0) { pts += g * c; cr += c; } }
-          out.textContent = cr ? `GPA: ${(pts / cr).toFixed(2)}  (total credits: ${cr})` : 'Enter at least one line like: 9, 4';
+          const { subjects: list, errors } = subjects._read();
+          if (errors.length) { out.textContent = errors.join('\n'); return; }
+          if (!list.length) { out.textContent = 'Add at least one subject.'; return; }
+          const w = gsWeighted(list);
+          out.textContent = list.map(gsSubjectLine).join('\n') +
+            '\n\nSemester GPA: ' + w.value.toFixed(2) + ' out of ' + gsMaxPoints() + '  (credit-weighted, ' + w.credits + ' credits)';
         } }, 'Calculate GPA'), out);
     } },
-  { id: 'grade-calc', cat: 'Education', name: 'Grade Calculator', desc: 'Final grade from assignments and exam weightage.', page: 'grade-calculator', run: (b) => {
-      const t = el('textarea', { rows: '6', placeholder: 'One item per line: scored, total, weight %\n18, 20, 30\n72, 100, 70' });
-      const out = el('output');
-      b.append(el('label', {}, 'Scored, total and weight per item'), t,
+  { id: 'grade-calc', cat: 'Education', name: 'Grade Calculator', desc: 'Final marks, letter grade and grade points from weighted components, on your grading scale.', page: 'grade-calculator', run: (b) => {
+      const t = el('textarea', { rows: '6', placeholder: 'One component per line: obtained, maximum, weight %\n18, 20, 30\n72, 100, 70' });
+      const out = el('output', {}, 'Set up your scale, enter components, then calculate.');
+      b.append(gsSetupUI(), el('h3', {}, 'Step 2 — Assessment components'),
+        el('label', {}, 'Obtained, maximum and weight per component (weights total 100% or less)'), t,
         el('button', { class: 'primary', type: 'button', onclick: () => {
-          let sum = 0, wsum = 0;
-          for (const line of t.value.split('\n')) { const [s, tot, w] = line.split(/[,\s]+/).map(Number); if (tot > 0 && w > 0) { sum += (s / tot) * w; wsum += w; } }
-          out.textContent = wsum ? `Final score: ${(sum / wsum * 100).toFixed(2)}%  (weights added to ${wsum}%)` : 'Enter lines like: 18, 20, 30';
+          const parts = [];
+          for (const line of t.value.split('\n')) {
+            const [scored, total, weight] = line.split(/[,\s]+/).filter(Boolean).map(Number);
+            if (line.trim()) parts.push(scored + '/' + total + '/' + weight);
+          }
+          const m = gsParseMarks(parts.join(', '));
+          if (m.error) { out.textContent = m.error.replace('Enter marks like 82/100, or components like 18/20/30, 72/100/70.', 'Enter lines like: 18, 20, 30'); return; }
+          const g = gsForMarks(m.pct);
+          const next = gsGrades().filter((x) => x.min > m.pct).sort((a, b2) => a.min - b2.min)[0];
+          out.textContent = 'Final score: ' + m.pct.toFixed(2) + '%' +
+            (m.weightSum < 100 ? '  (components total ' + m.weightSum + '% weight, normalised — the rest is not counted yet)' : '') +
+            '\nGrade: ' + g.name + (g.description ? ' (' + g.description + ')' : '') +
+            '\nGrade points: ' + g.points.toFixed(2) + ' out of ' + gsMaxPoints() +
+            (next ? '\nNext grade ' + next.name + ' starts at ' + next.min + '% — ' + (next.min - m.pct).toFixed(2) + ' percentage points away.' : '');
         } }, 'Calculate grade'), out);
     } },
-  { id: 'pct-to-cgpa', cat: 'Education', name: 'Percentage to CGPA', desc: 'Convert percentage marks to CGPA out of 10.', page: 'percentage-to-cgpa', run: (b) => calcTool(b,
-      [['p', 'Percentage (%)', '80']], (v) => `CGPA (percentage ÷ 9.5): ${(v.p / 9.5).toFixed(2)}\nCGPA (percentage ÷ 10): ${(v.p / 10).toFixed(2)}\nMany universities use ÷9.5 — check yours.`) },
+  { id: 'pct-to-cgpa', cat: 'Education', name: 'Percentage to CGPA', desc: 'Convert percentage marks to grade and CGPA using your grading scale bands.', page: 'percentage-to-cgpa', run: (b) => {
+      const input = el('input', { type: 'number', step: 'any', min: '0', max: '100', value: '80' });
+      const out = el('output');
+      const run = () => {
+        const v = num(input.value, NaN);
+        if (!(v >= 0 && v <= 100)) { out.textContent = 'Enter a percentage between 0 and 100.'; return; }
+        const g = gsForMarks(v), max = gsMaxPoints();
+        const band = gsGrades().find((x) => x.name === g.name);
+        out.textContent = v.toFixed(2) + '% falls in the ' + g.name + ' band' +
+          (band ? ' (marks from ' + band.min + '%)' : '') + (g.description ? ' — ' + g.description : '') +
+          '\nGrade points / CGPA on your scale: ' + g.points.toFixed(2) + ' out of ' + max +
+          '\n\nFor comparison only: percentage ÷ 9.5 = ' + Math.min(10, v / 9.5).toFixed(2) +
+          ', percentage ÷ 10 = ' + (v / 10).toFixed(2) + '.' +
+          '\nNote: a single percentage converts to one grade band, so the band result is the right figure for one subject. A real CGPA is the credit-weighted average of grade points across subjects and semesters — use the CGPA Calculator for that. The ÷9.5 shortcut is only an estimate some universities use.';
+      };
+      input.oninput = run;
+      b.append(gsSetupUI(run), el('h3', {}, 'Step 2 — Your percentage'),
+        el('label', {}, 'Percentage (%)'), input, out);
+      run();
+    } },
   { id: 'marks-pct', cat: 'Education', name: 'Marks Percentage Calculator', desc: 'Percentage from obtained and total marks.', page: 'marks-percentage-calculator', run: (b) => {
       const t = el('textarea', { rows: '6', placeholder: 'One subject per line: obtained, total\n85, 100\n42, 50' });
       const out = el('output');
@@ -583,7 +903,7 @@ const EDU = [
           return `Current attendance: ${cur.toFixed(1)}% — above target.\nYou can miss ${Math.max(0, canMiss)} more class(es) and stay at or above ${v.target}%.`; }
         const need = Math.ceil((t * v.tot - v.att) / (1 - t));
         return `Current attendance: ${cur.toFixed(1)}% — below ${v.target}%.\nAttend the next ${need} class(es) in a row to reach ${v.target}%.`; }) },
-  { id: 'gradebook', cat: 'Education', name: 'Gradebook — Class Marks Tracker', desc: 'Track student marks on your device. Export CSV or print.', page: 'gradebook', run: (b) => {
+  { id: 'gradebook', cat: 'Education', name: 'Gradebook — Class Marks Tracker', desc: 'Track student marks, grades and credit-weighted averages on your grading scale. Export CSV or print.', page: 'gradebook', run: (b) => {
       const KEY = 'yourtool_gradebook';
       let rows = [];
       try { rows = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { rows = []; }
@@ -591,6 +911,7 @@ const EDU = [
       const subject = el('input', { placeholder: 'Subject' });
       const marks = el('input', { type: 'number', placeholder: 'Marks obtained' });
       const total = el('input', { type: 'number', placeholder: 'Total marks', value: '100' });
+      const credits = el('input', { type: 'number', min: '1', max: '5', step: 'any', value: '1', placeholder: 'Credits (1–5)' });
       const out = el('output');
       const list = el('div', { class: 'out' });
       const save = () => localStorage.setItem(KEY, JSON.stringify(rows));
@@ -600,31 +921,37 @@ const EDU = [
         const byStudent = {};
         rows.forEach((r, i) => {
           (byStudent[r.name] = byStudent[r.name] || []).push(r);
-          const line = el('p', {}, `${r.name} — ${r.subject}: ${r.marks}/${r.total} (${(r.marks / r.total * 100).toFixed(1)}%) `);
+          const pctMarks = r.marks / r.total * 100, g = gsForMarks(pctMarks);
+          const line = el('p', {}, `${r.name} — ${r.subject}: ${r.marks}/${r.total} (${pctMarks.toFixed(1)}%) · grade ${g.name} · ${g.points.toFixed(2)} pts · ${r.credits || 1} credit(s) `);
           line.append(el('button', { type: 'button', onclick: () => { rows.splice(i, 1); save(); render(); } }, 'Delete'));
           list.append(line);
         });
         for (const [student, entries] of Object.entries(byStudent)) {
           const got = entries.reduce((s, r) => s + r.marks, 0), tot = entries.reduce((s, r) => s + r.total, 0);
-          list.append(el('p', {}, `${student}: overall ${got}/${tot} = ${(got / tot * 100).toFixed(2)}% across ${entries.length} subject(s)`));
+          const w = gsWeighted(entries.map((r) => ({ credits: r.credits || 1, points: gsForMarks(r.marks / r.total * 100).points })));
+          list.append(el('p', {}, `${student}: overall ${got}/${tot} = ${(got / tot * 100).toFixed(2)}% · credit-weighted average ${w.value.toFixed(2)} out of ${gsMaxPoints()} points (${w.credits} credits) across ${entries.length} subject(s)`));
         }
       };
-      b.append(el('label', {}, 'Student'), name, el('label', {}, 'Subject'), subject,
+      b.append(gsSetupUI(render), el('h3', {}, 'Step 2 — Add marks'),
+        el('label', {}, 'Student'), name, el('label', {}, 'Subject'), subject,
         el('label', {}, 'Marks obtained'), marks, el('label', {}, 'Total marks'), total,
+        el('label', {}, 'Credits (1–5)'), credits,
         el('button', { class: 'primary', type: 'button', onclick: () => {
           if (!name.value.trim() || !subject.value.trim() || !(num(total.value) > 0)) { out.textContent = 'Fill student, subject and total marks.'; return; }
-          rows.push({ name: name.value.trim(), subject: subject.value.trim(), marks: num(marks.value), total: num(total.value) });
+          if (!(num(credits.value) >= 1 && num(credits.value) <= 5)) { out.textContent = 'Credits must be between 1 and 5.'; return; }
+          if (num(marks.value) > num(total.value)) { out.textContent = 'Marks obtained cannot exceed total marks.'; return; }
+          rows.push({ name: name.value.trim(), subject: subject.value.trim(), marks: num(marks.value), total: num(total.value), credits: num(credits.value) });
           save(); render(); out.textContent = 'Added. Saved on this device only.';
         } }, 'Add entry'),
         el('button', { type: 'button', onclick: () => {
-          const csv = 'Student,Subject,Marks,Total,Percent\n' + rows.map((r) => [r.name, r.subject, r.marks, r.total, (r.marks / r.total * 100).toFixed(2)].join(',')).join('\n');
+          const csv = 'Student,Subject,Marks,Total,Percent,Grade,Grade points,Credits\n' + rows.map((r) => { const g = gsForMarks(r.marks / r.total * 100); return [r.name, r.subject, r.marks, r.total, (r.marks / r.total * 100).toFixed(2), g.name, g.points.toFixed(2), r.credits || 1].join(','); }).join('\n');
           download(new Blob([csv], { type: 'text/csv' }), 'gradebook.csv');
         } }, 'Export CSV'),
         el('button', { type: 'button', onclick: () => window.print() }, 'Print'),
         out, list);
       render();
     } },
-  { id: 'student-dashboard', cat: 'Education', name: 'Student Dashboard', desc: 'Import marks and attendance, see percentages, 75% warnings and CGPA estimate. No login, data stays on your device.', page: 'student-dashboard', run: (b) => {
+  { id: 'student-dashboard', cat: 'Education', name: 'Student Dashboard', desc: 'Import marks and attendance, see percentages, 75% warnings and scale-based grade points. No login, data stays on your device.', page: 'student-dashboard', run: (b) => {
       const KEY = 'yourtool_student_dashboard';
       let rows = [];
       try { rows = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { rows = []; }
@@ -661,9 +988,16 @@ const EDU = [
             el('div', { style: 'font-size:.85rem;opacity:.8' }, sub));
           return c;
         };
+        const graded = rows.filter((r) => pct(r.marks, r.total) != null);
+        const anyCredits = graded.some((r) => r.credits > 0);
+        const wAvg = graded.length ? gsWeighted(graded.map((r) => ({
+          credits: anyCredits ? (r.credits || 0) : 1,
+          points: gsForMarks(pct(r.marks, r.total)).points }))) : null;
         summary.append(
           card('Overall marks', overall == null ? '—' : overall.toFixed(2) + '%', got + ' / ' + tot + ' marks'),
-          card('CGPA estimate', overall == null ? '—' : Math.min(10, overall / 9.5).toFixed(2), 'Percentage ÷ 9.5, estimate only'),
+          card('Grade points (scale-based)', !wAvg || wAvg.value == null ? '—' : wAvg.value.toFixed(2) + ' / ' + gsMaxPoints(),
+            anyCredits ? 'Credit-weighted on your selected grading scale (' + wAvg.credits + ' credits)'
+              : 'Equal weight per subject on your selected grading scale — add credits for a credit-weighted result'),
           card('Attendance', attPct == null ? '—' : attPct.toFixed(1) + '%', held ? att + ' / ' + held + ' classes' : 'No attendance data'),
           card('Subjects', String(rows.length), rows.filter((r) => pct(r.attended, r.held) != null && pct(r.attended, r.held) < 75).length + ' below 75% attendance'));
         board.append(summary);
@@ -671,7 +1005,7 @@ const EDU = [
           const mp = pct(r.marks, r.total), ap = pct(r.attended, r.held);
           const box = el('div', { style: 'border:1px solid rgba(127,127,127,.35);border-radius:12px;padding:.8rem;margin:.6rem 0' });
           const head = el('div', { style: 'display:flex;justify-content:space-between;gap:1rem;align-items:center' });
-          head.append(el('strong', {}, r.subject),
+          head.append(el('strong', {}, r.subject + (mp != null ? ' — grade ' + gsForMarks(mp).name + ' · ' + gsForMarks(mp).points.toFixed(2) + ' pts' + (r.credits ? ' · ' + r.credits + ' credits' : '') : '')),
             el('button', { type: 'button', onclick: () => { rows.splice(i, 1); save(); render(); } }, 'Delete'));
           box.append(head);
           if (mp != null) box.append(bar('Marks ' + r.marks + '/' + r.total, mp, mp < 40));
@@ -743,7 +1077,8 @@ const EDU = [
       const total = el('input', { type: 'number', placeholder: 'Total marks', value: '100' });
       const attended = el('input', { type: 'number', placeholder: 'Classes attended' });
       const held = el('input', { type: 'number', placeholder: 'Classes held' });
-      b.append(
+      const creditsIn = el('input', { type: 'number', min: '0', max: '5', step: 'any', placeholder: 'Credits (1–5, optional)' });
+      b.append(gsSetupUI(render),
         el('p', {}, 'Works for any university or school. Download your marks or attendance file from your portal and import it here — no UID, no password, no account. Your data never leaves this device.'),
         el('label', {}, 'Import CSV or Excel file from your portal'), file,
         el('label', {}, 'Or paste a table'), paste,
@@ -754,9 +1089,10 @@ const EDU = [
         el('label', {}, 'Total marks'), total,
         el('label', {}, 'Classes attended'), attended,
         el('label', {}, 'Classes held'), held,
+        el('label', {}, 'Credits (optional, for credit-weighted grade points)'), creditsIn,
         el('button', { class: 'primary', type: 'button', onclick: () => {
           if (!subject.value.trim() || !(num(total.value) > 0 || num(held.value) > 0)) { out.textContent = 'Enter a subject and total marks or classes held.'; return; }
-          rows.push({ subject: subject.value.trim(), marks: num(marks.value), total: num(total.value), attended: num(attended.value), held: num(held.value), credits: 0 });
+          rows.push({ subject: subject.value.trim(), marks: num(marks.value), total: num(total.value), attended: num(attended.value), held: num(held.value), credits: Math.max(0, Math.min(5, num(creditsIn.value))) });
           save(); render(); out.textContent = 'Added. Saved on this device only.';
         } }, 'Add subject'),
         el('button', { type: 'button', onclick: () => {
@@ -768,9 +1104,10 @@ const EDU = [
           save(); render(); out.textContent = 'Sample data loaded. Delete it or clear all when you add your own.';
         } }, 'Load sample'),
         el('button', { type: 'button', onclick: () => {
-          const csv = 'Subject,Marks,Total,Marks %,Attended,Held,Attendance %\n' + rows.map((r) =>
-            [r.subject, r.marks, r.total, pct(r.marks, r.total) == null ? '' : pct(r.marks, r.total).toFixed(2),
-             r.attended, r.held, pct(r.attended, r.held) == null ? '' : pct(r.attended, r.held).toFixed(2)].join(',')).join('\n');
+          const csv = 'Subject,Marks,Total,Marks %,Grade,Grade points,Credits,Attended,Held,Attendance %\n' + rows.map((r) => {
+            const mp2 = pct(r.marks, r.total), g = mp2 == null ? null : gsForMarks(mp2);
+            return [r.subject, r.marks, r.total, mp2 == null ? '' : mp2.toFixed(2), g ? g.name : '', g ? g.points.toFixed(2) : '', r.credits || '',
+             r.attended, r.held, pct(r.attended, r.held) == null ? '' : pct(r.attended, r.held).toFixed(2)].join(','); }).join('\n');
           download(new Blob([csv], { type: 'text/csv' }), 'student-dashboard.csv');
         } }, 'Export CSV'),
         el('button', { type: 'button', onclick: () => window.print() }, 'Print'),

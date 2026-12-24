@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Grade Calculator Online — Free | YourTool</title>
-  <meta name="description" content="Calculate your final grade from assignments and exam weightage online for free.">
+  <meta name="description" content="Calculate your final score, letter grade and grade points from weighted assessment components on your grading scale. Free, no account.">
   <script>
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
@@ -16,10 +16,10 @@
 
   <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/grade-calculator.html">
   <meta property="og:title" content="Grade Calculator Online — Free | YourTool">
-  <meta property="og:description" content="Calculate your final grade from assignments and exam weightage online for free.">
+  <meta property="og:description" content="Calculate your final score, letter grade and grade points from weighted assessment components on your grading scale. Free, no account.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/grade-calculator.html">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Grade Calculator Online \u2014 Free | YourTool", "description": "Calculate your final grade from assignments and exam weightage online for free.", "url": "https://gopalesprit6-bit.github.io/yourtool/public/tools/grade-calculator.html", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Web", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "provider": {"@type": "Organization", "name": "Gopal Kumar"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://gopalesprit6-bit.github.io/yourtool/public/"}, {"@type": "ListItem", "position": 2, "name": "Tools Hub", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html"}, {"@type": "ListItem", "position": 3, "name": "Grade Calculator", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools/grade-calculator.html"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Weights must add to 100?", "acceptedAnswer": {"@type": "Answer", "text": "No, the result is normalised to the weights you enter."}}, {"@type": "Question", "name": "Is data uploaded?", "acceptedAnswer": {"@type": "Answer", "text": "No."}}, {"@type": "Question", "name": "Marks percentage?", "acceptedAnswer": {"@type": "Answer", "text": "Use the Marks Percentage Calculator."}}]}]}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Grade Calculator Online — Free | YourTool", "description": "Calculate your final score, letter grade and grade points from weighted assessment components on your grading scale. Free, no account.", "url": "https://gopalesprit6-bit.github.io/yourtool/public/tools/grade-calculator.html", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Web", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "provider": {"@type": "Organization", "name": "Gopal Kumar"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://gopalesprit6-bit.github.io/yourtool/public/"}, {"@type": "ListItem", "position": 2, "name": "Tools Hub", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools-hub.html"}, {"@type": "ListItem", "position": 3, "name": "Grade Calculator", "item": "https://gopalesprit6-bit.github.io/yourtool/public/tools/grade-calculator.html"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Weights must add to 100?", "acceptedAnswer": {"@type": "Answer", "text": "No — weights may total 100% or less. If they total less, the result is normalised over the components entered so far, which is useful mid-semester. Weights above 100% are rejected."}}, {"@type": "Question", "name": "Which grade will I get?", "acceptedAnswer": {"@type": "Answer", "text": "The grade whose marks band your final percentage falls into on the scale you selected in Step 1."}}, {"@type": "Question", "name": "Is data uploaded?", "acceptedAnswer": {"@type": "Answer", "text": "No. Everything runs in your browser; only your scale choice is saved on this device."}}]}]}</script>
 </head>
 <body data-tool="grade-calc">
 <header class="site-header">
@@ -37,15 +37,16 @@
   <main>
     <p class="hint"><a href="../tools-hub.html">Tools Hub</a> / Education</p>
     <h1>Grade Calculator</h1>
-    <p class="lede">Your final percentage from weighted components.</p>
+    <p class="lede">Set up your grading scale first, then enter weighted components to see your final percentage, grade and grade points.</p>
     <section class="tool-panel" id="tool-panel">
       <div id="panel-body"></div>
     </section>
     <section class="how-it-works">
       <h2 data-i18n="common.howItWorks">How it works</h2>
       <ol>
-        <li>Enter scored, total and weight for each item.</li>
-        <li>Click Calculate grade.</li>
+        <li>Choose your grading scale — standard 10-point, institutional, US 4.0, percentage-based or custom.</li>
+        <li>Enter each component as obtained, maximum and weight % — for example 18, 20, 30. Weights must total 100% or less.</li>
+        <li>Click Calculate grade to see your final percentage, letter grade, grade points and how far the next grade is.</li>
       </ol>
     </section>
     <section class="how-it-works">
@@ -53,11 +54,11 @@
       <p>Working out where you stand before the final exam.</p>
       <h2>Common questions</h2>
       <h3>Weights must add to 100?</h3>
-      <p>No, the result is normalised to the weights you enter.</p>
+      <p>No — weights may total 100% or less. If they total less, the result is normalised over the components entered so far, which is useful mid-semester. Weights above 100% are rejected.</p>
+      <h3>Which grade will I get?</h3>
+      <p>The grade whose marks band your final percentage falls into on the scale you selected in Step 1.</p>
       <h3>Is data uploaded?</h3>
-      <p>No.</p>
-      <h3>Marks percentage?</h3>
-      <p>Use the Marks Percentage Calculator.</p>
+      <p>No. Everything runs in your browser; only your scale choice is saved on this device.</p>
     </section>
     <section class="how-it-works">
       <h2>Related tools</h2>
