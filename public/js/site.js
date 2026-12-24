@@ -327,8 +327,121 @@ function registerServiceWorker() {
   else window.addEventListener('load', register);
 }
 
+// Camera capture for photo tools. On phones the normal file
+// picker often opens Google Photos, and camera photos that were
+// never backed up do not appear there — so a visitor cannot pick
+// a photo they just took. Every file input that accepts images
+// (image to PDF, compressor, editor, passport photo, OCR, the
+// universal opener and the rest) therefore also gets a separate
+// "Take photo" button. It opens the camera directly through a
+// capture="environment" input, which needs no account, no backup
+// setting and no storage permission; the captured photo is then
+// handed to the tool's own input, so the tool works exactly as
+// if the photo had been chosen from files. Choosing from files
+// stays as it was. Inputs that only take PDFs, audio or other
+// non-image files are left alone. Tools render their inputs at
+// different times (some are static HTML, the hub builds its UI
+// after load), so new inputs are watched for and enhanced as
+// they appear.
+function acceptsImages(input) {
+  const accept = (input.getAttribute('accept') || '').toLowerCase();
+  if (!accept || accept.includes('*/*') || accept.includes('image')) {
+    return true;
+  }
+  return /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif|tiff?)\b/.test(accept);
+}
+
+function cameraLabel() {
+  const label = t('common.takePhoto');
+  return label === 'common.takePhoto' ? 'Take photo' : label;
+}
+
+function addCameraButton(input) {
+  if (input.dataset.cameraButton || input.hasAttribute('capture')) return;
+  if (!acceptsImages(input)) return;
+  input.dataset.cameraButton = '1';
+
+  const capture = document.createElement('input');
+  capture.type = 'file';
+  capture.accept = 'image/*';
+  capture.setAttribute('capture', 'environment');
+  capture.hidden = true;
+  capture.dataset.cameraButton = '1';
+  capture.setAttribute('aria-hidden', 'true');
+  capture.tabIndex = -1;
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn-secondary camera-btn';
+  button.style.margin = '10px 4px 4px';
+  button.textContent = cameraLabel();
+  button.setAttribute('aria-label', cameraLabel());
+  document.addEventListener('yourtool:language', () => {
+    button.textContent = cameraLabel();
+    button.setAttribute('aria-label', cameraLabel());
+  });
+
+  // The drop zone opens the file picker on any click inside it,
+  // so neither this button nor the capture input may let a click
+  // reach the zone, or the file picker would open over the camera.
+  capture.addEventListener('click', (event) => event.stopPropagation());
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    capture.click();
+  });
+
+  capture.addEventListener('change', () => {
+    const picked = [...capture.files];
+    capture.value = '';
+    if (!picked.length) return;
+    try {
+      const transfer = new DataTransfer();
+      picked.forEach((file) => transfer.items.add(file));
+      input.files = transfer.files;
+    } catch {
+      // A browser too old to set input.files cannot receive the
+      // photo this way; choosing from files still works there.
+      return;
+    }
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  const zone = input.closest('.drop-zone, .dropzone, .upload-zone, .file-drop');
+  if (zone) {
+    const list = zone.querySelector('.file-list');
+    if (list) list.before(button, capture);
+    else zone.append(button, capture);
+  } else {
+    const label = input.closest('label');
+    (label || input).after(button, capture);
+  }
+}
+
+function addCameraButtons() {
+  document
+    .querySelectorAll('input[type="file"]')
+    .forEach(addCameraButton);
+  // Hub tools and editors build their inputs after this module
+  // runs; enhance each one as it is added to the page.
+  let queued = false;
+  const observer = new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      document
+        .querySelectorAll('input[type="file"]:not([data-camera-button])')
+        .forEach(addCameraButton);
+    });
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
 await initI18n({ onThemeToggle: toggleTheme });
 addBranding();
+addCameraButtons();
 // First-visit cookie notice (Accept/Decline). Analytics and ad
 // code stay off until the visitor accepts; the choice is stored
 // so the banner shows only once. This call was missing, so the
