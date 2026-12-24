@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools Hub — PDFKaro</title>
+<meta name="description" content="Free everyday tools that run in your browser: image, text, creator, developer and calculator tools. No uploads.">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/tools-hub.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="site-header">
+  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <nav>
+    <a href="/index.html">Home</a>
+    <a href="/tools-hub.html" aria-current="page">Tools Hub</a>
+    <a href="/merge-pdf">Merge</a>
+    <a href="/convert.html">Converter</a>
+    <a href="/account.html">Account</a>
+  </nav>
+</header>
+<main class="hub">
+  <section class="hub-hero">
+    <h1>Tools Hub</h1>
+    <p>Everyday tools, right in your browser. Your files and text stay on your device — nothing is uploaded.</p>
+    <input id="hub-search" type="search" placeholder="Search tools… (try: image, password, hashtag)" aria-label="Search tools">
+    <div class="hub-cats" id="hub-cats" role="tablist" aria-label="Tool categories"></div>
+  </section>
+
+  <section>
+    <h2>PDF tools</h2>
+    <div class="hub-grid" id="pdf-grid"></div>
+  </section>
+
+  <section>
+    <h2>More tools</h2>
+    <div class="hub-grid" id="tool-grid"></div>
+    <p id="hub-empty" hidden>No tool matches that search yet.</p>
+  </section>
+
+  <section id="tool-panel" class="tool-panel" hidden>
+    <button id="panel-close" type="button">← All tools</button>
+    <h2 id="panel-title"></h2>
+    <p id="panel-desc" class="hint"></p>
+    <div id="panel-body"></div>
+  </section>
+</main>
+<footer class="site-footer">
+  <p><span data-brand-name>{{BRAND_NAME}}</span> — free tools that run in your browser.</p>
+  <p><a href="/about.html">About</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/contact.html">Contact</a></p>
+</footer>
+<script type="module" src="/js/tools-hub.js"></script>
+<script type="module" src="/js/site.js"></script>
+</body>
+</html>
