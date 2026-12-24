@@ -1,0 +1,23 @@
+/* Tools Hub — original styling for the hub page and its tool panels. */
+.hub{max-width:1080px;margin:0 auto;padding:1.5rem 1rem 3rem}
+.hub-hero{text-align:center;padding:2rem 0 1rem}
+.hub-hero h1{font-size:2.4rem;margin:.2rem 0}
+#hub-search{width:min(560px,92%);padding:.8rem 1rem;border-radius:999px;border:1px solid var(--border,#ccc);font-size:1rem;margin-top:1rem}
+.hub-cats{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin:1rem 0}
+.hub-cats button{padding:.4rem .9rem;border-radius:999px;border:1px solid var(--border,#ccc);background:transparent;cursor:pointer}
+.hub-cats button[aria-selected="true"]{background:#0f5257;color:#fff;border-color:#0f5257}
+.hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem;margin:1rem 0 2rem}
+.hub-card{border:1px solid var(--border,#ddd);border-radius:14px;padding:1rem;text-align:left;background:var(--card,#fff);cursor:pointer;text-decoration:none;color:inherit;display:block}
+.hub-card:hover{border-color:#0f5257}
+.hub-card h3{margin:.2rem 0 .4rem;font-size:1.05rem}
+.hub-card p{margin:0;opacity:.8;font-size:.92rem}
+.hub-card .cat{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:#0f5257;font-weight:700}
+.tool-panel{border:1px solid var(--border,#ddd);border-radius:16px;padding:1.2rem;margin-top:1rem}
+.tool-panel textarea,.tool-panel input,.tool-panel select{width:100%;padding:.6rem;border-radius:8px;border:1px solid var(--border,#ccc);margin:.3rem 0 .8rem;font:inherit}
+.tool-panel .row{display:flex;gap:.8rem;flex-wrap:wrap}
+.tool-panel .row>*{flex:1;min-width:140px}
+.tool-panel button.primary{background:#0f5257;color:#fff;border:0;padding:.6rem 1.2rem;border-radius:999px;cursor:pointer}
+.tool-panel output,.tool-panel .out{display:block;white-space:pre-wrap;word-break:break-word;background:rgba(15,82,87,.07);border-radius:8px;padding:.8rem;margin-top:.6rem;min-height:1.2rem}
+#panel-close{background:none;border:0;cursor:pointer;color:#0f5257;font-weight:600;padding:0}
+.hub img.preview{max-width:100%;border-radius:8px;margin-top:.6rem}
+@media print{body *{visibility:hidden}#invoice-print,#invoice-print *{visibility:visible}#invoice-print{position:absolute;inset:0}}
