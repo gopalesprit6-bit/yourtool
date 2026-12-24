@@ -118,27 +118,6 @@ export const SITE_CONFIG = {
     //   maxPerPage: 1,
     //   enabled: true,
     // },
-    campaigns: [
-      {
-        // Example house ad for the owner's own YouTube channel.
-        // Change headline/body/cta/link below to run a different ad,
-        // set enabled: false to pause it, or delete this whole
-        // object to remove it. See docs/custom-ads.md.
-        type: 'text',
-        style: 'poster',
-        headline: 'gopalesprit — a new English song every Monday',
-        body: 'Original English songs with sing-along Shorts through the week. Listen free on YouTube.',
-        cta: 'Watch on YouTube',
-        link: 'https://www.youtube.com/@gopalesprit',
-        start: '',
-        end: '',
-        placement: 'both',
-        frequency: 'always',
-        dismiss: 'session',
-        position: 'top',
-        maxPerPage: 1,
-        enabled: true,
-      },
-    ],
+    campaigns: [],
   },
 };
