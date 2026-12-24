@@ -624,6 +624,160 @@ const EDU = [
         out, list);
       render();
     } },
+  { id: 'student-dashboard', cat: 'Education', name: 'Student Dashboard', desc: 'Import marks and attendance, see percentages, 75% warnings and CGPA estimate. No login, data stays on your device.', page: 'student-dashboard', run: (b) => {
+      const KEY = 'yourtool_student_dashboard';
+      let rows = [];
+      try { rows = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { rows = []; }
+      const out = el('output');
+      const board = el('div', { class: 'out' });
+      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch {} };
+      const pct = (a, t) => t > 0 ? a / t * 100 : null;
+      const bar = (label, value, warn) => {
+        const wrap = el('div', { style: 'margin:.45rem 0' });
+        wrap.append(el('div', { style: 'display:flex;justify-content:space-between;gap:1rem;font-size:.92rem' },
+          ''));
+        wrap.firstChild.append(el('span', {}, label), el('strong', {}, value == null ? '—' : value.toFixed(1) + '%'));
+        const track = el('div', { style: 'height:10px;border-radius:6px;background:rgba(127,127,127,.25);overflow:hidden;margin-top:.2rem' });
+        track.append(el('div', { style: 'height:100%;border-radius:6px;width:' + Math.max(0, Math.min(100, value || 0)) + '%;background:' + (warn ? '#c0392b' : '#0f766e') }));
+        wrap.append(track);
+        return wrap;
+      };
+      const render = () => {
+        board.textContent = '';
+        if (!rows.length) {
+          board.append(el('p', {}, 'No data yet. Import a CSV or Excel file downloaded from your university portal, paste a table, add subjects manually, or load the sample to see how it looks. Nothing is uploaded and no login is needed.'));
+          return;
+        }
+        const got = rows.reduce((s, r) => s + (r.marks || 0), 0);
+        const tot = rows.reduce((s, r) => s + (r.total || 0), 0);
+        const att = rows.reduce((s, r) => s + (r.attended || 0), 0);
+        const held = rows.reduce((s, r) => s + (r.held || 0), 0);
+        const overall = pct(got, tot), attPct = pct(att, held);
+        const summary = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.7rem;margin:.6rem 0' });
+        const card = (label, value, sub) => {
+          const c = el('div', { style: 'border:1px solid rgba(127,127,127,.35);border-radius:12px;padding:.8rem' });
+          c.append(el('div', { style: 'font-size:.8rem;opacity:.75;text-transform:uppercase;letter-spacing:.05em' }, label),
+            el('div', { style: 'font-size:1.5rem;font-weight:700;margin:.15rem 0' }, value),
+            el('div', { style: 'font-size:.85rem;opacity:.8' }, sub));
+          return c;
+        };
+        summary.append(
+          card('Overall marks', overall == null ? '—' : overall.toFixed(2) + '%', got + ' / ' + tot + ' marks'),
+          card('CGPA estimate', overall == null ? '—' : Math.min(10, overall / 9.5).toFixed(2), 'Percentage ÷ 9.5, estimate only'),
+          card('Attendance', attPct == null ? '—' : attPct.toFixed(1) + '%', held ? att + ' / ' + held + ' classes' : 'No attendance data'),
+          card('Subjects', String(rows.length), rows.filter((r) => pct(r.attended, r.held) != null && pct(r.attended, r.held) < 75).length + ' below 75% attendance'));
+        board.append(summary);
+        rows.forEach((r, i) => {
+          const mp = pct(r.marks, r.total), ap = pct(r.attended, r.held);
+          const box = el('div', { style: 'border:1px solid rgba(127,127,127,.35);border-radius:12px;padding:.8rem;margin:.6rem 0' });
+          const head = el('div', { style: 'display:flex;justify-content:space-between;gap:1rem;align-items:center' });
+          head.append(el('strong', {}, r.subject),
+            el('button', { type: 'button', onclick: () => { rows.splice(i, 1); save(); render(); } }, 'Delete'));
+          box.append(head);
+          if (mp != null) box.append(bar('Marks ' + r.marks + '/' + r.total, mp, mp < 40));
+          if (ap != null) {
+            box.append(bar('Attendance ' + r.attended + '/' + r.held, ap, ap < 75));
+            if (ap < 75) {
+              const need = Math.ceil((0.75 * r.held - r.attended) / 0.25);
+              box.append(el('p', { style: 'color:#c0392b;font-weight:600;margin:.3rem 0 0' },
+                'Below 75% — attend the next ' + need + ' class(es) in a row to reach 75%.'));
+            } else {
+              const canMiss = Math.floor(r.attended / 0.75 - r.held);
+              box.append(el('p', { style: 'margin:.3rem 0 0;opacity:.85' },
+                'Safe — you can miss ' + Math.max(0, canMiss) + ' more class(es) and stay at or above 75%.'));
+            }
+          }
+          board.append(box);
+        });
+      };
+      const cleanNum = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
+      const addRows = (list, source) => {
+        const good = list.filter((r) => r.subject && (r.total > 0 || r.held > 0));
+        if (!good.length) { out.textContent = 'Could not read any subject rows from that ' + source + '. Check the format below and try again.'; return; }
+        rows = rows.concat(good); save(); render();
+        out.textContent = 'Imported ' + good.length + ' subject(s) from ' + source + '. Saved on this device only — nothing was uploaded.';
+      };
+      const parseTable = (grid) => {
+        const rowsIn = grid.filter((r) => r && r.some((c) => String(c == null ? '' : c).trim() !== ''));
+        if (!rowsIn.length) return [];
+        const head = rowsIn[0].map((c) => String(c == null ? '' : c).toLowerCase());
+        const find = (words) => head.findIndex((h) => words.some((w) => h.includes(w)));
+        const idx = {
+          subject: find(['subject', 'course', 'paper', 'name']),
+          marks: find(['marks obtained', 'obtained', 'scored', 'marks', 'score']),
+          total: find(['total marks', 'maximum', 'max marks', 'out of', 'total']),
+          attended: find(['attended', 'present']),
+          held: find(['held', 'conducted', 'total classes', 'classes']),
+          credits: find(['credit']),
+        };
+        const hasHeader = idx.subject >= 0 || idx.marks >= 0 || idx.attended >= 0;
+        const body = hasHeader ? rowsIn.slice(1) : rowsIn;
+        const pick = (r, key, pos) => cleanNum(r[hasHeader && idx[key] >= 0 ? idx[key] : pos]);
+        return body.map((r) => ({
+          subject: String(r[hasHeader && idx.subject >= 0 ? idx.subject : 0] == null ? '' : r[hasHeader && idx.subject >= 0 ? idx.subject : 0]).trim(),
+          marks: pick(r, 'marks', 1), total: pick(r, 'total', 2),
+          attended: pick(r, 'attended', 3), held: pick(r, 'held', 4), credits: pick(r, 'credits', 5),
+        }));
+      };
+      const parseText = (text) => text.trim().split(/\r?\n/).map((line) =>
+        line.split(line.includes('\t') ? '\t' : ',').map((c) => c.trim().replace(/^"|"$/g, '')));
+      const file = el('input', { type: 'file', accept: '.csv,.xlsx,.xls,.tsv,.txt' });
+      file.addEventListener('change', async () => {
+        const f = file.files[0]; if (!f) return;
+        try {
+          if (/\.xlsx?$/i.test(f.name)) {
+            out.textContent = 'Reading Excel file on your device…';
+            if (!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+            const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            addRows(parseTable(window.XLSX.utils.sheet_to_json(sheet, { header: 1 })), 'Excel file');
+          } else {
+            addRows(parseTable(parseText(await f.text())), 'file');
+          }
+        } catch (e) { out.textContent = 'Could not read that file: ' + e.message; }
+        file.value = '';
+      });
+      const paste = el('textarea', { rows: '5', placeholder: 'Paste a table here, one subject per line:\nSubject, Marks, Total, Attended, Held\nMathematics, 82, 100, 34, 40\nPhysics, 41, 50, 28, 40' });
+      const subject = el('input', { placeholder: 'Subject name' });
+      const marks = el('input', { type: 'number', placeholder: 'Marks obtained' });
+      const total = el('input', { type: 'number', placeholder: 'Total marks', value: '100' });
+      const attended = el('input', { type: 'number', placeholder: 'Classes attended' });
+      const held = el('input', { type: 'number', placeholder: 'Classes held' });
+      b.append(
+        el('p', {}, 'Works for any university or school. Download your marks or attendance file from your portal and import it here — no UID, no password, no account. Your data never leaves this device.'),
+        el('label', {}, 'Import CSV or Excel file from your portal'), file,
+        el('label', {}, 'Or paste a table'), paste,
+        el('button', { class: 'primary', type: 'button', onclick: () => addRows(parseTable(parseText(paste.value)), 'pasted table') }, 'Import pasted table'),
+        el('h3', {}, 'Add a subject manually'),
+        el('label', {}, 'Subject'), subject,
+        el('label', {}, 'Marks obtained'), marks,
+        el('label', {}, 'Total marks'), total,
+        el('label', {}, 'Classes attended'), attended,
+        el('label', {}, 'Classes held'), held,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          if (!subject.value.trim() || !(num(total.value) > 0 || num(held.value) > 0)) { out.textContent = 'Enter a subject and total marks or classes held.'; return; }
+          rows.push({ subject: subject.value.trim(), marks: num(marks.value), total: num(total.value), attended: num(attended.value), held: num(held.value), credits: 0 });
+          save(); render(); out.textContent = 'Added. Saved on this device only.';
+        } }, 'Add subject'),
+        el('button', { type: 'button', onclick: () => {
+          rows = [
+            { subject: 'Mathematics', marks: 82, total: 100, attended: 34, held: 40, credits: 4 },
+            { subject: 'Physics', marks: 41, total: 50, attended: 28, held: 40, credits: 3 },
+            { subject: 'Programming', marks: 91, total: 100, attended: 38, held: 42, credits: 4 },
+          ];
+          save(); render(); out.textContent = 'Sample data loaded. Delete it or clear all when you add your own.';
+        } }, 'Load sample'),
+        el('button', { type: 'button', onclick: () => {
+          const csv = 'Subject,Marks,Total,Marks %,Attended,Held,Attendance %\n' + rows.map((r) =>
+            [r.subject, r.marks, r.total, pct(r.marks, r.total) == null ? '' : pct(r.marks, r.total).toFixed(2),
+             r.attended, r.held, pct(r.attended, r.held) == null ? '' : pct(r.attended, r.held).toFixed(2)].join(',')).join('\n');
+          download(new Blob([csv], { type: 'text/csv' }), 'student-dashboard.csv');
+        } }, 'Export CSV'),
+        el('button', { type: 'button', onclick: () => window.print() }, 'Print'),
+        el('button', { type: 'button', onclick: () => { rows = []; save(); render(); out.textContent = 'All dashboard data cleared from this device.'; } }, 'Clear all'),
+        out, board);
+      render();
+    } },
   { id: 'pomodoro', cat: 'Education', name: 'Pomodoro Study Timer', desc: '25-minute focus sessions with short breaks.', page: 'pomodoro-timer', run: (b) => {
       const mins = el('input', { type: 'number', value: '25', min: '1', max: '120' });
       const out = el('output', {}, 'Set your focus time and start.');
