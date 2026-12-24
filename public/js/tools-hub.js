@@ -4294,6 +4294,774 @@ const BATCH7 = [
 TOOLS.push(...BATCH7);
 for (const t of BATCH7) SLUGS[t.id] = t.page;
 
+// ---------- batch 8 tools ----------
+const b8Text = (b, label, placeholder, rows) => {
+  const t = el('textarea', { rows: String(rows || 6), placeholder: placeholder || '' });
+  b.append(el('label', {}, label), t);
+  return t;
+};
+const b8Out = (b) => { const o = el('output'); b.append(o); return o; };
+function b8Transform(b, label, placeholder, fn, extra) {
+  const t = b8Text(b, label, placeholder);
+  const out = b8Out(b);
+  const render = () => { out.textContent = t.value ? fn(t.value) : 'Type or paste text above — the result appears here instantly.'; };
+  t.addEventListener('input', render);
+  if (extra) extra(render);
+  b.append(copyBtn(() => (t.value ? fn(t.value) : '')));
+  render();
+  return { t, out, render };
+}
+function b8Extract(b, label, placeholder, regex, noun, clean) {
+  const t = b8Text(b, label, placeholder);
+  const dedupe = b5Select(b, 'Duplicates', [['unique', 'Remove duplicates'], ['all', 'Keep every match']]);
+  const out = b8Out(b);
+  const found = () => {
+    let m = t.value.match(regex) || [];
+    if (clean) m = m.map(clean).filter(Boolean);
+    if (dedupe.value === 'unique') m = [...new Set(m)];
+    return m;
+  };
+  const render = () => {
+    const m = found();
+    out.textContent = m.length ? m.length + ' ' + noun + ' found:\n' + m.join('\n')
+      : 'No ' + noun + ' found yet. Paste some text above.';
+  };
+  b6Listen([t, dedupe], render);
+  b.append(copyBtn(() => found().join('\n')),
+    el('button', { type: 'button', onclick: () => download(new Blob([found().join('\n')], { type: 'text/plain;charset=utf-8' }), noun.replace(/\s+/g, '-') + '.txt') }, 'Download as text file'));
+  render();
+}
+async function b8Qr(b, payload, out, img, okMsg) {
+  if (!payload) return;
+  out.textContent = 'Generating…';
+  try {
+    if (!window.QRCode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js');
+    img.src = await window.QRCode.toDataURL(payload, { width: 512, margin: 2 });
+    out.textContent = okMsg;
+  } catch (e) {
+    out.textContent = 'Could not load the QR library — check your connection and try again. Your details were not sent anywhere.';
+  }
+}
+const b8EscQr = (s) => String(s).replace(/([\\;,":])/g, '\\$1');
+
+const BATCH8 = [
+  { id: 'power-converter', cat: 'Calculators', name: 'Power Converter', desc: 'Convert watts, kilowatts, horsepower, PS and BTU per hour.', page: 'power-converter', run: (b) => b6Converter(b, [
+      ['w', 'Watts (W)', 1], ['kw', 'Kilowatts (kW)', 1000], ['mw', 'Megawatts (MW)', 1000000],
+      ['hp', 'Horsepower, mechanical (hp)', 745.699872], ['ps', 'Metric horsepower (PS)', 735.49875],
+      ['btuh', 'BTU per hour (BTU/h)', 0.29307107], ['kcalh', 'Kilocalories per hour (kcal/h)', 1.163],
+      ['ton', 'Tons of refrigeration (TR)', 3516.8525]], 1, 'hp', 'w',
+      'Car and bike power is often quoted in PS or bhp: 1 PS is about 0.986 hp, so the numbers are close but not identical.') },
+  { id: 'cooking-converter', cat: 'Calculators', name: 'Cooking Converter', desc: 'Convert cups, tablespoons and grams for flour, sugar, butter and more.', page: 'cooking-converter', run: (b) => {
+      const foods = [['Water', 236], ['Milk', 245], ['All-purpose flour (maida)', 120], ['Whole wheat flour (atta)', 120],
+        ['Granulated sugar', 200], ['Powdered sugar', 120], ['Brown sugar (packed)', 220], ['Butter', 227],
+        ['Cooking oil / ghee (melted)', 218], ['Uncooked rice', 185], ['Rolled oats', 90], ['Cocoa powder', 100],
+        ['Honey', 340], ['Grated cheese', 113], ['Chopped onion', 160]];
+      const food = b5Select(b, 'Ingredient', foods.map(([n], i) => [String(i), n]), '2');
+      const amt = b5Field(b, 'Amount', { type: 'number', value: '1', step: 'any', min: '0' });
+      const unit = b5Select(b, 'Unit you have', [['cup', 'US cups'], ['tbsp', 'Tablespoons'], ['tsp', 'Teaspoons'],
+        ['ml', 'Millilitres (ml)'], ['g', 'Grams (g)'], ['oz', 'Ounces (oz)']]);
+      const out = b8Out(b);
+      const render = () => {
+        const [name, gPerCup] = foods[+food.value];
+        const a = num(amt.value, NaN);
+        if (isNaN(a) || a < 0) { out.textContent = 'Enter an amount.'; return; }
+        const perCupMl = 236.588;
+        const toCups = { cup: 1, tbsp: 1 / 16, tsp: 1 / 48, ml: 1 / perCupMl, g: 1 / gPerCup, oz: 28.3495 / gPerCup };
+        const cups = a * toCups[unit.value];
+        const grams = cups * gPerCup;
+        out.textContent = [
+          name + ': ' + b6Fmt(a) + ' ' + unit.value + ' ≈',
+          '• ' + b6Fmt(grams, 1) + ' grams',
+          '• ' + b6Fmt(grams / 28.3495, 2) + ' ounces',
+          '• ' + b6Fmt(cups, 3) + ' US cups',
+          '• ' + b6Fmt(cups * 16, 1) + ' tablespoons',
+          '• ' + b6Fmt(cups * perCupMl, 0) + ' ml (volume)',
+          '',
+          'Cup weights vary with how tightly an ingredient is packed, so treat these as close kitchen estimates, not laboratory values. A kitchen scale is exact.',
+        ].filter(Boolean).join('\n');
+      };
+      b6Listen([food, amt, unit], render);
+      b.append(copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'recipe-scaler', cat: 'Calculators', name: 'Recipe Scaler', desc: 'Scale ingredient quantities up or down for more or fewer servings.', page: 'recipe-scaler', run: (b) => {
+      const from = b5Field(b, 'Recipe serves', { type: 'number', value: '4', min: '0.1', step: 'any' });
+      const to = b5Field(b, 'You want to serve', { type: 'number', value: '6', min: '0.1', step: 'any' });
+      const t = b8Text(b, 'Ingredients (one per line, quantity first)', '2 cups flour\n1/2 tsp salt\n1 1/2 tbsp sugar\n3 eggs', 8);
+      t.value = '2 cups flour\n1/2 tsp salt\n1 1/2 tbsp sugar\n3 eggs\nSalt to taste';
+      const out = b8Out(b);
+      const nice = (n) => {
+        const whole = Math.floor(n), frac = n - whole;
+        const fr = [[0, ''], [1 / 8, '1/8'], [1 / 4, '1/4'], [1 / 3, '1/3'], [1 / 2, '1/2'], [2 / 3, '2/3'], [3 / 4, '3/4'], [1, '']];
+        let best = fr[0];
+        for (const f of fr) if (Math.abs(frac - f[0]) < Math.abs(frac - best[0])) best = f;
+        if (Math.abs(frac - best[0]) > 0.04) return String(Math.round(n * 100) / 100);
+        if (best[0] === 1) return String(whole + 1);
+        if (whole === 0) return best[1] || '0';
+        return best[1] ? whole + ' ' + best[1] : String(whole);
+      };
+      const scaled = () => {
+        const f = num(from.value), s = num(to.value);
+        if (!(f > 0) || !(s > 0)) return 'Enter both serving counts (above zero).';
+        const k = s / f;
+        let changed = 0, plain = 0;
+        const lines = t.value.split('\n').map((line) => {
+          const m = line.match(/^\s*(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)\s*(.*)$/);
+          if (!m || !line.trim()) { if (line.trim()) plain++; return line; }
+          let q;
+          if (m[1].includes(' ')) { const [w, fr] = m[1].split(/\s+/); const [x, y] = fr.split('/'); q = +w + x / y; }
+          else if (m[1].includes('/')) { const [x, y] = m[1].split('/'); q = x / y; }
+          else q = parseFloat(m[1]);
+          changed++;
+          return nice(q * k) + (m[2] ? ' ' + m[2] : '');
+        });
+        return 'Scaled ×' + b6Fmt(k, 3) + ' (serves ' + b6Fmt(s) + '):\n' + lines.join('\n') +
+          '\n\n' + changed + ' quantities scaled' + (plain ? '; ' + plain + ' line(s) had no leading quantity and were left unchanged' : '') +
+          '. Seasoning, baking time and pan size do not always scale in a straight line — taste and check as you cook.';
+      };
+      const render = () => { out.textContent = scaled(); };
+      b6Listen([from, to, t], render);
+      b.append(copyBtn(scaled));
+      render();
+    } },
+  { id: 'sleep-calculator', cat: 'Calculators', name: 'Sleep Calculator', desc: 'Find bedtimes and wake-up times based on 90-minute sleep cycles.', page: 'sleep-calculator', run: (b) => {
+      const mode = b5Select(b, 'I want to…', [['wake', 'Wake up at a set time — when should I sleep?'],
+        ['sleep', 'Sleep at a set time — when should I wake up?']]);
+      const time = b5Field(b, 'Time', { type: 'time', value: '07:00' });
+      const fall = b5Field(b, 'Minutes to fall asleep', { type: 'number', value: '14', min: '0', max: '120' });
+      const out = b8Out(b);
+      const fmt = (mins) => {
+        mins = ((mins % 1440) + 1440) % 1440;
+        let h = Math.floor(mins / 60); const m = mins % 60;
+        const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+        return h + ':' + String(m).padStart(2, '0') + ' ' + ap;
+      };
+      const render = () => {
+        const m = /^(\d{1,2}):(\d{2})$/.exec(time.value || '');
+        if (!m) { out.textContent = 'Pick a time.'; return; }
+        const base = +m[1] * 60 + +m[2], f = Math.max(0, num(fall.value));
+        const lines = [];
+        if (mode.value === 'wake') {
+          lines.push('To wake at ' + fmt(base) + ' feeling rested, be in bed by:');
+          for (let c = 6; c >= 3; c--) lines.push('• ' + fmt(base - c * 90 - f) + '  (' + c + ' cycles, ' + (c * 1.5) + ' hours of sleep)');
+        } else {
+          lines.push('If you get into bed at ' + fmt(base) + ', aim to wake at:');
+          for (let c = 3; c <= 6; c++) lines.push('• ' + fmt(base + f + c * 90) + '  (' + c + ' cycles, ' + (c * 1.5) + ' hours of sleep)');
+        }
+        lines.push('', 'Sleep runs in roughly 90-minute cycles; waking at the end of one usually feels easier than waking mid-cycle. ' +
+          'Most adults do best with 5–6 cycles (7.5–9 hours). Cycle length varies between people, so treat this as a guide, not medical advice.');
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([mode, time, fall], render);
+      render();
+    } },
+  { id: 'study-timetable-generator', cat: 'Education', name: 'Study Timetable Generator', desc: 'Build a weekly study timetable from your subjects and free hours.', page: 'study-timetable-generator', run: (b) => {
+      const subs = b8Text(b, 'Subjects, one per line (add a weight for more time, e.g. "Maths 3")', 'Maths 3\nPhysics 2\nChemistry 2\nEnglish 1', 6);
+      subs.value = 'Maths 3\nPhysics 2\nChemistry 2\nEnglish 1';
+      const start = b5Field(b, 'Study starts at', { type: 'time', value: '17:00' });
+      const session = b5Field(b, 'Minutes per session', { type: 'number', value: '50', min: '10', max: '240' });
+      const brk = b5Field(b, 'Break between sessions (minutes)', { type: 'number', value: '10', min: '0', max: '120' });
+      const perDay = b5Field(b, 'Sessions per day', { type: 'number', value: '4', min: '1', max: '12' });
+      const days = b5Select(b, 'Study days', [['6', 'Monday to Saturday'], ['5', 'Monday to Friday'], ['7', 'All 7 days']]);
+      const out = b8Out(b);
+      const fmt = (mins) => {
+        mins = ((mins % 1440) + 1440) % 1440;
+        let h = Math.floor(mins / 60); const m = mins % 60;
+        const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+        return h + ':' + String(m).padStart(2, '0') + ' ' + ap;
+      };
+      const build = () => {
+        const list = subs.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+          const m = l.match(/^(.*?)\s+(\d+(?:\.\d+)?)$/);
+          return m ? { name: m[1], w: parseFloat(m[2]) } : { name: l, w: 1 };
+        });
+        if (!list.length) return 'Add at least one subject.';
+        const m = /^(\d{1,2}):(\d{2})$/.exec(start.value || '');
+        if (!m) return 'Pick a start time.';
+        const base = +m[1] * 60 + +m[2];
+        const sess = Math.max(10, num(session.value, 50)), gap = Math.max(0, num(brk.value, 10));
+        const slots = Math.max(1, Math.min(12, Math.round(num(perDay.value, 4))));
+        const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].slice(0, +days.value);
+        // weighted round-robin: always pick the subject furthest behind its share
+        const totalW = list.reduce((s, x) => s + x.w, 0);
+        const done = list.map(() => 0);
+        let placed = 0;
+        const pick = () => {
+          let best = 0, bestScore = -Infinity;
+          list.forEach((x, i) => {
+            const score = (x.w / totalW) * (placed + 1) - done[i];
+            if (score > bestScore) { bestScore = score; best = i; }
+          });
+          done[best]++; placed++;
+          return list[best].name;
+        };
+        const lines = ['Weekly study timetable — ' + slots + ' session(s) of ' + sess + ' min, ' + gap + ' min breaks', ''];
+        for (const d of dayNames) {
+          lines.push(d + ':');
+          for (let i = 0; i < slots; i++) {
+            const s0 = base + i * (sess + gap);
+            lines.push('  ' + fmt(s0) + ' – ' + fmt(s0 + sess) + '  ' + pick());
+          }
+        }
+        lines.push('', 'Sessions this week: ' + list.map((x, i) => x.name + ' ×' + done[i]).join(', ') +
+          '. Keep one lighter day if you can, and revise the previous day\'s work in the first session.');
+        return lines.join('\n');
+      };
+      const render = () => { out.textContent = build(); };
+      b6Listen([subs, start, session, brk, perDay, days], render);
+      b.append(copyBtn(build),
+        el('button', { type: 'button', onclick: () => download(new Blob([build()], { type: 'text/plain;charset=utf-8' }), 'study-timetable.txt') }, 'Download timetable'));
+      render();
+    } },
+  { id: 'exam-countdown', cat: 'Education', name: 'Exam Countdown', desc: 'Days left to your exam and how many chapters to finish per day.', page: 'exam-countdown', run: (b) => {
+      const name = b5Field(b, 'Exam name', { type: 'text', placeholder: 'e.g. GATE 2027 / Class 12 Boards' });
+      const dflt = new Date(Date.now() + 60 * 86400000);
+      const date = b5Field(b, 'Exam date', { type: 'date', value: dflt.toISOString().slice(0, 10) });
+      const chapters = b5Field(b, 'Total chapters / topics to cover', { type: 'number', value: '40', min: '0' });
+      const done = b5Field(b, 'Already finished', { type: 'number', value: '10', min: '0' });
+      const out = b8Out(b);
+      const render = () => {
+        if (!date.value) { out.textContent = 'Pick your exam date.'; return; }
+        const target = new Date(date.value + 'T09:00:00');
+        const ms = target - Date.now();
+        const label = name.value.trim() || 'Your exam';
+        if (ms <= 0) { out.textContent = label + ' date has passed. All the best for the result!'; return; }
+        const days = Math.floor(ms / 86400000), hours = Math.floor(ms % 86400000 / 3600000), mins = Math.floor(ms % 3600000 / 60000);
+        const left = Math.max(0, num(chapters.value) - num(done.value));
+        const studyDays = Math.max(1, days);
+        const lines = [label + ' is in ' + days + ' day(s), ' + hours + ' hour(s) and ' + mins + ' minute(s).',
+          'That is about ' + b6Fmt(ms / 604800000, 1) + ' weeks.'];
+        if (num(chapters.value) > 0) {
+          lines.push(left + ' chapter(s) left of ' + num(chapters.value) + ' (' +
+            Math.round(100 * num(done.value) / num(chapters.value)) + '% done).');
+          lines.push('Finish about ' + b6Fmt(left / studyDays, 2) + ' chapter(s) per day to complete the syllabus by exam day' +
+            (days > 14 ? ' — finishing 2 weeks early would need ' + b6Fmt(left / (days - 14), 2) + ' per day, leaving time for revision and mock tests.' : '.'));
+        }
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([name, date, chapters, done], render);
+      render();
+      const timer = setInterval(render, 60000);
+      if (timer && timer.unref) timer.unref();
+    } },
+  { id: 'marks-needed-calculator', cat: 'Education', name: 'Marks Needed Calculator', desc: 'Work out the marks you need in remaining papers to hit your target.', page: 'marks-needed-calculator', run: (b) => {
+      const got = b5Field(b, 'Marks scored so far', { type: 'number', value: '320', min: '0' });
+      const soFar = b5Field(b, 'Out of (total so far)', { type: 'number', value: '500', min: '0' });
+      const remaining = b5Field(b, 'Marks still to come (remaining papers)', { type: 'number', value: '500', min: '0' });
+      const target = b5Field(b, 'Target overall percentage (%)', { type: 'number', value: '75', min: '0', max: '100', step: '0.1' });
+      const out = b8Out(b);
+      const render = () => {
+        const g = num(got.value), s = num(soFar.value), r = num(remaining.value), t = num(target.value);
+        if (!(s > 0) || !(r > 0) || g < 0 || g > s) { out.textContent = 'Check the numbers: marks scored cannot be more than the total so far, and remaining marks must be above zero.'; return; }
+        const grand = s + r, needTotal = t / 100 * grand, need = needTotal - g;
+        const lines = ['Current: ' + b6Fmt(g) + '/' + b6Fmt(s) + ' = ' + b6Fmt(100 * g / s, 1) + '%',
+          'For ' + b6Fmt(t, 1) + '% overall you need ' + b6Fmt(needTotal, 1) + ' out of ' + b6Fmt(grand) + ' in total.'];
+        if (need <= 0) lines.push('You have already reached the target — even 0 in the remaining papers keeps you at ' + b6Fmt(100 * g / grand, 1) + '% overall.');
+        else if (need > r) lines.push('That needs ' + b6Fmt(need, 1) + ' of the remaining ' + b6Fmt(r) + ' marks — more than 100%, so ' + b6Fmt(t, 1) +
+          '% is no longer reachable. The highest possible overall is ' + b6Fmt(100 * (g + r) / grand, 1) + '%. Try a target just below that.');
+        else lines.push('So you need ' + b6Fmt(Math.ceil(need)) + ' marks out of the remaining ' + b6Fmt(r) +
+          ' — that is ' + b6Fmt(100 * need / r, 1) + '% in the remaining papers.');
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([got, soFar, remaining, target], render);
+      render();
+    } },
+  { id: 'flashcard-maker', cat: 'Education', name: 'Flashcard Maker', desc: 'Make flashcards, flip and shuffle them. Saved on your device only.', page: 'flashcard-maker', run: (b) => {
+      const KEY = 'yourtool_flashcards';
+      let cards = [];
+      try { cards = JSON.parse(localStorage.getItem(KEY) || '[]'); if (!Array.isArray(cards)) cards = []; } catch (e) { cards = []; }
+      let idx = 0, flipped = false;
+      const front = b5Field(b, 'Front (question / word)', { type: 'text', placeholder: 'e.g. Capital of Japan?' });
+      const back = b5Field(b, 'Back (answer / meaning)', { type: 'text', placeholder: 'e.g. Tokyo' });
+      const out = b8Out(b);
+      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cards)); } catch (e) {} };
+      const show = () => {
+        if (!cards.length) { out.textContent = 'No cards yet. Add your first card above — cards are saved in this browser on this device only, never uploaded.'; return; }
+        idx = ((idx % cards.length) + cards.length) % cards.length;
+        const c = cards[idx];
+        out.textContent = 'Card ' + (idx + 1) + ' of ' + cards.length + (flipped ? ' (back)' : ' (front)') + '\n\n' +
+          (flipped ? c.b : c.f) + '\n\nTap Flip to see the other side.';
+      };
+      const add = el('button', { class: 'primary', type: 'button', onclick: () => {
+        if (!front.value.trim() || !back.value.trim()) { out.textContent = 'Fill both the front and the back, then add the card.'; return; }
+        cards.push({ f: front.value.trim(), b: back.value.trim() });
+        front.value = ''; back.value = ''; idx = cards.length - 1; flipped = false; save(); show();
+      } }, 'Add card');
+      const flip = el('button', { type: 'button', onclick: () => { flipped = !flipped; show(); } }, 'Flip');
+      const prev = el('button', { type: 'button', onclick: () => { idx--; flipped = false; show(); } }, 'Previous');
+      const next = el('button', { type: 'button', onclick: () => { idx++; flipped = false; show(); } }, 'Next');
+      const shuffle = el('button', { type: 'button', onclick: () => {
+        for (let i = cards.length - 1; i > 0; i--) { const j = b6Rand(i + 1); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+        idx = 0; flipped = false; save(); show();
+      } }, 'Shuffle');
+      const del = el('button', { type: 'button', onclick: () => {
+        if (!cards.length) return;
+        cards.splice(idx, 1); flipped = false; save(); show();
+      } }, 'Delete this card');
+      const exp = el('button', { type: 'button', onclick: () =>
+        download(new Blob([cards.map((c) => c.f + '\t' + c.b).join('\n')], { type: 'text/plain;charset=utf-8' }), 'flashcards.txt') }, 'Download all cards');
+      b.append(add, flip, prev, next, shuffle, del, exp);
+      show();
+    } },
+  { id: 'bubble-text-generator', cat: 'Text', name: 'Bubble Text Generator', desc: 'Turn text into circled bubble letters for bios and posts. Copy and paste.', page: 'bubble-text-generator', run: (b) => {
+      const map = (s) => [...s].map((c) => {
+        if (c >= 'A' && c <= 'Z') return String.fromCodePoint(0x24B6 + c.charCodeAt(0) - 65);
+        if (c >= 'a' && c <= 'z') return String.fromCodePoint(0x24D0 + c.charCodeAt(0) - 97);
+        if (c === '0') return '⓪';
+        if (c >= '1' && c <= '9') return String.fromCodePoint(0x2460 + c.charCodeAt(0) - 49);
+        return c;
+      }).join('');
+      b8Transform(b, 'Your text', 'Hello 2026', map);
+    } },
+  { id: 'cursive-text-generator', cat: 'Text', name: 'Cursive Text Generator', desc: 'Convert text to elegant cursive script letters for bios and captions.', page: 'cursive-text-generator', run: (b) => {
+      const upper = [...'𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵'];
+      const lower = [...'𝒶𝒷𝒸𝒹ℯ𝒻ℊ𝒽𝒾𝒿𝓀𝓁𝓂𝓃ℴ𝓅𝓆𝓇𝓈𝓉𝓊𝓋𝓌𝓍𝓎𝓏'];
+      const map = (s) => [...s].map((c) => {
+        if (c >= 'A' && c <= 'Z') return upper[c.charCodeAt(0) - 65];
+        if (c >= 'a' && c <= 'z') return lower[c.charCodeAt(0) - 97];
+        return c;
+      }).join('');
+      b8Transform(b, 'Your text', 'Beautiful words', map);
+    } },
+  { id: 'small-text-generator', cat: 'Text', name: 'Small Text Generator', desc: 'Make small caps and tiny text for bios, captions and usernames.', page: 'small-text-generator', run: (b) => {
+      const mode = b5Select(b, 'Style', [['caps', 'Small caps (ʜᴇʟʟᴏ)'], ['tiny', 'Tiny superscript (ʰᵉˡˡᵒ)']]);
+      const caps = [...'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ'];
+      const tiny = [...'ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖ𐞥ʳˢᵗᵘᵛʷˣʸᶻ'];
+      const map = (s) => [...s.toLowerCase()].map((c) =>
+        c >= 'a' && c <= 'z' ? (mode.value === 'caps' ? caps : tiny)[c.charCodeAt(0) - 97] : c).join('');
+      const { render } = b8Transform(b, 'Your text', 'hello world', map);
+      mode.addEventListener('change', render);
+    } },
+  { id: 'superscript-generator', cat: 'Text', name: 'Superscript Generator', desc: 'Write superscript and subscript text like x² and H₂O, copy and paste.', page: 'superscript-generator', run: (b) => {
+      const mode = b5Select(b, 'Style', [['super', 'Superscript (x²)'], ['sub', 'Subscript (H₂O)']]);
+      const supD = '⁰¹²³⁴⁵⁶⁷⁸⁹', subD = '₀₁₂₃₄₅₆₇₈₉';
+      const supL = { a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ', f: 'ᶠ', g: 'ᵍ', h: 'ʰ', i: 'ⁱ', j: 'ʲ', k: 'ᵏ', l: 'ˡ', m: 'ᵐ', n: 'ⁿ', o: 'ᵒ', p: 'ᵖ', r: 'ʳ', s: 'ˢ', t: 'ᵗ', u: 'ᵘ', v: 'ᵛ', w: 'ʷ', x: 'ˣ', y: 'ʸ', z: 'ᶻ',
+        A: 'ᴬ', B: 'ᴮ', D: 'ᴰ', E: 'ᴱ', G: 'ᴳ', H: 'ᴴ', I: 'ᴵ', J: 'ᴶ', K: 'ᴷ', L: 'ᴸ', M: 'ᴹ', N: 'ᴺ', O: 'ᴼ', P: 'ᴾ', R: 'ᴿ', T: 'ᵀ', U: 'ᵁ', V: 'ⱽ', W: 'ᵂ',
+        '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾' };
+      const subL = { a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ',
+        '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎' };
+      const map = (s) => [...s].map((c) => {
+        if (c >= '0' && c <= '9') return (mode.value === 'super' ? supD : subD)[+c];
+        const table = mode.value === 'super' ? supL : subL;
+        return table[c] || c;
+      }).join('');
+      const { render } = b8Transform(b, 'Your text', 'x2 + H2O', map);
+      mode.addEventListener('change', render);
+    } },
+  { id: 'zalgo-text-generator', cat: 'Text', name: 'Zalgo Text Generator', desc: 'Add glitchy combining marks to text for a corrupted horror effect.', page: 'zalgo-text-generator', run: (b) => {
+      const level = b5Select(b, 'Glitch level', [['2', 'Light'], ['5', 'Medium'], ['10', 'Heavy'], ['18', 'Extreme']]);
+      const marks = [];
+      for (let i = 0x0300; i <= 0x036F; i++) marks.push(String.fromCodePoint(i));
+      const map = (s) => [...s].map((c) => {
+        if (c === ' ' || c === '\n') return c;
+        let r = c;
+        const n = +level.value;
+        for (let i = 0; i < n; i++) r += marks[b6Rand(marks.length)];
+        return r;
+      }).join('');
+      const { t, out, render } = b8Transform(b, 'Your text', 'glitch', map);
+      level.addEventListener('change', render);
+      b.append(el('button', { type: 'button', onclick: render }, 'Re-glitch'));
+    } },
+  { id: 'unicode-converter', cat: 'Developer', name: 'Unicode Converter', desc: 'Convert text to Unicode code points and back: U+0041, \\u0041, entities.', page: 'unicode-converter', run: (b) => {
+      const mode = b5Select(b, 'Direction', [['enc', 'Text → code points'], ['dec', 'Code points → text']]);
+      const convert = (s) => {
+        if (mode.value === 'enc') {
+          return [...s].map((c) => {
+            const cp = c.codePointAt(0);
+            const hex = cp.toString(16).toUpperCase().padStart(4, '0');
+            return c + '  U+' + hex + '  \\u' + hex.toLowerCase() + '  &#' + cp + ';';
+          }).join('\n');
+        }
+        const found = s.match(/U\+[0-9A-Fa-f]{1,6}|\\u\{?[0-9A-Fa-f]{1,6}\}?|&#\d+;|&#x[0-9A-Fa-f]+;/g) || [];
+        if (!found.length) return 'No code points found. Paste things like U+0041, \\u0041 or &#65;.';
+        return found.map((tok) => {
+          let cp;
+          if (tok.startsWith('&#x')) cp = parseInt(tok.slice(3, -1), 16);
+          else if (tok.startsWith('&#')) cp = parseInt(tok.slice(2, -1), 10);
+          else cp = parseInt(tok.replace(/U\+|\\u\{?|\}/g, ''), 16);
+          return cp <= 0x10FFFF ? String.fromCodePoint(cp) : '�';
+        }).join('');
+      };
+      const { render } = b8Transform(b, 'Text or code points', 'Hello ₹', convert);
+      mode.addEventListener('change', render);
+    } },
+  { id: 'ascii-converter', cat: 'Developer', name: 'ASCII Converter', desc: 'Convert text to ASCII codes (decimal, hex, binary) and back.', page: 'ascii-converter', run: (b) => {
+      const mode = b5Select(b, 'Direction', [['enc', 'Text → ASCII codes'], ['dec', 'ASCII codes → text']]);
+      const base = b5Select(b, 'Number format', [['10', 'Decimal (72)'], ['16', 'Hex (48)'], ['2', 'Binary (1001000)']]);
+      const convert = (s) => {
+        const radix = +base.value;
+        if (mode.value === 'enc') {
+          const codes = [...s].map((c) => c.codePointAt(0));
+          const nonAscii = codes.filter((c) => c > 127).length;
+          return codes.map((c) => c.toString(radix).toUpperCase()).join(' ') +
+            (nonAscii ? '\n\nNote: ' + nonAscii + ' character(s) are outside ASCII (above 127); their full Unicode code points are shown.' : '');
+        }
+        const parts = s.trim().split(/[\s,]+/).filter(Boolean);
+        if (!parts.length) return 'Paste codes separated by spaces, like 72 101 108 108 111.';
+        let bad = 0;
+        const text = parts.map((p) => {
+          const n = parseInt(p, radix);
+          if (isNaN(n) || n < 0 || n > 0x10FFFF) { bad++; return '�'; }
+          return String.fromCodePoint(n);
+        }).join('');
+        return text + (bad ? '\n\n(' + bad + ' code(s) could not be read in this number format.)' : '');
+      };
+      const { render } = b8Transform(b, 'Text or ASCII codes', 'Hello', convert);
+      mode.addEventListener('change', render);
+      base.addEventListener('change', render);
+    } },
+  { id: 'base32-encoder-decoder', cat: 'Developer', name: 'Base32 Encoder / Decoder', desc: 'Encode text to Base32 (RFC 4648) and decode Base32 back to text.', page: 'base32-encoder-decoder', run: (b) => {
+      const mode = b5Select(b, 'Direction', [['enc', 'Encode text → Base32'], ['dec', 'Decode Base32 → text']]);
+      const ALPH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+      const encode = (s) => {
+        const bytes = new TextEncoder().encode(s);
+        let out = '', bits = 0, val = 0;
+        for (const byte of bytes) {
+          val = (val << 8) | byte; bits += 8;
+          while (bits >= 5) { out += ALPH[(val >>> (bits - 5)) & 31]; bits -= 5; }
+        }
+        if (bits > 0) out += ALPH[(val << (5 - bits)) & 31];
+        while (out.length % 8) out += '=';
+        return out;
+      };
+      const decode = (s) => {
+        const clean = s.toUpperCase().replace(/[\s=]/g, '');
+        if (!clean) return 'Paste Base32 text to decode.';
+        if (/[^A-Z2-7]/.test(clean)) return 'That is not valid Base32 — it may only contain A–Z and 2–7 (plus = padding).';
+        const bytes = [];
+        let bits = 0, val = 0;
+        for (const c of clean) {
+          val = (val << 5) | ALPH.indexOf(c); bits += 5;
+          if (bits >= 8) { bytes.push((val >>> (bits - 8)) & 255); bits -= 8; }
+        }
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes)); }
+        catch (e) { return 'Decoded bytes are not valid UTF-8 text. Check the Base32 input.'; }
+      };
+      const { render } = b8Transform(b, 'Text or Base32', 'Hello', (s) => mode.value === 'enc' ? encode(s) : decode(s));
+      mode.addEventListener('change', render);
+    } },
+  { id: 'vigenere-cipher', cat: 'Developer', name: 'Vigenère Cipher', desc: 'Encrypt and decrypt text with the Vigenère cipher and your keyword.', page: 'vigenere-cipher', run: (b) => {
+      const key = b5Field(b, 'Keyword (letters only)', { type: 'text', value: 'KEY' });
+      const mode = b5Select(b, 'Direction', [['enc', 'Encrypt'], ['dec', 'Decrypt']]);
+      const convert = (s) => {
+        const k = key.value.toUpperCase().replace(/[^A-Z]/g, '');
+        if (!k) return 'Enter a keyword with at least one letter.';
+        let ki = 0;
+        return [...s].map((c) => {
+          const isUpper = c >= 'A' && c <= 'Z', isLower = c >= 'a' && c <= 'z';
+          if (!isUpper && !isLower) return c;
+          const shift = k.charCodeAt(ki++ % k.length) - 65;
+          const base = isUpper ? 65 : 97;
+          const v = c.charCodeAt(0) - base;
+          const r = mode.value === 'enc' ? (v + shift) % 26 : (v - shift + 26) % 26;
+          return String.fromCharCode(base + r);
+        }).join('');
+      };
+      const { render } = b8Transform(b, 'Your text', 'Attack at dawn', convert);
+      key.addEventListener('input', render);
+      mode.addEventListener('change', render);
+    } },
+  { id: 'url-extractor', cat: 'Text', name: 'URL Extractor', desc: 'Pull every link out of a block of text, one per line, deduplicated.', page: 'url-extractor', run: (b) =>
+      b8Extract(b, 'Paste text containing links', 'See https://example.com/page and www.yourtool.in …',
+        /(?:https?:\/\/|www\.)[^\s<>"'()[\]{}]+/gi, 'URLs',
+        (u) => u.replace(/[.,;:!?]+$/, '')) },
+  { id: 'phone-number-extractor', cat: 'Text', name: 'Phone Number Extractor', desc: 'Extract phone numbers from text, with country codes where present.', page: 'phone-number-extractor', run: (b) =>
+      b8Extract(b, 'Paste text containing phone numbers', 'Call +91 98765 43210 or 080-4719-1234 …',
+        /\+?\d[\d\s().-]{7,}\d/g, 'phone numbers',
+        (p) => {
+          const digits = p.replace(/\D/g, '');
+          return digits.length >= 10 && digits.length <= 15 ? p.trim().replace(/\s+/g, ' ') : '';
+        }) },
+  { id: 'hashtag-extractor', cat: 'Text', name: 'Hashtag Extractor', desc: 'Extract all hashtags from a caption or post, ready to copy.', page: 'hashtag-extractor', run: (b) =>
+      b8Extract(b, 'Paste your caption or post', 'New song out now #music #indie #NewRelease', /#[\p{L}_][\p{L}\p{M}\p{N}_]*/gu, 'hashtags') },
+  { id: 'remove-line-breaks', cat: 'Text', name: 'Remove Line Breaks', desc: 'Remove line breaks from copied text and join it into one paragraph.', page: 'remove-line-breaks', run: (b) => {
+      const mode = b5Select(b, 'How to join', [['space', 'Join lines with a space'],
+        ['para', 'Keep paragraph breaks (blank lines), join the rest'],
+        ['none', 'Remove breaks completely (no space)']]);
+      const convert = (s) => {
+        if (mode.value === 'none') return s.replace(/\r?\n/g, '');
+        if (mode.value === 'para') return s.split(/\r?\n\s*\r?\n/).map((p) => p.replace(/\s*\r?\n\s*/g, ' ').replace(/[ \t]+/g, ' ').trim()).join('\n\n');
+        return s.replace(/\s*\r?\n\s*/g, ' ').replace(/[ \t]+/g, ' ').trim();
+      };
+      const { render } = b8Transform(b, 'Paste text with line breaks', 'Line one\nLine two\nLine three', convert);
+      mode.addEventListener('change', render);
+    } },
+  { id: 'text-repeater', cat: 'Text', name: 'Text Repeater', desc: 'Repeat any text or emoji many times, with your choice of separator.', page: 'text-repeater', run: (b) => {
+      const count = b5Field(b, 'Repeat how many times?', { type: 'number', value: '10', min: '1', max: '10000' });
+      const sep = b5Select(b, 'Separator', [[' ', 'Space'], ['\n', 'New line'], ['', 'None'], [', ', 'Comma']]);
+      const convert = (s) => {
+        const n = Math.max(1, Math.min(10000, Math.round(num(count.value, 1))));
+        const out = Array(n).fill(s).join(sep.value);
+        return out.length > 200000 ? out.slice(0, 200000) + '\n…(truncated at 200,000 characters)' : out;
+      };
+      const { render } = b8Transform(b, 'Text to repeat', 'Hello ', convert);
+      count.addEventListener('input', render);
+      sep.addEventListener('change', render);
+    } },
+  { id: 'syllable-counter', cat: 'Text', name: 'Syllable Counter', desc: 'Count syllables, words, sentences and paragraphs in your text or poem.', page: 'syllable-counter', run: (b) => {
+      const syllablesIn = (word) => {
+        const w = word.toLowerCase().replace(/[^a-z]/g, '');
+        if (!w) return 0;
+        if (w.length <= 3) return 1;
+        let count = (w.match(/[aeiouy]+/g) || []).length;
+        if (w.endsWith('e') && !w.endsWith('le')) count--;
+        if (w.endsWith('ed') && !/[td]ed$/.test(w)) count--;
+        return Math.max(1, count);
+      };
+      const analyse = (s) => {
+        const words = s.match(/[\p{L}][\p{L}'-]*/gu) || [];
+        const sentences = (s.match(/[^.!?]+[.!?]+/g) || []).length || (words.length ? 1 : 0);
+        const paragraphs = s.split(/\n\s*\n/).filter((p) => p.trim()).length;
+        const syl = words.reduce((sum, w) => sum + syllablesIn(w), 0);
+        return ['Syllables: ' + syl.toLocaleString('en-IN'),
+          'Words: ' + words.length.toLocaleString('en-IN'),
+          'Sentences: ' + sentences,
+          'Paragraphs: ' + paragraphs,
+          words.length ? 'Average syllables per word: ' + b6Fmt(syl / words.length, 2) : '',
+          '',
+          'Syllable counting follows English pronunciation rules of thumb, so unusual names and words can be off by one.'].filter(Boolean).join('\n');
+      };
+      b8Transform(b, 'Your text or poem', 'Twinkle twinkle little star', analyse);
+    } },
+  { id: 'wifi-qr-code-generator', cat: 'Creator', name: 'Wi-Fi QR Code Generator', desc: 'Make a QR code guests scan to join your Wi-Fi — no typing the password.', page: 'wifi-qr-code-generator', run: (b) => {
+      const ssid = b5Field(b, 'Wi-Fi network name (SSID)', { type: 'text', placeholder: 'e.g. HomeWiFi' });
+      const pass = b5Field(b, 'Wi-Fi password', { type: 'text', placeholder: 'Your Wi-Fi password' });
+      const sec = b5Select(b, 'Security type', [['WPA', 'WPA / WPA2 / WPA3 (most networks)'], ['WEP', 'WEP (old routers)'], ['nopass', 'Open network (no password)']]);
+      const hiddenWrap = el('label', {}, 'Hidden network ');
+      const hidden = el('input', { type: 'checkbox' });
+      hiddenWrap.append(hidden);
+      b.append(hiddenWrap);
+      const out = el('output', {}, 'Enter your network name and password, then generate. The password stays on this device — it is only inside the QR code you print.');
+      const img = el('img', { class: 'preview', alt: 'Wi-Fi QR code' });
+      const payload = () => {
+        const s = ssid.value.trim();
+        if (!s) return '';
+        let p = 'WIFI:T:' + sec.value + ';S:' + b8EscQr(s) + ';';
+        if (sec.value !== 'nopass') p += 'P:' + b8EscQr(pass.value) + ';';
+        if (hidden.checked) p += 'H:true;';
+        return p + ';';
+      };
+      const gen = el('button', { class: 'primary', type: 'button', onclick: async () => {
+        if (!ssid.value.trim()) { out.textContent = 'Enter the Wi-Fi network name first.'; return; }
+        if (sec.value !== 'nopass' && !pass.value) { out.textContent = 'Enter the Wi-Fi password, or choose "Open network".'; return; }
+        await b8Qr(b, payload(), out, img,
+          'Done — print it or show it to guests; scanning joins the network. Anyone with the QR code can join, so share it like you would the password. Right-click or long-press to save the image.');
+      } }, 'Generate Wi-Fi QR code');
+      b.append(gen, out, img);
+    } },
+  { id: 'vcard-qr-code-generator', cat: 'Creator', name: 'vCard QR Code Generator', desc: 'Make a QR code that saves your name, phone and email as a contact.', page: 'vcard-qr-code-generator', run: (b) => {
+      const name = b5Field(b, 'Full name', { type: 'text', placeholder: 'e.g. Aarav Sharma' });
+      const phone = b5Field(b, 'Phone (with country code)', { type: 'tel', placeholder: 'e.g. +91 98765 43210' });
+      const email = b5Field(b, 'Email', { type: 'email', placeholder: 'e.g. aarav@example.com' });
+      const org = b5Field(b, 'Company / organisation (optional)', { type: 'text' });
+      const title = b5Field(b, 'Job title (optional)', { type: 'text' });
+      const site = b5Field(b, 'Website (optional)', { type: 'url', placeholder: 'https://…' });
+      const out = el('output', {}, 'Fill your details, then generate. Scanning the QR code offers to save you as a contact.');
+      const img = el('img', { class: 'preview', alt: 'Contact QR code' });
+      const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+      const payload = () => {
+        if (!name.value.trim()) return '';
+        const lines = ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + esc(name.value.trim()), 'N:' + esc(name.value.trim()) + ';;;;'];
+        if (phone.value.trim()) lines.push('TEL;TYPE=CELL:' + esc(phone.value.trim()));
+        if (email.value.trim()) lines.push('EMAIL:' + esc(email.value.trim()));
+        if (org.value.trim()) lines.push('ORG:' + esc(org.value.trim()));
+        if (title.value.trim()) lines.push('TITLE:' + esc(title.value.trim()));
+        if (site.value.trim()) lines.push('URL:' + esc(site.value.trim()));
+        lines.push('END:VCARD');
+        return lines.join('\n');
+      };
+      const gen = el('button', { class: 'primary', type: 'button', onclick: async () => {
+        if (!name.value.trim()) { out.textContent = 'Enter at least your name.'; return; }
+        await b8Qr(b, payload(), out, img,
+          'Done — put it on your visiting card, shop counter or resume. Test it with your own phone camera first. Right-click or long-press to save the image.');
+      } }, 'Generate contact QR code');
+      b.append(gen, out, img, copyBtn(payload));
+    } },
+  { id: 'ean-13-barcode-generator', cat: 'Creator', name: 'EAN-13 Barcode Generator', desc: 'Generate a scannable EAN-13 barcode with checksum, download as PNG.', page: 'ean-13-barcode-generator', run: (b) => {
+      const input = b5Field(b, '12 digits (checksum is added) or a full 13-digit EAN', { type: 'text', value: '890123456789', maxlength: '13', inputmode: 'numeric' });
+      const out = b8Out(b);
+      const canvas = el('canvas', { width: '570', height: '220' });
+      canvas.style.maxWidth = '100%';
+      canvas.style.background = '#ffffff';
+      b.append(canvas);
+      const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+      const G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111'];
+      const R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100'];
+      const PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+      const checksum = (d12) => {
+        let sum = 0;
+        for (let i = 0; i < 12; i++) sum += (+d12[i]) * (i % 2 === 0 ? 1 : 3);
+        return String((10 - (sum % 10)) % 10);
+      };
+      const full = () => {
+        const d = input.value.replace(/\D/g, '');
+        if (d.length === 12) return d + checksum(d);
+        if (d.length === 13 && checksum(d.slice(0, 12)) === d[12]) return d;
+        return '';
+      };
+      const render = () => {
+        const d = input.value.replace(/\D/g, '');
+        const code = full();
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 570, 220);
+        if (!code) {
+          out.textContent = d.length === 13
+            ? 'The 13th digit does not match the EAN-13 checksum for the first 12 digits (it should be ' + checksum(d.slice(0, 12)) + ').'
+            : 'Enter 12 digits and the checksum digit is calculated for you, or paste a complete 13-digit EAN to validate it.';
+          return;
+        }
+        let bits = '101';
+        const parity = PARITY[+code[0]];
+        for (let i = 1; i <= 6; i++) bits += (parity[i - 1] === 'L' ? L : G)[+code[i]];
+        bits += '01010';
+        for (let i = 7; i <= 12; i++) bits += R[+code[i]];
+        bits += '101';
+        const moduleW = 5, x0 = (570 - bits.length * moduleW) / 2;
+        ctx.fillStyle = '#000000';
+        for (let i = 0; i < bits.length; i++) {
+          if (bits[i] === '1') {
+            const guard = i < 3 || (i >= 45 && i < 50) || i >= bits.length - 3;
+            ctx.fillRect(x0 + i * moduleW, 20, moduleW, guard ? 160 : 145);
+          }
+        }
+        ctx.font = '28px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(code[0], x0 - 18, 205);
+        ctx.fillText(code.slice(1, 7).split('').join(' '), x0 + 24 * moduleW, 205);
+        ctx.fillText(code.slice(7).split('').join(' '), x0 + 71 * moduleW, 205);
+        out.textContent = 'EAN-13: ' + code + ' (checksum digit ' + code[12] + '). Download the PNG and test-scan a printout before bulk printing. ' +
+          'A barcode you invent works for internal stock, but selling in shops usually needs a GS1-registered number.';
+      };
+      input.addEventListener('input', render);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        if (!full()) { render(); return; }
+        canvas.toBlob((blob) => download(blob, 'ean13-' + full() + '.png'), 'image/png');
+      } }, 'Download barcode PNG'));
+      render();
+    } },
+  { id: 'paint-calculator', cat: 'Calculators', name: 'Paint Calculator', desc: 'How many litres of paint a room needs, with doors, windows and coats.', page: 'paint-calculator', run: (b) => {
+      const len = b5Field(b, 'Room length (feet)', { type: 'number', value: '12', min: '0', step: 'any' });
+      const wid = b5Field(b, 'Room width (feet)', { type: 'number', value: '10', min: '0', step: 'any' });
+      const hei = b5Field(b, 'Wall height (feet)', { type: 'number', value: '10', min: '0', step: 'any' });
+      const doors = b5Field(b, 'Doors', { type: 'number', value: '1', min: '0' });
+      const windows = b5Field(b, 'Windows', { type: 'number', value: '2', min: '0' });
+      const coats = b5Field(b, 'Coats of paint', { type: 'number', value: '2', min: '1', max: '5' });
+      const cover = b5Field(b, 'Coverage per litre per coat (sq ft)', { type: 'number', value: '100', min: '1' });
+      const ceilWrap = el('label', {}, 'Also paint the ceiling ');
+      const ceil = el('input', { type: 'checkbox' });
+      ceilWrap.append(ceil);
+      b.append(ceilWrap);
+      const out = b8Out(b);
+      const render = () => {
+        const L = num(len.value), W = num(wid.value), H = num(hei.value);
+        if (!(L > 0 && W > 0 && H > 0)) { out.textContent = 'Enter the room length, width and wall height.'; return; }
+        let area = 2 * (L + W) * H;
+        const openings = num(doors.value) * 21 + num(windows.value) * 15;
+        area = Math.max(0, area - openings);
+        if (ceil.checked) area += L * W;
+        const litres = area * Math.max(1, num(coats.value, 2)) / Math.max(1, num(cover.value, 100));
+        const withWaste = litres * 1.1;
+        out.textContent = [
+          'Paintable area: ' + b6Fmt(area, 0) + ' sq ft (after subtracting about ' + b6Fmt(openings, 0) + ' sq ft for doors and windows' + (ceil.checked ? ', ceiling included' : '') + ')',
+          'Paint needed: about ' + b6Fmt(litres, 1) + ' litres for ' + Math.max(1, num(coats.value, 2)) + ' coat(s)',
+          'Buy about ' + b6Fmt(withWaste, 1) + ' litres to allow 10% for touch-ups and wastage — for example ' +
+            Math.ceil(withWaste / 4) + ' × 4-litre tin(s), or a 10-litre bucket if that works out cheaper.',
+          '',
+          'Coverage varies by paint, surface and colour change: rough or unpainted walls drink more, and a primer coat is extra. Check the coverage printed on the tin and adjust the figure above.',
+        ].join('\n');
+      };
+      b6Listen([len, wid, hei, doors, windows, coats, cover, ceil], render);
+      render();
+    } },
+  { id: 'tile-calculator', cat: 'Calculators', name: 'Tile Calculator', desc: 'How many floor or wall tiles and boxes you need, including wastage.', page: 'tile-calculator', run: (b) => {
+      const len = b5Field(b, 'Area length (feet)', { type: 'number', value: '12', min: '0', step: 'any' });
+      const wid = b5Field(b, 'Area width (feet)', { type: 'number', value: '10', min: '0', step: 'any' });
+      const tileL = b5Field(b, 'Tile length (inches)', { type: 'number', value: '24', min: '0', step: 'any' });
+      const tileW = b5Field(b, 'Tile width (inches)', { type: 'number', value: '24', min: '0', step: 'any' });
+      const perBox = b5Field(b, 'Tiles per box', { type: 'number', value: '4', min: '1' });
+      const waste = b5Field(b, 'Wastage for cuts and breakage (%)', { type: 'number', value: '10', min: '0', max: '50' });
+      const out = b8Out(b);
+      const render = () => {
+        const areaFt = num(len.value) * num(wid.value);
+        const tileFt = (num(tileL.value) / 12) * (num(tileW.value) / 12);
+        if (!(areaFt > 0 && tileFt > 0)) { out.textContent = 'Enter the area and tile sizes.'; return; }
+        const exact = areaFt / tileFt;
+        const withWaste = Math.ceil(exact * (1 + num(waste.value, 10) / 100));
+        const boxes = Math.ceil(withWaste / Math.max(1, num(perBox.value, 1)));
+        out.textContent = [
+          'Area: ' + b6Fmt(areaFt, 1) + ' sq ft. Each tile covers ' + b6Fmt(tileFt, 2) + ' sq ft.',
+          'Tiles needed: ' + b6Fmt(exact, 1) + ' exactly, so buy ' + withWaste + ' tiles including ' + num(waste.value, 10) + '% wastage.',
+          'That is ' + boxes + ' box(es) of ' + Math.max(1, num(perBox.value, 1)) + ' (' + boxes * Math.max(1, num(perBox.value, 1)) + ' tiles in total).',
+          '',
+          'Diagonal layouts and many corners waste more — 15% is safer there. Keep a few spare tiles from the same batch for future repairs, as shades vary between batches.',
+        ].join('\n');
+      };
+      b6Listen([len, wid, tileL, tileW, perBox, waste], render);
+      render();
+    } },
+  { id: 'concrete-calculator', cat: 'Calculators', name: 'Concrete Calculator', desc: 'Cement bags, sand and aggregate for a slab, by mix grade (M15–M25).', page: 'concrete-calculator', run: (b) => {
+      const len = b5Field(b, 'Slab length (feet)', { type: 'number', value: '10', min: '0', step: 'any' });
+      const wid = b5Field(b, 'Slab width (feet)', { type: 'number', value: '10', min: '0', step: 'any' });
+      const thick = b5Field(b, 'Thickness (inches)', { type: 'number', value: '4', min: '0', step: 'any' });
+      const grade = b5Select(b, 'Concrete grade (mix ratio)', [['1,2,4', 'M15 — 1 : 2 : 4'], ['1,1.5,3', 'M20 — 1 : 1.5 : 3'],
+        ['1,1,2', 'M25 — 1 : 1 : 2'], ['1,3,6', 'M10 — 1 : 3 : 6 (lean / PCC)']], '1,1.5,3');
+      const out = b8Out(b);
+      const render = () => {
+        const wetFt3 = num(len.value) * num(wid.value) * num(thick.value) / 12;
+        if (!(wetFt3 > 0)) { out.textContent = 'Enter the slab length, width and thickness.'; return; }
+        const wetM3 = wetFt3 * 0.0283168;
+        const dryM3 = wetM3 * 1.54;
+        const [c, s, a] = grade.value.split(',').map(Number);
+        const parts = c + s + a;
+        const cementM3 = dryM3 * c / parts, sandM3 = dryM3 * s / parts, aggM3 = dryM3 * a / parts;
+        const bags = cementM3 * 1440 / 50;
+        out.textContent = [
+          'Wet concrete volume: ' + b6Fmt(wetFt3, 1) + ' cubic feet (' + b6Fmt(wetM3, 2) + ' m³)',
+          'Dry material volume (×1.54 for voids and shrinkage): ' + b6Fmt(dryM3, 2) + ' m³',
+          'Cement: ' + b6Fmt(bags, 1) + ' bags of 50 kg — buy ' + Math.ceil(bags) + ' bag(s)',
+          'Sand: ' + b6Fmt(sandM3, 2) + ' m³ (' + b6Fmt(sandM3 * 35.3147, 1) + ' cubic feet)',
+          'Aggregate (stone chips): ' + b6Fmt(aggM3, 2) + ' m³ (' + b6Fmt(aggM3 * 35.3147, 1) + ' cubic feet)',
+          '',
+          'This is a site estimate using the standard 1.54 dry-volume factor and 1,440 kg/m³ cement density. Structural work (columns, beams, roof slabs) should follow your engineer\'s design mix and drawings.',
+        ].join('\n');
+      };
+      b6Listen([len, wid, thick, grade], render);
+      render();
+    } },
+  { id: 'solar-panel-calculator', cat: 'Calculators', name: 'Solar Panel Calculator', desc: 'Rooftop solar size, panel count and roof area from your monthly units.', page: 'solar-panel-calculator', run: (b) => {
+      const units = b5Field(b, 'Electricity used per month (units / kWh)', { type: 'number', value: '300', min: '0' });
+      const sun = b5Field(b, 'Average peak sun hours per day', { type: 'number', value: '5', min: '1', max: '9', step: '0.1' });
+      const panelW = b5Field(b, 'Wattage of one panel (W)', { type: 'number', value: '550', min: '50' });
+      const cover = b5Field(b, 'Share of your bill to cover (%)', { type: 'number', value: '100', min: '10', max: '100' });
+      const rate = b5Field(b, 'Installed cost per kW (₹, optional — from your quote)', { type: 'number', value: '', min: '0' });
+      const out = b8Out(b);
+      const render = () => {
+        const u = num(units.value), sh = Math.max(1, num(sun.value, 5));
+        if (!(u > 0)) { out.textContent = 'Enter your average monthly units from a recent electricity bill.'; return; }
+        const target = u * num(cover.value, 100) / 100;
+        const kw = target / (30 * sh * 0.8);
+        const panels = Math.ceil(kw * 1000 / Math.max(50, num(panelW.value, 550)));
+        const actualKw = panels * Math.max(50, num(panelW.value, 550)) / 1000;
+        const gen = actualKw * sh * 30 * 0.8;
+        const lines = [
+          'Suggested system size: about ' + b6Fmt(kw, 2) + ' kW',
+          'Panels: ' + panels + ' × ' + Math.max(50, num(panelW.value, 550)) + ' W = ' + b6Fmt(actualKw, 2) + ' kW installed',
+          'Expected generation: roughly ' + b6Fmt(gen, 0) + ' units per month (about ' + b6Fmt(gen / 30, 1) + ' per day)',
+          'Shadow-free roof area needed: roughly ' + b6Fmt(actualKw * 10, 0) + ' m² (' + b6Fmt(actualKw * 100, 0) + ' sq ft)',
+        ];
+        if (num(rate.value) > 0) lines.push('At your quoted rate, estimated cost: ' + inr(actualKw * num(rate.value)) + ' before any subsidy.');
+        lines.push('', 'The estimate assumes a performance ratio of 0.8 (dust, heat, wiring and inverter losses) and your sun-hours figure; ' +
+          'monsoon months generate less and summer more. Actual output, net-metering rules and subsidies depend on your state and DISCOM — get a site survey before buying.');
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([units, sun, panelW, cover, rate], render);
+      render();
+    } },
+];
+TOOLS.push(...BATCH8);
+for (const t of BATCH8) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
