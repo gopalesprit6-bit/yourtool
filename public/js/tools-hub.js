@@ -3130,6 +3130,566 @@ const BATCH5 = [
 TOOLS.push(...BATCH5);
 for (const t of BATCH5) SLUGS[t.id] = t.page;
 
+// ---------- batch 6 tools ----------
+function b6Listen(els, fn) { for (const e of els) { e.addEventListener('input', fn); e.addEventListener('change', fn); } }
+const b6Fmt = (n, d = 4) => {
+  if (!isFinite(n)) return '—';
+  if (n !== 0 && (Math.abs(n) >= 1e12 || Math.abs(n) < 0.0001)) return n.toExponential(4);
+  return Number(n.toFixed(d)).toLocaleString('en-IN', { maximumFractionDigits: d });
+};
+const b6Money = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+function b6Converter(b, units, defVal, defFrom, defTo, note) {
+  const val = b5Field(b, 'Value', { type: 'number', value: String(defVal), step: 'any' });
+  const opts = units.map(([k, label]) => [k, label]);
+  const from = b5Select(b, 'From', opts, defFrom);
+  const to = b5Select(b, 'To', opts, defTo);
+  const out = el('output');
+  const factor = (k) => units.find((u) => u[0] === k)[2];
+  const label = (k) => units.find((u) => u[0] === k)[1];
+  const render = () => {
+    const v = num(val.value, NaN);
+    if (isNaN(v)) { out.textContent = 'Enter a number to convert.'; return; }
+    const base = v * factor(from.value);
+    const lines = [b6Fmt(v) + ' ' + label(from.value) + ' = ' + b6Fmt(base / factor(to.value)) + ' ' + label(to.value), '', 'In every unit:'];
+    for (const [k, lab] of units) lines.push('• ' + lab + ': ' + b6Fmt(base / factor(k)));
+    if (note) lines.push('', note);
+    out.textContent = lines.join('\n');
+  };
+  b6Listen([val, from, to], render);
+  b.append(el('button', { type: 'button', onclick: () => { const t = from.value; from.value = to.value; to.value = t; render(); } }, 'Swap units'), out, copyBtn(() => out.textContent.split('\n')[0]));
+  render();
+}
+const b6Rand = (max) => { const buf = new Uint32Array(1); crypto.getRandomValues(buf); return buf[0] % max; };
+
+const BATCH6 = [
+  { id: 'length-converter', cat: 'Calculators', name: 'Length Converter', desc: 'Convert metres, kilometres, feet, inches, miles and more.', page: 'length-converter', run: (b) => b6Converter(b, [
+      ['mm', 'Millimetres (mm)', 0.001], ['cm', 'Centimetres (cm)', 0.01], ['m', 'Metres (m)', 1], ['km', 'Kilometres (km)', 1000],
+      ['in', 'Inches (in)', 0.0254], ['ft', 'Feet (ft)', 0.3048], ['yd', 'Yards (yd)', 0.9144], ['mi', 'Miles (mi)', 1609.344],
+      ['nmi', 'Nautical miles', 1852]], 1, 'km', 'mi') },
+  { id: 'weight-converter', cat: 'Calculators', name: 'Weight Converter', desc: 'Convert kilograms, grams, pounds, ounces, tonnes and stone.', page: 'weight-converter', run: (b) => b6Converter(b, [
+      ['mg', 'Milligrams (mg)', 0.000001], ['g', 'Grams (g)', 0.001], ['kg', 'Kilograms (kg)', 1], ['t', 'Tonnes (t)', 1000],
+      ['oz', 'Ounces (oz)', 0.028349523125], ['lb', 'Pounds (lb)', 0.45359237], ['st', 'Stone (st)', 6.35029318]], 70, 'kg', 'lb') },
+  { id: 'temperature-converter', cat: 'Calculators', name: 'Temperature Converter', desc: 'Convert Celsius, Fahrenheit, Kelvin and Rankine instantly.', page: 'temperature-converter', run: (b) => {
+      const val = b5Field(b, 'Temperature', { type: 'number', value: '37', step: 'any' });
+      const opts = [['c', 'Celsius (°C)'], ['f', 'Fahrenheit (°F)'], ['k', 'Kelvin (K)'], ['r', 'Rankine (°R)']];
+      const from = b5Select(b, 'From', opts, 'c');
+      const to = b5Select(b, 'To', opts, 'f');
+      const out = el('output');
+      const toC = (v, u) => u === 'c' ? v : u === 'f' ? (v - 32) * 5 / 9 : u === 'k' ? v - 273.15 : (v - 491.67) * 5 / 9;
+      const fromC = (c, u) => u === 'c' ? c : u === 'f' ? c * 9 / 5 + 32 : u === 'k' ? c + 273.15 : (c + 273.15) * 9 / 5;
+      const lab = (u) => opts.find((o) => o[0] === u)[1];
+      const render = () => {
+        const v = num(val.value, NaN);
+        if (isNaN(v)) { out.textContent = 'Enter a temperature to convert.'; return; }
+        const c = toC(v, from.value);
+        if (c < -273.15) { out.textContent = 'That is below absolute zero (−273.15 °C), which is not physically possible.'; return; }
+        out.textContent = b6Fmt(v, 2) + ' ' + lab(from.value) + ' = ' + b6Fmt(fromC(c, to.value), 2) + ' ' + lab(to.value) + '\n\n' +
+          opts.map(([u, l]) => '• ' + l + ': ' + b6Fmt(fromC(c, u), 2)).join('\n');
+      };
+      b6Listen([val, from, to], render);
+      b.append(el('button', { type: 'button', onclick: () => { const t = from.value; from.value = to.value; to.value = t; render(); } }, 'Swap units'), out, copyBtn(() => out.textContent.split('\n')[0]));
+      render();
+    } },
+  { id: 'speed-converter', cat: 'Calculators', name: 'Speed Converter', desc: 'Convert km/h, mph, m/s, knots and Mach.', page: 'speed-converter', run: (b) => b6Converter(b, [
+      ['ms', 'Metres per second (m/s)', 1], ['kmh', 'Kilometres per hour (km/h)', 1000 / 3600], ['mph', 'Miles per hour (mph)', 0.44704],
+      ['kn', 'Knots (kn)', 1852 / 3600], ['fts', 'Feet per second (ft/s)', 0.3048], ['mach', 'Mach (approx., at sea level)', 343]], 60, 'kmh', 'mph',
+      'Mach 1 is taken as about 343 m/s (speed of sound at sea level, 20 °C); the real value changes with altitude and temperature.') },
+  { id: 'data-storage-converter', cat: 'Calculators', name: 'Data Storage Converter', desc: 'Convert bytes, KB, MB, GB, TB and KiB/MiB/GiB file sizes.', page: 'data-storage-converter', run: (b) => b6Converter(b, [
+      ['bit', 'Bits', 0.125], ['B', 'Bytes (B)', 1], ['KB', 'Kilobytes (KB = 1,000 B)', 1e3], ['MB', 'Megabytes (MB)', 1e6],
+      ['GB', 'Gigabytes (GB)', 1e9], ['TB', 'Terabytes (TB)', 1e12], ['KiB', 'Kibibytes (KiB = 1,024 B)', 1024],
+      ['MiB', 'Mebibytes (MiB)', 1024 ** 2], ['GiB', 'Gibibytes (GiB)', 1024 ** 3], ['TiB', 'Tebibytes (TiB)', 1024 ** 4]], 1, 'GB', 'MiB',
+      'Storage makers use decimal KB/MB/GB (1 GB = 1,000 MB); Windows reports binary GiB, which is why a 500 GB drive shows about 465 GiB.') },
+  { id: 'shoe-size-converter', cat: 'Calculators', name: 'Shoe Size Converter', desc: 'Foot length in cm to US, UK and EU shoe sizes.', page: 'shoe-size-converter', run: (b) => {
+      const cm = b5Field(b, 'Foot length (cm) — heel to longest toe', { type: 'number', value: '25.4', step: '0.1', min: '10', max: '40' });
+      const who = b5Select(b, 'Sizes for', [['men', 'Men'], ['women', 'Women'], ['kids', 'Kids']]);
+      const out = el('output');
+      const half = (n) => Math.round(n * 2) / 2;
+      const render = () => {
+        const v = num(cm.value, NaN);
+        if (isNaN(v) || v < 10 || v > 40) { out.textContent = 'Enter a foot length between 10 and 40 cm. Stand on paper, mark heel and longest toe, then measure.'; return; }
+        const inches = v / 2.54;
+        let us, uk;
+        if (who.value === 'men') { us = half(3 * inches - 22); uk = us - 0.5; }
+        else if (who.value === 'women') { us = half(3 * inches - 21); uk = us - 2; }
+        else { us = half(3 * inches - 11.5); uk = us - 0.5; }
+        const eu = half(1.5 * v + 2);
+        out.textContent = 'Foot length: ' + b6Fmt(v, 1) + ' cm (' + b6Fmt(inches, 2) + ' inches)\n' +
+          'US size: ' + us + '\nUK / India size: ' + uk + '\nEU size: ' + eu + '\n\n' +
+          'These are standard approximations. Brands vary by up to half a size, and running shoes usually need about 0.5–1 cm of extra room — check the brand size chart before ordering.';
+      };
+      b6Listen([cm, who], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'triangle-calculator', cat: 'Calculators', name: 'Triangle Calculator', desc: 'Area, perimeter, angles and type from three sides.', page: 'triangle-calculator', run: (b) => {
+      const a = b5Field(b, 'Side a', { type: 'number', value: '3', step: 'any', min: '0' });
+      const bb = b5Field(b, 'Side b', { type: 'number', value: '4', step: 'any', min: '0' });
+      const c = b5Field(b, 'Side c', { type: 'number', value: '5', step: 'any', min: '0' });
+      const out = el('output');
+      const render = () => {
+        const [x, y, z] = [num(a.value), num(bb.value), num(c.value)];
+        if (x <= 0 || y <= 0 || z <= 0) { out.textContent = 'Enter three positive side lengths.'; return; }
+        if (x + y <= z || x + z <= y || y + z <= x) { out.textContent = 'Those sides cannot form a triangle: any two sides together must be longer than the third.'; return; }
+        const s = (x + y + z) / 2;
+        const area = Math.sqrt(s * (s - x) * (s - y) * (s - z));
+        const ang = (p, q, r) => Math.acos(Math.max(-1, Math.min(1, (q * q + r * r - p * p) / (2 * q * r)))) * 180 / Math.PI;
+        const A = ang(x, y, z), B = ang(y, x, z), C = ang(z, x, y);
+        const sideType = x === y && y === z ? 'Equilateral' : (x === y || y === z || x === z) ? 'Isosceles' : 'Scalene';
+        const maxA = Math.max(A, B, C);
+        const angleType = Math.abs(maxA - 90) < 0.01 ? 'Right-angled' : maxA > 90 ? 'Obtuse' : 'Acute';
+        out.textContent = 'Type: ' + sideType + ', ' + angleType + '\nPerimeter: ' + b6Fmt(x + y + z) + '\nArea (Heron): ' + b6Fmt(area) +
+          '\nAngle opposite a: ' + b6Fmt(A, 2) + '°\nAngle opposite b: ' + b6Fmt(B, 2) + '°\nAngle opposite c: ' + b6Fmt(C, 2) + '°' +
+          '\nHeight to side a: ' + b6Fmt(2 * area / x);
+      };
+      b6Listen([a, bb, c], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'circle-calculator', cat: 'Calculators', name: 'Circle Calculator', desc: 'Radius, diameter, circumference and area of a circle.', page: 'circle-calculator', run: (b) => {
+      const val = b5Field(b, 'Value', { type: 'number', value: '7', step: 'any', min: '0' });
+      const what = b5Select(b, 'This value is the', [['r', 'Radius'], ['d', 'Diameter'], ['circ', 'Circumference'], ['area', 'Area']]);
+      const out = el('output');
+      const render = () => {
+        const v = num(val.value, NaN);
+        if (isNaN(v) || v <= 0) { out.textContent = 'Enter a positive value.'; return; }
+        const r = what.value === 'r' ? v : what.value === 'd' ? v / 2 : what.value === 'circ' ? v / (2 * Math.PI) : Math.sqrt(v / Math.PI);
+        out.textContent = 'Radius: ' + b6Fmt(r) + '\nDiameter: ' + b6Fmt(2 * r) + '\nCircumference: ' + b6Fmt(2 * Math.PI * r) +
+          '\nArea: ' + b6Fmt(Math.PI * r * r) + '\n\nFormulas: circumference = 2πr, area = πr².';
+      };
+      b6Listen([val, what], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'pythagorean-theorem-calculator', cat: 'Calculators', name: 'Pythagorean Theorem Calculator', desc: 'Find the hypotenuse or a missing leg of a right triangle.', page: 'pythagorean-theorem-calculator', run: (b) => {
+      const mode = b5Select(b, 'Find', [['hyp', 'Hypotenuse from two legs'], ['leg', 'Missing leg from hypotenuse + one leg']]);
+      const x = b5Field(b, 'First value (leg a)', { type: 'number', value: '3', step: 'any', min: '0' });
+      const y = b5Field(b, 'Second value (leg b / hypotenuse)', { type: 'number', value: '4', step: 'any', min: '0' });
+      const out = el('output');
+      const render = () => {
+        const p = num(x.value), q = num(y.value);
+        if (p <= 0 || q <= 0) { out.textContent = 'Enter two positive lengths.'; return; }
+        if (mode.value === 'hyp') {
+          const h = Math.hypot(p, q);
+          out.textContent = 'Hypotenuse c = √(a² + b²) = √(' + b6Fmt(p * p) + ' + ' + b6Fmt(q * q) + ') = ' + b6Fmt(h) +
+            '\nArea of the triangle: ' + b6Fmt(p * q / 2) + '\nPerimeter: ' + b6Fmt(p + q + h);
+        } else {
+          const hyp = Math.max(p, q), leg = Math.min(p, q);
+          if (hyp === leg) { out.textContent = 'The hypotenuse must be longer than the leg.'; return; }
+          const other = Math.sqrt(hyp * hyp - leg * leg);
+          out.textContent = 'Missing leg = √(c² − a²) = √(' + b6Fmt(hyp * hyp) + ' − ' + b6Fmt(leg * leg) + ') = ' + b6Fmt(other) +
+            '\nArea of the triangle: ' + b6Fmt(leg * other / 2) + '\nPerimeter: ' + b6Fmt(hyp + leg + other);
+        }
+      };
+      b6Listen([mode, x, y], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'quadratic-equation-solver', cat: 'Calculators', name: 'Quadratic Equation Solver', desc: 'Solve ax² + bx + c = 0 with discriminant and vertex.', page: 'quadratic-equation-solver', run: (b) => {
+      const a = b5Field(b, 'a', { type: 'number', value: '1', step: 'any' });
+      const bb = b5Field(b, 'b', { type: 'number', value: '-5', step: 'any' });
+      const c = b5Field(b, 'c', { type: 'number', value: '6', step: 'any' });
+      const out = el('output');
+      const render = () => {
+        const [A, B, C] = [num(a.value), num(bb.value), num(c.value)];
+        if (A === 0) { out.textContent = B === 0 ? 'With a = 0 and b = 0 there is no equation to solve.' : 'With a = 0 this is linear: x = ' + b6Fmt(-C / B) + '.'; return; }
+        const d = B * B - 4 * A * C;
+        const vx = -B / (2 * A), vy = A * vx * vx + B * vx + C;
+        let roots;
+        if (d > 0) roots = 'x₁ = ' + b6Fmt((-B + Math.sqrt(d)) / (2 * A)) + '\nx₂ = ' + b6Fmt((-B - Math.sqrt(d)) / (2 * A)) + '  (two real roots)';
+        else if (d === 0) roots = 'x = ' + b6Fmt(vx) + '  (one repeated real root)';
+        else roots = 'x = ' + b6Fmt(vx) + ' ± ' + b6Fmt(Math.sqrt(-d) / (2 * Math.abs(A))) + 'i  (complex roots, no real solution)';
+        out.textContent = 'Equation: ' + A + 'x² + ' + B + 'x + ' + C + ' = 0\nDiscriminant b² − 4ac = ' + b6Fmt(d) + '\n' + roots +
+          '\nVertex: (' + b6Fmt(vx) + ', ' + b6Fmt(vy) + ') — parabola opens ' + (A > 0 ? 'upward (minimum)' : 'downward (maximum)') +
+          '\nSum of roots: ' + b6Fmt(-B / A) + ' · Product of roots: ' + b6Fmt(C / A);
+      };
+      b6Listen([a, bb, c], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'percentage-error-calculator', cat: 'Calculators', name: 'Percentage Error Calculator', desc: 'Percent error between experimental and accepted values.', page: 'percentage-error-calculator', run: (b) => {
+      const exp = b5Field(b, 'Experimental / measured value', { type: 'number', value: '9.6', step: 'any' });
+      const acc = b5Field(b, 'Accepted / true value', { type: 'number', value: '9.8', step: 'any' });
+      const out = el('output');
+      const render = () => {
+        const e = num(exp.value, NaN), t = num(acc.value, NaN);
+        if (isNaN(e) || isNaN(t)) { out.textContent = 'Enter both values.'; return; }
+        if (t === 0) { out.textContent = 'Percentage error is undefined when the accepted value is 0 — report the absolute error instead: ' + b6Fmt(Math.abs(e - t)) + '.'; return; }
+        const absErr = Math.abs(e - t), pct = absErr / Math.abs(t) * 100;
+        out.textContent = 'Absolute error: ' + b6Fmt(absErr) + '\nPercentage error: ' + b6Fmt(pct, 3) + '%' +
+          '\nSigned error: ' + (e >= t ? '+' : '−') + b6Fmt(Math.abs(e - t) / Math.abs(t) * 100, 3) + '% (' + (e >= t ? 'measured high' : 'measured low') + ')' +
+          '\n\nFormula: |experimental − accepted| ÷ |accepted| × 100.';
+      };
+      b6Listen([exp, acc], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'permutation-combination-calculator', cat: 'Calculators', name: 'Permutation & Combination Calculator', desc: 'Exact nPr and nCr values, even for large n.', page: 'permutation-combination-calculator', run: (b) => {
+      const n = b5Field(b, 'n (total items)', { type: 'number', value: '10', min: '0', max: '1000' });
+      const r = b5Field(b, 'r (items chosen)', { type: 'number', value: '3', min: '0', max: '1000' });
+      const out = el('output');
+      const render = () => {
+        const N = Math.floor(num(n.value)), R = Math.floor(num(r.value));
+        if (N < 0 || R < 0 || N > 1000) { out.textContent = 'Enter n between 0 and 1000 and r of 0 or more.'; return; }
+        if (R > N) { out.textContent = 'r cannot be larger than n — you cannot choose more items than there are.'; return; }
+        let perm = 1n, comb = 1n;
+        for (let i = 0; i < R; i++) perm *= BigInt(N - i);
+        const k = Math.min(R, N - R);
+        for (let i = 1; i <= k; i++) { comb = comb * BigInt(N - k + i) / BigInt(i); }
+        out.textContent = 'Permutations  ' + N + 'P' + R + ' = ' + perm.toLocaleString('en-IN') + '  (order matters)\n' +
+          'Combinations  ' + N + 'C' + R + ' = ' + comb.toLocaleString('en-IN') + '  (order does not matter)\n\n' +
+          'nPr = n! ÷ (n−r)!   ·   nCr = n! ÷ (r! (n−r)!). Values are exact integers.';
+      };
+      b6Listen([n, r], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'random-name-picker', cat: 'Creator', name: 'Random Name Picker', desc: 'Pick a fair random winner from a list of names.', page: 'random-name-picker', run: (b) => {
+      const t = el('textarea', { rows: '7', placeholder: 'One name per line…\nAarav\nMeera\nKabir\nZoya' });
+      t.value = 'Aarav\nMeera\nKabir\nZoya\nRohan\nPriya';
+      const remove = b5Select(b, 'After picking', [['keep', 'Keep the name in the list'], ['remove', 'Remove the winner from the list']]);
+      const out = el('output', {}, 'Add names, then pick a winner.');
+      const history = [];
+      b.append(el('label', {}, 'Names (one per line)'), t,
+        el('button', { class: 'primary', type: 'button', onclick: () => {
+          const names = t.value.split('\n').map((s) => s.trim()).filter(Boolean);
+          if (!names.length) { out.textContent = 'Add at least one name first.'; return; }
+          const winner = names[b6Rand(names.length)];
+          history.unshift(winner);
+          if (remove.value === 'remove') t.value = names.filter((x) => x !== winner).join('\n');
+          out.textContent = 'Winner: ' + winner + '\nPicked from ' + names.length + ' name(s).' +
+            (history.length > 1 ? '\nPrevious picks: ' + history.slice(1, 8).join(', ') : '');
+        } }, 'Pick a winner'), out);
+    } },
+  { id: 'dice-roller', cat: 'Creator', name: 'Dice Roller', desc: 'Roll 1–20 dice of any size: d4 to d100.', page: 'dice-roller', run: (b) => {
+      const count = b5Field(b, 'Number of dice (1–20)', { type: 'number', value: '2', min: '1', max: '20' });
+      const sides = b5Select(b, 'Dice type', [['4', 'd4'], ['6', 'd6 (standard)'], ['8', 'd8'], ['10', 'd10'], ['12', 'd12'], ['20', 'd20'], ['100', 'd100']], '6');
+      const out = el('output', {}, 'Press Roll.');
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        const n = Math.max(1, Math.min(20, Math.floor(num(count.value, 1)))), s = +sides.value;
+        const rolls = Array.from({ length: n }, () => b6Rand(s) + 1);
+        out.textContent = 'Rolled ' + n + 'd' + s + ': ' + rolls.join('  ') +
+          (n > 1 ? '\nTotal: ' + rolls.reduce((x, y) => x + y, 0) + ' · Highest: ' + Math.max(...rolls) + ' · Lowest: ' + Math.min(...rolls) : '');
+      } }, 'Roll dice'), out);
+    } },
+  { id: 'coin-flip', cat: 'Creator', name: 'Coin Flip', desc: 'Flip a coin once or many times, with a running tally.', page: 'coin-flip', run: (b) => {
+      const count = b5Field(b, 'Flips at once (1–1000)', { type: 'number', value: '1', min: '1', max: '1000' });
+      const out = el('output', {}, 'Press Flip.');
+      let heads = 0, tails = 0;
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        const n = Math.max(1, Math.min(1000, Math.floor(num(count.value, 1))));
+        const results = [];
+        for (let i = 0; i < n; i++) { const h = b6Rand(2) === 0; if (h) heads++; else tails++; if (n <= 50) results.push(h ? 'Heads' : 'Tails'); }
+        out.textContent = (n === 1 ? 'Result: ' + results[0] : 'Flipped ' + n + ' times' + (results.length ? ': ' + results.join(', ') : '.')) +
+          '\nSession tally — Heads: ' + heads + ' · Tails: ' + tails + ' (' + (heads + tails) + ' flips)';
+      } }, 'Flip coin'),
+      el('button', { type: 'button', onclick: () => { heads = 0; tails = 0; out.textContent = 'Tally reset. Press Flip.'; } }, 'Reset tally'), out);
+    } },
+  { id: 'tally-counter', cat: 'Productivity', name: 'Tally Counter', desc: 'Count anything with big +/− buttons; saved on your device.', page: 'tally-counter', run: (b) => {
+      let count = 0;
+      try { count = parseInt(localStorage.getItem('yourtool_tally') || '0', 10) || 0; } catch (e) {}
+      const out = el('output');
+      const show = () => { out.textContent = 'Count: ' + count.toLocaleString('en-IN'); try { localStorage.setItem('yourtool_tally', String(count)); } catch (e) {} };
+      const btn = (label, delta) => el('button', { type: 'button', onclick: () => { count += delta; show(); } }, label);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => { count += 1; show(); } }, '+1 Count'),
+        btn('−1', -1), btn('+5', 5), btn('+10', 10),
+        el('button', { type: 'button', onclick: () => { count = 0; show(); } }, 'Reset'), out);
+      show();
+    } },
+  { id: 'habit-tracker', cat: 'Productivity', name: 'Habit Tracker', desc: 'Track daily habits and streaks, saved on your device.', page: 'habit-tracker', run: (b) => {
+      const KEY = 'yourtool_habits';
+      let habits = [];
+      try { habits = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { habits = []; }
+      if (!Array.isArray(habits)) habits = [];
+      const name = b5Field(b, 'New habit', { type: 'text', placeholder: 'e.g. Read 20 minutes' });
+      const list = el('div');
+      const out = el('output');
+      const todayKey = (offset = 0) => { const d = new Date(); d.setDate(d.getDate() - offset); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(habits)); } catch (e) {} };
+      const streak = (days) => {
+        const set = new Set(days);
+        let s = 0, offset = set.has(todayKey(0)) ? 0 : 1;
+        while (set.has(todayKey(offset))) { s++; offset++; }
+        return s;
+      };
+      const render = () => {
+        list.textContent = '';
+        if (!habits.length) { out.textContent = 'No habits yet. Add one above — it is saved only in this browser.'; return; }
+        for (const h of habits) {
+          const done = h.days.includes(todayKey(0));
+          const row = el('div', { class: 'row' });
+          row.append(el('span', {}, h.name + ' — streak ' + streak(h.days) + ' day(s), ' + h.days.length + ' total'),
+            el('button', { type: 'button', onclick: () => {
+              h.days = done ? h.days.filter((d) => d !== todayKey(0)) : [...h.days, todayKey(0)];
+              save(); render();
+            } }, done ? 'Done today ✓ (undo)' : 'Mark done today'),
+            el('button', { type: 'button', onclick: () => { habits = habits.filter((x) => x !== h); save(); render(); } }, 'Delete'));
+          list.append(row);
+        }
+        out.textContent = habits.length + ' habit(s) tracked on this device.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+        const v = name.value.trim();
+        if (!v) { out.textContent = 'Type a habit name first.'; return; }
+        habits.push({ name: v, days: [] }); name.value = ''; save(); render();
+      } }, 'Add habit'), list, out);
+      render();
+    } },
+  { id: 'budget-calculator', cat: 'Calculators', name: 'Budget Calculator', desc: 'Plan monthly spending with the 50/30/20 rule.', page: 'budget-calculator', run: (b) => {
+      const income = b5Field(b, 'Monthly take-home income (₹)', { type: 'number', value: '60000', min: '0' });
+      const needs = b5Field(b, 'Needs — rent, food, bills, transport (₹)', { type: 'number', value: '28000', min: '0' });
+      const wants = b5Field(b, 'Wants — eating out, shopping, subscriptions (₹)', { type: 'number', value: '15000', min: '0' });
+      const savings = b5Field(b, 'Savings & investments (₹)', { type: 'number', value: '12000', min: '0' });
+      const out = el('output');
+      const render = () => {
+        const inc = num(income.value), nd = num(needs.value), wn = num(wants.value), sv = num(savings.value);
+        if (inc <= 0) { out.textContent = 'Enter your monthly take-home income.'; return; }
+        const left = inc - nd - wn - sv;
+        const pct = (v) => b6Fmt(v / inc * 100, 1) + '%';
+        out.textContent = '50/30/20 target for ' + b6Money(inc) + ': needs ' + b6Money(inc * 0.5) + ', wants ' + b6Money(inc * 0.3) + ', savings ' + b6Money(inc * 0.2) + '\n' +
+          'Your needs: ' + b6Money(nd) + ' (' + pct(nd) + ')' + (nd > inc * 0.5 ? ' — above the 50% guide' : ' — within guide') + '\n' +
+          'Your wants: ' + b6Money(wn) + ' (' + pct(wn) + ')' + (wn > inc * 0.3 ? ' — above the 30% guide' : ' — within guide') + '\n' +
+          'Your savings: ' + b6Money(sv) + ' (' + pct(sv) + ')' + (sv < inc * 0.2 ? ' — below the 20% guide' : ' — at or above guide') + '\n' +
+          (left >= 0 ? 'Left unassigned: ' + b6Money(left) + ' — give it a job, ideally savings.' : 'Over budget by ' + b6Money(-left) + ' — spending is more than income.');
+      };
+      b6Listen([income, needs, wants, savings], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'savings-goal-calculator', cat: 'Calculators', name: 'Savings Goal Calculator', desc: 'How long to reach a savings target, with interest.', page: 'savings-goal-calculator', run: (b) => {
+      const goal = b5Field(b, 'Goal amount (₹)', { type: 'number', value: '500000', min: '0' });
+      const saved = b5Field(b, 'Already saved (₹)', { type: 'number', value: '50000', min: '0' });
+      const monthly = b5Field(b, 'Monthly saving (₹)', { type: 'number', value: '10000', min: '0' });
+      const rate = b5Field(b, 'Expected annual return (%)', { type: 'number', value: '8', step: '0.1', min: '0' });
+      const out = el('output');
+      const render = () => {
+        const g = num(goal.value), s = num(saved.value), m = num(monthly.value), i = num(rate.value) / 1200;
+        if (g <= 0) { out.textContent = 'Enter your goal amount.'; return; }
+        if (s >= g) { out.textContent = 'You have already reached this goal.'; return; }
+        if (m <= 0 && i <= 0) { out.textContent = 'Add a monthly saving amount to reach the goal.'; return; }
+        let months;
+        if (i > 0) {
+          const numr = Math.log((g * i + m) / (s * i + m));
+          months = Math.ceil(numr / Math.log(1 + i));
+        } else months = Math.ceil((g - s) / m);
+        if (!isFinite(months) || months > 1200) { out.textContent = 'At this pace the goal takes over 100 years — increase the monthly saving.'; return; }
+        const fv = i > 0 ? s * Math.pow(1 + i, months) + m * ((Math.pow(1 + i, months) - 1) / i) : s + m * months;
+        const when = new Date(); when.setMonth(when.getMonth() + months);
+        out.textContent = 'Time to goal: ' + months + ' months (' + b6Fmt(months / 12, 1) + ' years), around ' +
+          when.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + '\n' +
+          'You put in: ' + b6Money(s + m * months) + '\nGrowth from returns: about ' + b6Money(Math.max(0, fv - s - m * months)) +
+          '\nReturns are an assumption, not a guarantee — actual returns vary.';
+      };
+      b6Listen([goal, saved, monthly, rate], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'cagr-calculator', cat: 'Calculators', name: 'CAGR Calculator', desc: 'Compound annual growth rate of an investment.', page: 'cagr-calculator', run: (b) => {
+      const start = b5Field(b, 'Initial value (₹)', { type: 'number', value: '100000', min: '0' });
+      const end = b5Field(b, 'Final value (₹)', { type: 'number', value: '180000', min: '0' });
+      const years = b5Field(b, 'Years', { type: 'number', value: '5', step: '0.1', min: '0' });
+      const out = el('output');
+      const render = () => {
+        const s = num(start.value), e = num(end.value), y = num(years.value);
+        if (s <= 0 || e < 0 || y <= 0) { out.textContent = 'Enter a positive initial value and number of years.'; return; }
+        const cagr = (Math.pow(e / s, 1 / y) - 1) * 100;
+        out.textContent = 'CAGR: ' + b6Fmt(cagr, 2) + '% per year\nTotal growth: ' + b6Fmt((e / s - 1) * 100, 2) + '% (' + b6Money(e - s) + ')' +
+          '\nGrowth multiple: ' + b6Fmt(e / s, 2) + '×\n\nCAGR smooths growth into one yearly rate; real returns move up and down.';
+      };
+      b6Listen([start, end, years], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'roi-calculator', cat: 'Calculators', name: 'ROI Calculator', desc: 'Return on investment, profit and annualised return.', page: 'roi-calculator', run: (b) => {
+      const invested = b5Field(b, 'Amount invested (₹)', { type: 'number', value: '50000', min: '0' });
+      const returned = b5Field(b, 'Amount returned / final value (₹)', { type: 'number', value: '65000', min: '0' });
+      const years = b5Field(b, 'Holding period in years (optional)', { type: 'number', value: '2', step: '0.1', min: '0' });
+      const out = el('output');
+      const render = () => {
+        const i = num(invested.value), r = num(returned.value), y = num(years.value);
+        if (i <= 0) { out.textContent = 'Enter the amount invested.'; return; }
+        const profit = r - i, roi = profit / i * 100;
+        let text = 'Profit: ' + b6Money(profit) + '\nROI: ' + b6Fmt(roi, 2) + '%';
+        if (y > 0 && r > 0) text += '\nAnnualised return: ' + b6Fmt((Math.pow(r / i, 1 / y) - 1) * 100, 2) + '% per year';
+        out.textContent = text + '\n\nROI does not account for taxes, fees or inflation unless you include them in the amounts.';
+      };
+      b6Listen([invested, returned, years], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'salary-hike-calculator', cat: 'Calculators', name: 'Salary Hike Calculator', desc: 'New salary after a percentage hike, monthly and yearly.', page: 'salary-hike-calculator', run: (b) => {
+      const current = b5Field(b, 'Current annual salary / CTC (₹)', { type: 'number', value: '600000', min: '0' });
+      const hike = b5Field(b, 'Hike (%)', { type: 'number', value: '12', step: '0.1' });
+      const out = el('output');
+      const render = () => {
+        const c = num(current.value), h = num(hike.value);
+        if (c <= 0) { out.textContent = 'Enter your current annual salary.'; return; }
+        const inc = c * h / 100, nw = c + inc;
+        out.textContent = 'New annual salary: ' + b6Money(nw) + '\nIncrease: ' + b6Money(inc) + ' per year (' + b6Money(inc / 12) + ' per month)' +
+          '\nMonthly salary: ' + b6Money(c / 12) + ' → ' + b6Money(nw / 12) +
+          '\n\nCTC and take-home differ — PF, tax and other deductions decide what reaches your account.';
+      };
+      b6Listen([current, hike], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'home-loan-eligibility-calculator', cat: 'Calculators', name: 'Home Loan Eligibility Calculator', desc: 'Estimate the home loan your income can support.', page: 'home-loan-eligibility-calculator', run: (b) => {
+      const income = b5Field(b, 'Monthly take-home income (₹)', { type: 'number', value: '100000', min: '0' });
+      const existing = b5Field(b, 'Existing monthly EMIs (₹)', { type: 'number', value: '10000', min: '0' });
+      const rate = b5Field(b, 'Interest rate (% per year)', { type: 'number', value: '8.5', step: '0.05', min: '0' });
+      const years = b5Field(b, 'Loan tenure (years)', { type: 'number', value: '20', min: '1', max: '30' });
+      const foir = b5Field(b, 'Share of income banks allow for EMIs (%)', { type: 'number', value: '50', min: '10', max: '80' });
+      const out = el('output');
+      const render = () => {
+        const inc = num(income.value), ex = num(existing.value), i = num(rate.value) / 1200, n = Math.round(num(years.value) * 12);
+        if (inc <= 0 || n <= 0) { out.textContent = 'Enter your monthly income and tenure.'; return; }
+        const maxEmi = inc * num(foir.value, 50) / 100 - ex;
+        if (maxEmi <= 0) { out.textContent = 'Existing EMIs already use up the share of income banks usually allow, so eligibility is about ₹0 on these inputs.'; return; }
+        const loan = i > 0 ? maxEmi * (1 - Math.pow(1 + i, -n)) / i : maxEmi * n;
+        out.textContent = 'Maximum EMI banks may allow: about ' + b6Money(maxEmi) + ' per month\n' +
+          'Estimated loan eligibility: about ' + b6Money(loan) + '\n' +
+          'Total repaid over ' + num(years.value) + ' years: about ' + b6Money(maxEmi * n) + '\n\n' +
+          'This is an estimate using the FOIR method. Actual eligibility depends on credit score, age, employer, property value and each bank policy.';
+      };
+      b6Listen([income, existing, rate, years, foir], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'credit-card-payoff-calculator', cat: 'Calculators', name: 'Credit Card Payoff Calculator', desc: 'Months and interest to clear a card balance.', page: 'credit-card-payoff-calculator', run: (b) => {
+      const balance = b5Field(b, 'Card balance (₹)', { type: 'number', value: '50000', min: '0' });
+      const apr = b5Field(b, 'Annual interest rate / APR (%)', { type: 'number', value: '42', step: '0.1', min: '0' });
+      const payment = b5Field(b, 'Monthly payment (₹)', { type: 'number', value: '5000', min: '0' });
+      const out = el('output');
+      const render = () => {
+        let bal = num(balance.value);
+        const i = num(apr.value) / 1200, pay = num(payment.value);
+        if (bal <= 0) { out.textContent = 'Enter your card balance.'; return; }
+        if (pay <= bal * i) { out.textContent = 'That payment does not even cover the monthly interest of about ' + b6Money(bal * i) + ', so the balance would never fall. Increase the payment.'; return; }
+        let months = 0, interest = 0;
+        while (bal > 0 && months < 1200) {
+          const int = bal * i; interest += int; bal = bal + int - Math.min(pay, bal + int); months++;
+        }
+        const when = new Date(); when.setMonth(when.getMonth() + months);
+        out.textContent = 'Debt-free in ' + months + ' months (around ' + when.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + ')\n' +
+          'Total interest paid: about ' + b6Money(interest) + '\nTotal paid: about ' + b6Money(num(balance.value) + interest) +
+          '\n\nAssumes no new spending on the card and the same payment every month. Paying more than the minimum due cuts interest sharply.';
+      };
+      b6Listen([balance, apr, payment], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'pace-calculator', cat: 'Calculators', name: 'Pace Calculator', desc: 'Running pace per km, speed and race finish times.', page: 'pace-calculator', run: (b) => {
+      const dist = b5Field(b, 'Distance (km)', { type: 'number', value: '10', step: '0.1', min: '0' });
+      const hours = b5Field(b, 'Time — hours', { type: 'number', value: '0', min: '0' });
+      const mins = b5Field(b, 'Time — minutes', { type: 'number', value: '55', min: '0' });
+      const secs = b5Field(b, 'Time — seconds', { type: 'number', value: '0', min: '0' });
+      const out = el('output');
+      const fmtTime = (s) => {
+        s = Math.round(s);
+        const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+        return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(x).padStart(2, '0');
+      };
+      const render = () => {
+        const d = num(dist.value), total = num(hours.value) * 3600 + num(mins.value) * 60 + num(secs.value);
+        if (d <= 0 || total <= 0) { out.textContent = 'Enter a distance and a time.'; return; }
+        const pace = total / d;
+        out.textContent = 'Pace: ' + fmtTime(pace) + ' per km (' + fmtTime(pace * 1.609344) + ' per mile)\n' +
+          'Speed: ' + b6Fmt(d / (total / 3600), 2) + ' km/h\n\nAt this pace you would finish:\n' +
+          '• 5K in ' + fmtTime(pace * 5) + '\n• 10K in ' + fmtTime(pace * 10) +
+          '\n• Half marathon (21.1 km) in ' + fmtTime(pace * 21.0975) + '\n• Marathon (42.2 km) in ' + fmtTime(pace * 42.195);
+      };
+      b6Listen([dist, hours, mins, secs], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'ideal-weight-calculator', cat: 'Calculators', name: 'Ideal Weight Calculator', desc: 'Healthy weight range for your height (Devine, BMI).', page: 'ideal-weight-calculator', run: (b) => {
+      const height = b5Field(b, 'Height (cm)', { type: 'number', value: '170', min: '50', max: '250' });
+      const who = b5Select(b, 'Formula for', [['men', 'Men'], ['women', 'Women']]);
+      const out = el('output');
+      const render = () => {
+        const h = num(height.value);
+        if (h < 50 || h > 250) { out.textContent = 'Enter your height in centimetres.'; return; }
+        const inchesOver5ft = h / 2.54 - 60;
+        const base = who.value === 'men' ? { devine: 50, robinson: 52, miller: 56.2, hamwi: 48 } : { devine: 45.5, robinson: 49, miller: 53.1, hamwi: 45.5 };
+        const per = who.value === 'men' ? { devine: 2.3, robinson: 1.9, miller: 1.41, hamwi: 2.7 } : { devine: 2.3, robinson: 1.7, miller: 1.36, hamwi: 2.2 };
+        const w = (k) => base[k] + per[k] * inchesOver5ft;
+        const m = h / 100;
+        out.textContent = 'Healthy BMI range (18.5–24.9): ' + b6Fmt(18.5 * m * m, 1) + '–' + b6Fmt(24.9 * m * m, 1) + ' kg\n' +
+          'Devine formula: ' + b6Fmt(w('devine'), 1) + ' kg\nRobinson formula: ' + b6Fmt(w('robinson'), 1) + ' kg\n' +
+          'Miller formula: ' + b6Fmt(w('miller'), 1) + ' kg\nHamwi formula: ' + b6Fmt(w('hamwi'), 1) + ' kg\n\n' +
+          'These are rough population estimates, not medical advice. Muscle, frame and health conditions matter more than one number — ask a doctor for personal guidance.';
+      };
+      b6Listen([height, who], render);
+      b.append(out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'due-date-calculator', cat: 'Calculators', name: 'Due Date Calculator', desc: 'Estimate pregnancy due date from last period (LMP).', page: 'due-date-calculator', run: (b) => {
+      const lmp = b5Field(b, 'First day of last period', { type: 'date' });
+      const cycle = b5Field(b, 'Average cycle length (days)', { type: 'number', value: '28', min: '20', max: '45' });
+      const out = el('output', {}, 'Pick the first day of your last period.');
+      const fmt = (d) => d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const render = () => {
+        if (!lmp.value) { out.textContent = 'Pick the first day of your last period.'; return; }
+        const start = new Date(lmp.value + 'T00:00:00');
+        const adjust = Math.max(20, Math.min(45, num(cycle.value, 28))) - 28;
+        const due = new Date(start); due.setDate(due.getDate() + 280 + adjust);
+        const conception = new Date(start); conception.setDate(conception.getDate() + 14 + adjust);
+        const days = Math.floor((new Date() - start) / 86400000);
+        let progress = '';
+        if (days >= 0 && days <= 300) {
+          const weeks = Math.floor(days / 7), rem = days % 7;
+          progress = '\nToday you are about ' + weeks + ' week(s) and ' + rem + ' day(s) pregnant (trimester ' + (weeks < 13 ? '1' : weeks < 27 ? '2' : '3') + ').';
+        }
+        out.textContent = 'Estimated due date: ' + fmt(due) + '\nEstimated conception: around ' + fmt(conception) + progress +
+          '\n\nThis uses Naegele\'s rule (LMP + 280 days, adjusted for cycle length). Only about 1 in 20 babies arrive on the exact date, and an ultrasound is more accurate. This is an estimate, not medical advice.';
+      };
+      b6Listen([lmp, cycle], render);
+      b.append(out, copyBtn(() => out.textContent));
+    } },
+  { id: 'snake-case-converter', cat: 'Developer', name: 'snake_case Converter', desc: 'Convert text to snake_case and SCREAMING_SNAKE_CASE.', page: 'snake-case-converter', run: (b) => {
+      const t = el('textarea', { rows: '5', placeholder: 'e.g. My Variable Name or myVariableName' });
+      const out = el('output', {}, 'snake_case appears here as you type.');
+      const render = () => {
+        const words = t.value
+          .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+          .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+          .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        out.textContent = words.length ? words.join('_') + '\n' + words.join('_').toUpperCase() : 'snake_case appears here as you type.';
+      };
+      t.addEventListener('input', render);
+      b.append(el('label', {}, 'Text'), t, out, copyBtn(() => out.textContent.split('\n')[0]));
+    } },
+  { id: 'upside-down-text-generator', cat: 'Text', name: 'Upside Down Text Generator', desc: 'Flip text upside down for chats and social posts.', page: 'upside-down-text-generator', run: (b) => {
+      const t = el('textarea', { rows: '4', placeholder: 'Type your text…' });
+      const out = el('output', {}, 'uʍop ǝpᴉsdn text appears here.');
+      const map = { a: 'ɐ', b: 'q', c: 'ɔ', d: 'p', e: 'ǝ', f: 'ɟ', g: 'ƃ', h: 'ɥ', i: 'ᴉ', j: 'ɾ', k: 'ʞ', l: 'l', m: 'ɯ', n: 'u', o: 'o', p: 'd', q: 'b', r: 'ɹ', s: 's', t: 'ʇ', u: 'n', v: 'ʌ', w: 'ʍ', x: 'x', y: 'ʎ', z: 'z', A: '∀', B: '𐐒', C: 'Ɔ', D: 'ᗡ', E: 'Ǝ', F: 'Ⅎ', G: 'פ', H: 'H', I: 'I', J: 'ſ', K: 'ʞ', L: '˥', M: 'W', N: 'N', O: 'O', P: 'Ԁ', Q: 'Ό', R: 'ᴚ', S: 'S', T: '⊥', U: '∩', V: 'Λ', W: 'M', X: 'X', Y: '⅄', Z: 'Z', '0': '0', '1': 'Ɩ', '2': 'ᄅ', '3': 'Ɛ', '4': 'ㄣ', '5': 'ϛ', '6': '9', '7': 'ㄥ', '8': '8', '9': '6', '.': '˙', ',': "'", "'": ',', '"': '„', '?': '¿', '!': '¡', '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<', '&': '⅋', '_': '‾' };
+      const render = () => {
+        out.textContent = t.value ? [...t.value].reverse().map((c) => map[c] || c).join('') : 'uʍop ǝpᴉsdn text appears here.';
+      };
+      t.addEventListener('input', render);
+      b.append(el('label', {}, 'Text'), t, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'reading-time-calculator', cat: 'Text', name: 'Reading Time Calculator', desc: 'How long a text takes to read aloud or silently.', page: 'reading-time-calculator', run: (b) => {
+      const t = el('textarea', { rows: '8', placeholder: 'Paste your article, script or essay…' });
+      const wpm = b5Field(b, 'Your reading speed (words per minute)', { type: 'number', value: '200', min: '50', max: '1000' });
+      const out = el('output', {}, 'Paste text to see reading and speaking time.');
+      const fmt = (min) => min < 1 ? Math.max(1, Math.round(min * 60)) + ' seconds' : b6Fmt(min, 1) + (Math.abs(min - 1) < 0.05 ? ' minute' : ' minutes');
+      const render = () => {
+        const words = (t.value.match(/\S+/g) || []).length;
+        if (!words) { out.textContent = 'Paste text to see reading and speaking time.'; return; }
+        const speed = Math.max(50, num(wpm.value, 200));
+        out.textContent = 'Words: ' + words.toLocaleString('en-IN') + ' · Characters: ' + t.value.length.toLocaleString('en-IN') + '\n' +
+          'Silent reading at ' + speed + ' wpm: about ' + fmt(words / speed) + '\n' +
+          'Average reader (200 wpm): about ' + fmt(words / 200) + '\n' +
+          'Speaking aloud (130 wpm): about ' + fmt(words / 130) + '\n' +
+          'Slow, careful reading (120 wpm): about ' + fmt(words / 120);
+      };
+      t.addEventListener('input', render); wpm.addEventListener('input', render);
+      b.append(el('label', {}, 'Text'), t, out, copyBtn(() => out.textContent));
+    } },
+];
+TOOLS.push(...BATCH6);
+for (const t of BATCH6) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
