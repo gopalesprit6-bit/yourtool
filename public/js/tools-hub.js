@@ -16579,6 +16579,513 @@ const GAP_TOOLS = [
 TOOLS.push(...GAP_TOOLS);
 for (const t of GAP_TOOLS) SLUGS[t.id] = t.page;
 
+// ---------- conversion tools + smarter hub search (24 Dec) ----------
+// Original code. Libraries loaded on demand, all permissive open source
+// with credits in docs/open-source-credits.md: mammoth (BSD-2),
+// SheetJS (Apache-2.0), JSZip (MIT), PDF.js (Apache-2.0),
+// @cantoo/pdf-lib (MIT). No file is uploaded; everything is local.
+
+// __CONV_PURE_START__
+const convNorm = (s) => String(s || '').toLowerCase()
+  .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+const convTokens = (s) => convNorm(s).split(' ').filter(Boolean);
+// Words people type for the same thing. Search expands both sides.
+const SEARCH_SYNONYMS = {
+  word: ['docx', 'doc', 'document'], docx: ['word', 'doc'], doc: ['word', 'docx'],
+  excel: ['xlsx', 'xls', 'spreadsheet', 'sheet'], xlsx: ['excel', 'spreadsheet'],
+  xls: ['excel', 'xlsx'], spreadsheet: ['excel', 'xlsx', 'sheet'],
+  powerpoint: ['pptx', 'ppt', 'presentation', 'slides'], pptx: ['powerpoint', 'ppt', 'presentation'],
+  ppt: ['powerpoint', 'pptx', 'presentation'], presentation: ['powerpoint', 'pptx', 'slides'],
+  jpg: ['jpeg', 'photo', 'image', 'picture'], jpeg: ['jpg', 'photo', 'image'],
+  png: ['image', 'photo', 'picture'], webp: ['image', 'photo'], gif: ['image', 'animation'],
+  svg: ['image', 'vector', 'logo'], bmp: ['image', 'photo'], heic: ['photo', 'image', 'iphone'],
+  photo: ['image', 'jpg', 'picture'], picture: ['image', 'photo', 'jpg'], image: ['photo', 'picture', 'jpg', 'png'],
+  mp3: ['audio', 'music', 'song'], wav: ['audio', 'music'], audio: ['mp3', 'music', 'sound', 'song'],
+  music: ['audio', 'mp3', 'song'], song: ['audio', 'mp3', 'music'],
+  mp4: ['video', 'movie'], video: ['mp4', 'movie'], movie: ['video', 'mp4'],
+  txt: ['text', 'notepad'], text: ['txt'], csv: ['excel', 'spreadsheet', 'sheet'],
+  pdf: ['document'], document: ['pdf', 'word', 'docx'],
+  convert: ['converter', 'change', 'transform'], converter: ['convert', 'change'],
+  compress: ['shrink', 'smaller', 'reduce', 'resize'], shrink: ['compress', 'smaller'],
+  resize: ['size', 'compress', 'scale'], merge: ['combine', 'join'], combine: ['merge', 'join'],
+  split: ['separate', 'extract', 'divide'], password: ['protect', 'lock', 'secure'],
+  protect: ['password', 'lock'], unlock: ['password', 'remove'], qr: ['qrcode', 'code'],
+  ocr: ['scan', 'text', 'extract'], scan: ['ocr', 'scanner'], signature: ['sign', 'autograph'],
+  sign: ['signature'], calculator: ['calc', 'calculate'], calc: ['calculator'],
+  emi: ['loan'], loan: ['emi'], gst: ['tax'], tax: ['gst'],
+  resume: ['cv', 'biodata'], cv: ['resume'], invoice: ['bill'], bill: ['invoice'],
+  zip: ['archive', 'compress'], archive: ['zip'], edit: ['editor', 'modify'],
+  editor: ['edit'], open: ['viewer', 'reader', 'opener'], viewer: ['open', 'reader'],
+  reader: ['open', 'viewer'], age: ['birthday', 'dob'], percentage: ['percent'],
+  percent: ['percentage'], remove: ['delete', 'erase'], delete: ['remove'],
+};
+// Extra phrases per tool id, beyond name/description/category.
+const SEARCH_ALIASES = {
+  'pdf-to-word': 'pdf to docx convert pdf into word document editable doc',
+  'word-to-pdf': 'docx to pdf doc to pdf word document to pdf convert word file microsoft word',
+  'excel-to-pdf': 'xlsx to pdf xls to pdf spreadsheet to pdf sheet to pdf microsoft excel',
+  'powerpoint-to-pdf': 'pptx to pdf ppt to pdf slides to pdf presentation to pdf microsoft powerpoint',
+  'pdf-to-excel': 'pdf to xlsx pdf to spreadsheet pdf table to excel pdf to sheet pdf to csv',
+  'csv-to-excel': 'csv to xlsx csv to spreadsheet',
+  'excel-to-csv': 'xlsx to csv spreadsheet to csv sheet to csv',
+  'txt-to-pdf': 'text to pdf notepad to pdf plain text document',
+  'jpg-to-webp': 'jpeg to webp photo to webp image to webp',
+  'webp-to-jpg': 'webp to jpeg webp to photo image',
+  'gif-to-png': 'gif to image animation frame',
+  'svg-to-png': 'svg to image vector to png logo to png',
+  'bmp-to-jpg': 'bmp to jpeg bitmap to photo',
+  'audio-converter': 'mp3 to wav wav to mp3 m4a ogg flac aac music converter sound converter change audio format',
+  'mp3-to-wav': 'music to wav song to wav audio to wav',
+  'video-converter': 'mp4 to webm webm to mp4 mov to mp4 mkv avi change video format movie converter',
+  'video-to-audio': 'mp4 to mp3 video to mp3 extract audio from video song from video movie to music',
+  'image-convert': 'jpg to png png to jpg jpeg webp gif bmp photo converter picture format change image format heic',
+  'jpg-to-png': 'jpeg to png photo to png image to png',
+  'png-to-jpg': 'png to jpeg image to photo',
+  'webp-to-png': 'webp to image',
+  'png-to-webp': 'png to image photo to webp',
+  'image-compress': 'photo size reduce kb compress picture shrink image jpg compressor',
+  'ocr': 'image to text photo to text scan to text scanned pdf hindi text extract text from image',
+  'docx-viewer-editor': 'word editor open docx edit word document microsoft word viewer',
+  'spreadsheet-editor': 'excel editor open xlsx edit spreadsheet sheet viewer',
+  'presentation-viewer': 'powerpoint editor open pptx edit slides presentation viewer',
+  'pdf-editor': 'edit pdf sign pdf annotate fill form stamp signature on pdf',
+  'universal-file-opener': 'open any file file viewer document reader docx xlsx pptx epub zip opener',
+  'file-converter': 'convert file format change format document converter',
+  'convert': 'convert file format change format document converter',
+  'csv-json': 'csv to json spreadsheet to json',
+  'json-csv': 'json to csv json to excel',
+  'emi': 'loan calculator home loan car loan monthly installment',
+  'password': 'strong password maker random password',
+  'qr-generator': 'qrcode maker qr generator upi qr',
+  'age': 'date of birth dob birthday calculator how old',
+  'percentage': 'percent marks percentage calculator',
+  'word-counter': 'count words characters essay length',
+  'image-resize': 'photo resize dimensions pixels change size',
+  'passport-photo': 'passport size photo visa photo id photo',
+  'signature-resizer': 'signature size kb sign resize',
+  'audio-trimmer': 'cut mp3 trim song ringtone maker audio cutter',
+  'video-trimmer': 'cut video trim mp4 clip cutter',
+  'zip': 'create zip archive compress files folder',
+  'merge': 'combine pdf join pdf files pdf merger',
+  'split': 'separate pdf pages extract pages divide pdf',
+  'compress': 'shrink pdf reduce pdf size pdf compressor smaller pdf',
+  'jpg-to-pdf': 'jpeg to pdf photo to pdf image to pdf pictures to pdf',
+  'png-to-pdf': 'image to pdf photo to pdf',
+  'pdf-to-jpg': 'pdf to jpeg pdf to image pdf to photo pdf pages as images',
+  'protect': 'password pdf lock pdf secure pdf add password',
+  'unlock': 'remove pdf password open locked pdf',
+  'rotate': 'turn pdf pages sideways pdf',
+  'watermark': 'stamp pdf text on pdf',
+  'archive-explorer': 'open zip unzip extract archive view zip',
+};
+function ytHaystack(t) {
+  const base = [t.name, t.desc, t.cat, String(t.id || '').replace(/-/g, ' '),
+    SEARCH_ALIASES[t.id] || ''].join(' ');
+  const toks = new Set(convTokens(base));
+  // "JPG to PDF" style names also answer "convert jpg into pdf", "jpg2pdf".
+  const m = convNorm(t.name).match(/^(.+?) to (.+?)( converter)?$/);
+  let extra = '';
+  if (m) extra = 'convert ' + m[1] + ' to ' + m[2] + ' ' + m[1] + '2' + m[2] + ' ' +
+    m[1] + ' into ' + m[2] + ' change ' + m[1] + ' to ' + m[2];
+  for (const tok of [...toks]) for (const s of SEARCH_SYNONYMS[tok] || []) toks.add(s);
+  return { text: convNorm(base + ' ' + extra), toks };
+}
+function convLev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 99;
+  const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0]; dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cur = dp[j];
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+  }
+  return dp[b.length];
+}
+// Score a tool against a search query. 0 = no match.
+function ytSearchScore(query, t) {
+  const q = convNorm(query);
+  if (!q) return 1;
+  const hay = t.__hay || (t.__hay = ytHaystack(t));
+  const name = convNorm(t.name);
+  if (name === q) return 1000;
+  if (hay.text.includes(q)) return 800 + (name.includes(q) ? 100 : 0);
+  const stop = new Set(['to', 'into', 'the', 'a', 'an', 'online', 'free', 'converter', 'convert', 'change', 'make', 'maker', 'tool', 'file', 'files']);
+  const qtoks = convTokens(q).filter((x) => !stop.has(x));
+  if (!qtoks.length) return hay.text.includes(q) ? 500 : 0;
+  let score = 0;
+  for (const qt of qtoks) {
+    const variants = [qt, ...(SEARCH_SYNONYMS[qt] || [])];
+    let best = 0;
+    for (const v of variants) {
+      if (hay.toks.has(v)) best = Math.max(best, v === qt ? 100 : 70);
+      else if (v.length >= 3) {
+        for (const ht of hay.toks) {
+          if (ht.startsWith(v) || v.startsWith(ht)) { best = Math.max(best, 45); break; }
+        }
+      }
+    }
+    if (!best && qt.length >= 3) { // typo tolerance
+      const limit = qt.length >= 8 ? 2 : 1;
+      for (const ht of hay.toks) if (convLev(qt, ht) <= limit) { best = 35; break; }
+    }
+    if (!best) return 0; // every meaningful word must match something
+    score += best;
+  }
+  // Conversion phrase "x to y": reward tools named exactly that way.
+  const cm = q.match(/^(.+?) (?:to|into|2) (.+)$/);
+  if (cm) {
+    const from = convTokens(cm[1]).filter((x) => !stop.has(x));
+    const to = convTokens(cm[2]).filter((x) => !stop.has(x));
+    const nameToks = convTokens(name);
+    const has = (arr, tok) => arr.includes(tok) ||
+      (SEARCH_SYNONYMS[tok] || []).some((s) => arr.includes(s));
+    const nm = name.match(/^(.+?) to (.+?)( converter)?$/);
+    const dirFrom = nm ? convTokens(nm[1]) : [], dirTo = nm ? convTokens(nm[2]) : [];
+    if (nm && from.every((x) => has(dirFrom, x)) && to.every((x) => has(dirTo, x))) score += 600;
+    else if (from.every((x) => has(nameToks, x)) && to.every((x) => has(nameToks, x))) score += 200;
+    else if (from.every((x) => has([...hay.toks], x)) && to.every((x) => has([...hay.toks], x))) score += 150;
+  }
+  if (name.startsWith(qtoks[0])) score += 25;
+  return score;
+}
+// Wrap text to a width using a measure(text) -> width function.
+function convWrap(text, maxWidth, measure) {
+  const lines = [];
+  for (const para of String(text == null ? '' : text).split(/\r?\n/)) {
+    const words = para.split(/\s+/).filter(Boolean);
+    if (!words.length) { lines.push(''); continue; }
+    let line = '';
+    for (const w of words) {
+      const trial = line ? line + ' ' + w : w;
+      if (measure(trial) <= maxWidth || !line) line = trial;
+      else { lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+// PDF text items -> spreadsheet rows. Items: {str,x,y,width} (y from top).
+// Rows group by y; columns split where the horizontal gap is wide.
+function convRowsFromItems(items) {
+  const sorted = [...items].filter((i) => i.str && i.str.trim() !== '')
+    .sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const rows = [];
+  for (const it of sorted) {
+    const row = rows.find((r) => Math.abs(r.y - it.y) <= 3);
+    if (row) row.items.push(it); else rows.push({ y: it.y, items: [it] });
+  }
+  return rows.map((r) => {
+    const cells = [];
+    let cur = null;
+    for (const it of r.items.sort((a, b) => a.x - b.x)) {
+      if (cur && it.x - cur.end > 18) { cells.push(cur.text.trim()); cur = null; }
+      if (!cur) cur = { text: it.str, end: it.x + (it.width || 0) };
+      else { cur.text += (cur.text.endsWith(' ') || it.str.startsWith(' ') ? '' : ' ') + it.str; cur.end = Math.max(cur.end, it.x + (it.width || 0)); }
+    }
+    if (cur) cells.push(cur.text.trim());
+    return cells;
+  }).filter((r) => r.some((c) => c !== ''));
+}
+// Slide XML -> paragraph texts (PowerPoint a:t runs inside a:p).
+function convSlideTexts(xml) {
+  const unesc = (s) => String(s)
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  const out = [];
+  for (const p of String(xml).match(/<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/g) || []) {
+    const text = [...p.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)].map((x) => unesc(x[1])).join('');
+    if (text.trim()) out.push(text.trim());
+  }
+  return out;
+}
+// HTML (from mammoth) -> simple blocks for PDF layout.
+function convBlocksFromHtml(html) {
+  const doc = new DOMParser().parseFromString(String(html), 'text/html');
+  const blocks = [];
+  const walk = (node) => {
+    for (const child of node.children) {
+      const tag = child.tagName.toLowerCase();
+      if (/^h[1-6]$/.test(tag)) blocks.push({ kind: 'h', level: +tag[1], text: child.textContent.trim() });
+      else if (tag === 'p') { const t = child.textContent.trim(); if (t) blocks.push({ kind: 'p', text: t }); }
+      else if (tag === 'li') { const t = child.textContent.trim(); if (t) blocks.push({ kind: 'li', text: t }); }
+      else if (tag === 'table') {
+        for (const tr of child.querySelectorAll('tr')) {
+          const cells = [...tr.children].map((c) => c.textContent.trim());
+          if (cells.some(Boolean)) blocks.push({ kind: 'row', cells });
+        }
+      } else if (child.children.length) walk(child);
+      else { const t = child.textContent.trim(); if (t) blocks.push({ kind: 'p', text: t }); }
+    }
+  };
+  walk(doc.body);
+  return blocks.filter((b) => b.kind === 'row' || b.text);
+}
+// __CONV_PURE_END__
+
+async function convPdfLib() {
+  return import('https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.esm.js');
+}
+// Lay blocks out as a clean text PDF. Honest scope: headings, paragraphs,
+// lists and table rows are kept; exact original layout/fonts/images are not.
+async function convBlocksToPdf(blocks, title) {
+  const { PDFDocument, StandardFonts, rgb } = await convPdfLib();
+  const doc = await PDFDocument.create();
+  doc.setTitle(title || 'Converted document');
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 595.28, H = 841.89, M = 54; // A4
+  let page = doc.addPage([W, H]), y = H - M;
+  const clean = (s) => String(s).replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '');
+  const draw = (text, size, useBold, gapAfter) => {
+    const f = useBold ? bold : font;
+    for (const line of convWrap(clean(text), W - 2 * M, (t) => f.widthOfTextAtSize(t, size))) {
+      if (y < M + size) { page = doc.addPage([W, H]); y = H - M; }
+      if (line) page.drawText(line, { x: M, y: y - size, size, font: f, color: rgb(0.1, 0.1, 0.1) });
+      y -= size * 1.45;
+    }
+    y -= gapAfter;
+  };
+  for (const b of blocks) {
+    if (b.kind === 'h') draw(b.text, b.level <= 1 ? 20 : b.level === 2 ? 16 : 13, true, 8);
+    else if (b.kind === 'li') draw('•  ' + b.text, 11, false, 3);
+    else if (b.kind === 'row') draw(b.cells.join('   |   '), 10, false, 3);
+    else draw(b.text, 11, false, 7);
+  }
+  return new Blob([await doc.save()], { type: 'application/pdf' });
+}
+function convDocTool(b, accept, label, intro, convert) {
+  const out = b8Out(b);
+  out.textContent = intro;
+  edDrop(b, accept, label, async (f) => {
+    out.textContent = 'Converting ' + f.name + ' on your device…';
+    try { out.textContent = await convert(f); }
+    catch (e) { out.textContent = 'Could not convert that file: ' + e.message; }
+  });
+}
+const CONV_TOOLS = [
+  { id: 'word-to-pdf', cat: 'PDF', name: 'Word to PDF', page: 'word-to-pdf',
+    desc: 'Convert a Word (.docx) document to PDF in your browser — no upload, no sign-up.',
+    run: (b) => convDocTool(b, '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'Drag and drop a Word (.docx) file here to convert it to PDF.',
+      'Headings, paragraphs, lists and table rows are kept in a clean A4 PDF. Exact fonts, images and page layout from Word are not copied — check the result before sending it on. Old .doc files are not supported; save as .docx first.',
+      async (f) => {
+        const mammoth = await edLib('mammoth', ED_CDN.mammoth, 'Mammoth');
+        const { value } = await mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() });
+        const blocks = convBlocksFromHtml(value);
+        if (!blocks.length) throw new Error('no readable text found in that document');
+        download(await convBlocksToPdf(blocks, edBase(f.name)), edBase(f.name) + '.pdf');
+        return 'Done — ' + edBase(f.name) + '.pdf has downloaded (' + blocks.length + ' blocks of text).';
+      }) },
+  { id: 'excel-to-pdf', cat: 'PDF', name: 'Excel to PDF', page: 'excel-to-pdf',
+    desc: 'Convert an Excel spreadsheet (.xlsx, .xls, .csv) to PDF in your browser.',
+    run: (b) => convDocTool(b, '.xlsx,.xls,.csv,.ods',
+      'Drag and drop an Excel file here to convert it to PDF.',
+      'Every sheet becomes PDF pages with its rows and columns. Colours, charts and exact column widths are not copied. Very wide sheets are shrunk to fit the page width as text lines.',
+      async (f) => {
+        const XLSX = await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+        const blocks = [];
+        for (const name of wb.SheetNames) {
+          blocks.push({ kind: 'h', level: 2, text: name });
+          for (const row of XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' })) {
+            const cells = row.map((c) => String(c == null ? '' : c));
+            if (cells.some((c) => c.trim())) blocks.push({ kind: 'row', cells });
+          }
+        }
+        if (blocks.length <= wb.SheetNames.length) throw new Error('no data found in that spreadsheet');
+        download(await convBlocksToPdf(blocks, edBase(f.name)), edBase(f.name) + '.pdf');
+        return 'Done — ' + edBase(f.name) + '.pdf has downloaded (' + wb.SheetNames.length + ' sheet(s)).';
+      }) },
+  { id: 'powerpoint-to-pdf', cat: 'PDF', name: 'PowerPoint to PDF', page: 'powerpoint-to-pdf',
+    desc: 'Convert PowerPoint slides (.pptx) to PDF, one page per slide, in your browser.',
+    run: (b) => convDocTool(b, '.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'Drag and drop a PowerPoint (.pptx) file here to convert it to PDF.',
+      'Each slide becomes a PDF page with its title and bullet text. Slide design, pictures, animations and exact positioning are not copied — this is a readable text version, handy for notes and printing.',
+      async (f) => {
+        const JSZip = await edLib('JSZip', ED_CDN.jszip, 'JSZip');
+        const zip = await JSZip.loadAsync(await f.arrayBuffer());
+        const names = Object.keys(zip.files)
+          .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+          .sort((a, c) => parseInt(a.match(/\d+/)[0], 10) - parseInt(c.match(/\d+/)[0], 10));
+        if (!names.length) throw new Error('no slides found — is this a .pptx file?');
+        const blocks = [];
+        for (let i = 0; i < names.length; i++) {
+          const texts = convSlideTexts(await zip.file(names[i]).async('string'));
+          blocks.push({ kind: 'h', level: 2, text: 'Slide ' + (i + 1) + (texts[0] ? ' — ' + texts[0] : '') });
+          for (const t of texts.slice(1)) blocks.push({ kind: 'li', text: t });
+        }
+        download(await convBlocksToPdf(blocks, edBase(f.name)), edBase(f.name) + '.pdf');
+        return 'Done — ' + edBase(f.name) + '.pdf has downloaded (' + names.length + ' slides).';
+      }) },
+  { id: 'pdf-to-excel', cat: 'PDF', name: 'PDF to Excel', page: 'pdf-to-excel',
+    desc: 'Turn PDF tables and text into an Excel (.xlsx) spreadsheet in your browser.',
+    run: (b) => convDocTool(b, 'application/pdf,.pdf',
+      'Drag and drop a PDF here to convert it to Excel.',
+      'Text is grouped into rows and columns by its position on the page, one sheet per PDF page. Clean tables come across well; complex layouts may need tidying. Scanned PDFs have no text layer — use the OCR tool for those.',
+      async (f) => {
+        const pdfjs = await edPdfjs();
+        const pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+        const XLSX = await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
+        const wb = XLSX.utils.book_new();
+        let total = 0;
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const vp = page.getViewport({ scale: 1 });
+          const tc = await page.getTextContent();
+          const rows = convRowsFromItems(tc.items.filter((i) => i.str).map((i) => ({
+            str: i.str, x: i.transform[4], y: vp.height - i.transform[5], width: i.width,
+          })));
+          total += rows.length;
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows.length ? rows : [['']]), 'Page ' + p);
+        }
+        if (!total) throw new Error('no text layer found — this looks scanned; use Image to Text (OCR) instead');
+        const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), edBase(f.name) + '.xlsx');
+        return 'Done — ' + edBase(f.name) + '.xlsx has downloaded (' + pdf.numPages + ' sheet(s), ' + total + ' rows).';
+      }) },
+  { id: 'csv-to-excel', cat: 'Files', name: 'CSV to Excel', page: 'csv-to-excel',
+    desc: 'Convert a CSV file to an Excel (.xlsx) workbook in your browser.',
+    run: (b) => convDocTool(b, '.csv,text/csv',
+      'Drag and drop a CSV file here to convert it to Excel.',
+      'The separator (comma, semicolon or tab) is detected automatically.',
+      async (f) => {
+        const XLSX = await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
+        const wb = XLSX.read(await f.text(), { type: 'string' });
+        const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), edBase(f.name) + '.xlsx');
+        return 'Done — ' + edBase(f.name) + '.xlsx has downloaded.';
+      }) },
+  { id: 'excel-to-csv', cat: 'Files', name: 'Excel to CSV', page: 'excel-to-csv',
+    desc: 'Convert the first sheet of an Excel file to CSV in your browser.',
+    run: (b) => convDocTool(b, '.xlsx,.xls,.ods',
+      'Drag and drop an Excel file here to convert it to CSV.',
+      'CSV holds one table, so the first sheet is converted. Use the Spreadsheet Editor to pick another sheet first if you need a different one.',
+      async (f) => {
+        const XLSX = await edLib('XLSX', ED_CDN.xlsx, 'SheetJS');
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+        const csv = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]]);
+        download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), edBase(f.name) + '.csv');
+        return 'Done — ' + edBase(f.name) + '.csv has downloaded (sheet "' + wb.SheetNames[0] + '").';
+      }) },
+  { id: 'txt-to-pdf', cat: 'PDF', name: 'Text to PDF', page: 'txt-to-pdf',
+    desc: 'Turn a plain text (.txt) file into a clean A4 PDF in your browser.',
+    run: (b) => convDocTool(b, '.txt,text/plain',
+      'Drag and drop a text file here to convert it to PDF.',
+      'Lines wrap to fit A4 pages. Non-English scripts may not render in the built-in font — check the result.',
+      async (f) => {
+        const text = await f.text();
+        if (!text.trim()) throw new Error('that text file is empty');
+        download(await convBlocksToPdf([{ kind: 'p', text }], edBase(f.name)), edBase(f.name) + '.pdf');
+        return 'Done — ' + edBase(f.name) + '.pdf has downloaded.';
+      }) },
+  { id: 'jpg-to-webp', cat: 'Images', name: 'JPG to WebP Converter', page: 'jpg-to-webp',
+    desc: 'Convert a JPG photo to the smaller WebP format for websites.',
+    run: (b) => b4Convert(b, 'image/jpeg,.jpg,.jpeg', 'image/webp', 'webp', 'WebP') },
+  { id: 'webp-to-jpg', cat: 'Images', name: 'WebP to JPG Converter', page: 'webp-to-jpg',
+    desc: 'Convert WebP images to JPG that opens everywhere.',
+    run: (b) => b4Convert(b, 'image/webp,.webp', 'image/jpeg', 'jpg', 'JPG') },
+  { id: 'gif-to-png', cat: 'Images', name: 'GIF to PNG Converter', page: 'gif-to-png',
+    desc: 'Save the first frame of a GIF as a PNG image.',
+    run: (b) => b4Convert(b, 'image/gif,.gif', 'image/png', 'png', 'PNG') },
+  { id: 'bmp-to-jpg', cat: 'Images', name: 'BMP to JPG Converter', page: 'bmp-to-jpg',
+    desc: 'Convert a large BMP image to a smaller JPG photo.',
+    run: (b) => b4Convert(b, 'image/bmp,.bmp', 'image/jpeg', 'jpg', 'JPG') },
+  { id: 'svg-to-png', cat: 'Images', name: 'SVG to PNG Converter', page: 'svg-to-png',
+    desc: 'Turn an SVG logo or icon into a PNG image at a size you choose.',
+    run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'Pick an SVG file and a width. The PNG keeps a transparent background.';
+      const width = el('input', { type: 'number', value: '1024', min: '16', max: '8192' });
+      b.append(el('label', {}, 'PNG width (px)'), width);
+      edDrop(b, 'image/svg+xml,.svg', 'Drag and drop an SVG file here.', async (f) => {
+        try {
+          const url = URL.createObjectURL(f);
+          const img = new Image();
+          await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('could not read that SVG')); img.src = url; });
+          const w = Math.max(16, Math.min(8192, parseInt(width.value, 10) || 1024));
+          const ratio = (img.naturalHeight || 1) / (img.naturalWidth || 1);
+          const canvas = el('canvas', { width: w, height: Math.max(1, Math.round(w * ratio)) });
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          canvas.toBlob((blob) => {
+            if (!blob) { out.textContent = 'Your browser could not create the PNG.'; return; }
+            download(blob, edBase(f.name) + '.png');
+            out.textContent = 'Done — ' + canvas.width + '×' + canvas.height + 'px PNG downloaded.';
+          }, 'image/png');
+        } catch (e) { out.textContent = 'Could not convert: ' + e.message; }
+      });
+    } },
+  { id: 'audio-converter', cat: 'Creator', name: 'Audio Converter', page: 'audio-converter',
+    desc: 'Convert MP3, M4A, OGG, FLAC or WAV audio to WAV in your browser.',
+    run: (b) => convAudioTool(b, 'Convert any audio file your browser can play (MP3, M4A, OGG, FLAC, WAV) to a WAV file. WAV is larger but lossless and opens everywhere. Browsers cannot write MP3 directly, so WAV is the honest output here.') },
+  { id: 'mp3-to-wav', cat: 'Creator', name: 'MP3 to WAV Converter', page: 'mp3-to-wav',
+    desc: 'Convert an MP3 song to a lossless WAV file in your browser.',
+    run: (b) => convAudioTool(b, 'Pick an MP3 and download it as WAV — useful for editors that want uncompressed audio. The WAV will be much larger than the MP3; quality cannot improve beyond the original.') },
+  { id: 'video-to-audio', cat: 'Creator', name: 'Video to Audio (MP4 to MP3)', page: 'video-to-audio',
+    desc: 'Extract the sound from a video as an audio file in your browser.',
+    run: (b) => convDocTool(b, 'video/*,.mp4,.webm,.mov,.mkv',
+      'Drag and drop a video here to extract its audio.',
+      'The soundtrack is saved as a WAV audio file (browsers cannot write MP3 directly). It plays everywhere and can be trimmed with the Audio Trimmer. Very long videos may run out of memory on phones.',
+      async (f) => {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const buf = await ctx.decodeAudioData(await f.arrayBuffer());
+        const channels = [];
+        for (let c = 0; c < buf.numberOfChannels; c++) channels.push(buf.getChannelData(c));
+        download(edWavBlob(channels, buf.sampleRate, 0, buf.duration, false, false), edBase(f.name) + '.wav');
+        return 'Done — ' + edBase(f.name) + '.wav has downloaded (' + Math.round(buf.duration) + ' seconds of audio).';
+      }) },
+  { id: 'video-converter', cat: 'Creator', name: 'Video Converter', page: 'video-converter',
+    desc: 'Convert a video to MP4 or WebM in your browser, whichever it supports.',
+    run: (b) => {
+      const out = b8Out(b);
+      out.textContent = 'The video is re-recorded in real time, so a 1-minute video takes about 1 minute. Output is MP4 where the browser supports it, otherwise WebM — the button tells you which. Keep this tab in front while it runs.';
+      edDrop(b, 'video/*,.mp4,.webm,.mov,.mkv,.avi', 'Drag and drop a video here to convert it.', async (f) => {
+        try {
+          const url = URL.createObjectURL(f);
+          const video = el('video', { src: url, playsinline: '' });
+          video.muted = false; video.style.maxWidth = '100%';
+          b.append(video);
+          await new Promise((res, rej) => { video.onloadedmetadata = res; video.onerror = () => rej(new Error('your browser cannot play that video format')); });
+          const mime = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+            .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+          if (!mime || !video.captureStream) throw new Error('this browser cannot record video — try Chrome or Edge');
+          const rec = new MediaRecorder(video.captureStream(), { mimeType: mime, videoBitsPerSecond: 5000000 });
+          const chunks = [];
+          rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+          const done = new Promise((res) => { rec.onstop = res; });
+          out.textContent = 'Converting to ' + (mime.includes('mp4') ? 'MP4' : 'WebM') + '… playing the video through once.';
+          rec.start(500);
+          await video.play();
+          await new Promise((res) => { video.onended = res; });
+          rec.stop(); await done;
+          URL.revokeObjectURL(url);
+          const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+          download(new Blob(chunks, { type: mime }), edBase(f.name) + '.' + ext);
+          out.textContent = 'Done — ' + edBase(f.name) + '.' + ext + ' has downloaded.';
+        } catch (e) { out.textContent = 'Could not convert: ' + e.message; }
+      });
+    } },
+];
+function convAudioTool(b, intro) {
+  convDocTool(b, 'audio/*,.mp3,.m4a,.ogg,.flac,.wav,.aac',
+    'Drag and drop an audio file here to convert it to WAV.', intro,
+    async (f) => {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const buf = await ctx.decodeAudioData(await f.arrayBuffer());
+      const channels = [];
+      for (let c = 0; c < buf.numberOfChannels; c++) channels.push(buf.getChannelData(c));
+      download(edWavBlob(channels, buf.sampleRate, 0, buf.duration, false, false), edBase(f.name) + '.wav');
+      return 'Done — ' + edBase(f.name) + '.wav has downloaded (' + Math.round(buf.duration) + ' seconds).';
+    });
+}
+TOOLS.push(...CONV_TOOLS);
+for (const t of CONV_TOOLS) SLUGS[t.id] = t.page;
+
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
@@ -16593,28 +17100,37 @@ const search = $('#hub-search'), empty = $('#hub-empty');
 if (grid && pdfGrid && catsBox && search) {
   let activeCat = 'All';
   const cats = ['All', ...new Set(TOOLS.map((t) => t.cat))];
+  const pdfCards = PDF_TOOLS.map(([name, desc, href]) => ({
+    id: href.replace('tools/', '').replace('.html', ''), cat: 'PDF', name, desc, href,
+  }));
+  const cardFor = (t) => {
+    const card = el('a', { class: 'hub-card', href: t.href || 'tools/' + SLUGS[t.id] + '.html' });
+    card.append(el('span', { class: 'cat' }, t.cat), el('h3', {}, t.name), el('p', {}, t.desc));
+    return card;
+  };
   const render = () => {
-    const q = search.value.trim().toLowerCase();
+    const q = search.value.trim();
     grid.textContent = '';
-    const shown = TOOLS.filter((t) =>
-      (activeCat === 'All' || t.cat === activeCat) &&
-      (!q || (t.name + ' ' + t.desc + ' ' + t.cat).toLowerCase().includes(q)));
-    for (const t of shown) {
-      const card = el('a', { class: 'hub-card', href: 'tools/' + SLUGS[t.id] + '.html' });
-      card.append(el('span', { class: 'cat' }, t.cat), el('h3', {}, t.name), el('p', {}, t.desc));
-      grid.append(card);
+    pdfGrid.textContent = '';
+    const inCat = (t) => activeCat === 'All' || t.cat === activeCat;
+    if (!q) { // browsing: PDF section first, then everything else
+      for (const t of pdfCards.filter(inCat)) pdfGrid.append(cardFor(t));
+      for (const t of TOOLS.filter(inCat)) grid.append(cardFor(t));
+      if (empty) empty.hidden = true;
+      return;
     }
-    if (empty) empty.hidden = shown.length > 0;
+    // searching: one ranked list, best match first, no dead ends
+    const scored = [...TOOLS, ...pdfCards].filter(inCat)
+      .map((t) => ({ t, score: ytSearchScore(q, t) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b2) => b2.score - a.score);
+    for (const { t } of scored) grid.append(cardFor(t));
+    if (empty) empty.hidden = scored.length > 0;
   };
   for (const c of cats) {
     const btn = el('button', { type: 'button', role: 'tab', 'aria-selected': String(c === 'All') }, c);
     btn.onclick = () => { activeCat = c; for (const x of catsBox.children) x.setAttribute('aria-selected', String(x === btn)); render(); };
     catsBox.append(btn);
-  }
-  for (const [name, desc, href] of PDF_TOOLS) {
-    const card = el('a', { class: 'hub-card', href });
-    card.append(el('span', { class: 'cat' }, 'PDF'), el('h3', {}, name), el('p', {}, desc));
-    pdfGrid.append(card);
   }
   search.addEventListener('input', render);
   render();
