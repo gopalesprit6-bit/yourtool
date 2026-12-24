@@ -19,7 +19,7 @@
 // worker skip waiting and the page reload. Old caches are deleted on
 // activation.
 
-const VERSION = 'v13';
+const VERSION = 'v14';
 const SHELL_CACHE = `yourtool-shell-${VERSION}`;
 const RUNTIME_CACHE = `yourtool-runtime-${VERSION}`;
 const OFFLINE_URL = './offline.html';
@@ -48,8 +48,40 @@ const CORE = [
   './js/i18n.js',
   './js/common.js',
   './js/tools-hub.js',
+  './js/custom-ad.js',
   './i18n/languages.json',
   './i18n/en.json',
+  // Priority tool pages precached so the installed app is genuinely
+  // useful offline on first launch (store minimum-functionality):
+  // the most-used PDF, image, conversion and calculator tools.
+  // Their scripts are included; heavy libraries still load on demand
+  // and are runtime-cached after first online use.
+  './tools/merge.html',
+  './tools/compress.html',
+  './tools/split.html',
+  './tools/protect.html',
+  './tools/jpg-to-pdf.html',
+  './tools/pdf-editor.html',
+  './tools/pdf-to-word.html',
+  './tools/word-to-pdf.html',
+  './tools/image-compressor.html',
+  './tools/image-editor.html',
+  './tools/universal-file-opener.html',
+  './tools/emi-calculator.html',
+  './tools/age-calculator.html',
+  './tools/qr-code-generator.html',
+  './tools/ocr.html',
+  './tools/cgpa-calculator.html',
+  './tools/percentage-calculator.html',
+  './tools/student-dashboard.html',
+  './tools/word-counter.html',
+  './tools/password-generator.html',
+  './js/pdf-ops.js',
+  './js/tools/merge.js',
+  './js/tools/compress.js',
+  './js/tools/split.js',
+  './js/tools/protect.js',
+  './js/tools/jpg-to-pdf.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -86,12 +118,23 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
+// Keep the runtime cache bounded so the installed app does not grow
+// without limit on a phone: oldest entries are dropped first.
+const RUNTIME_MAX_ENTRIES = 300;
+async function trimRuntimeCache(cache) {
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - RUNTIME_MAX_ENTRIES; i++) {
+    await cache.delete(keys[i]);
+  }
+}
+
 async function handleNavigation(request) {
   try {
     const response = await fetch(request);
     if (response.ok) {
       const cache = await caches.open(RUNTIME_CACHE);
-      cache.put(request, response.clone());
+      await cache.put(request, response.clone());
+      trimRuntimeCache(cache);
     }
     return response;
   } catch {
