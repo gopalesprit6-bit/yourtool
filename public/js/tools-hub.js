@@ -258,49 +258,56 @@ const PDF_TOOLS = [
   ['Reorder PDF', 'Rearrange pages in any order.', 'tools/reorder.html'],
 ];
 
+// ---------- page slugs (each tool also has its own page) ----------
+const SLUGS = {
+  'image-compress': 'image-compressor', 'image-convert': 'image-converter',
+  'image-resize': 'image-resizer', 'color-picker': 'color-picker',
+  'password': 'password-generator', 'word-counter': 'word-counter',
+  'case-converter': 'text-case-converter', 'lorem': 'lorem-ipsum-generator',
+  'json': 'json-formatter', 'base64': 'base64-encode-decode',
+  'url-codec': 'url-encode-decode', 'unit': 'unit-converter',
+  'percentage': 'percentage-calculator', 'emi': 'emi-calculator',
+  'age': 'age-calculator', 'yt-title': 'youtube-title-counter',
+  'hashtag': 'hashtag-generator', 'invoice': 'invoice-generator',
+};
+
+// ---------- single tool page mode (tools/<slug>.html) ----------
+const pageToolId = document.body.dataset.tool;
+if (pageToolId) {
+  const tool = TOOLS.find((t) => t.id === pageToolId);
+  const body = $('#panel-body');
+  if (tool && body) tool.run(body);
+}
+
 // ---------- hub rendering: search + categories ----------
 const grid = $('#tool-grid'), pdfGrid = $('#pdf-grid'), catsBox = $('#hub-cats');
 const search = $('#hub-search'), empty = $('#hub-empty');
-let activeCat = 'All';
-const cats = ['All', ...new Set(TOOLS.map((t) => t.cat))];
-for (const c of cats) {
-  const btn = el('button', { type: 'button', role: 'tab', 'aria-selected': String(c === 'All') }, c);
-  btn.onclick = () => { activeCat = c; for (const x of catsBox.children) x.setAttribute('aria-selected', String(x === btn)); render(); };
-  catsBox.append(btn);
-}
-for (const [name, desc, href] of PDF_TOOLS) {
-  const card = el('a', { class: 'hub-card', href });
-  card.append(el('span', { class: 'cat' }, 'PDF'), el('h3', {}, name), el('p', {}, desc));
-  pdfGrid.append(card);
-}
-function render() {
-  const q = search.value.trim().toLowerCase();
-  grid.textContent = '';
-  const shown = TOOLS.filter((t) =>
-    (activeCat === 'All' || t.cat === activeCat) &&
-    (!q || (t.name + ' ' + t.desc + ' ' + t.cat).toLowerCase().includes(q)));
-  for (const t of shown) {
-    const card = el('button', { class: 'hub-card', type: 'button' });
-    card.append(el('span', { class: 'cat' }, t.cat), el('h3', {}, t.name), el('p', {}, t.desc));
-    card.onclick = () => openTool(t);
-    grid.append(card);
+if (grid && pdfGrid && catsBox && search) {
+  let activeCat = 'All';
+  const cats = ['All', ...new Set(TOOLS.map((t) => t.cat))];
+  const render = () => {
+    const q = search.value.trim().toLowerCase();
+    grid.textContent = '';
+    const shown = TOOLS.filter((t) =>
+      (activeCat === 'All' || t.cat === activeCat) &&
+      (!q || (t.name + ' ' + t.desc + ' ' + t.cat).toLowerCase().includes(q)));
+    for (const t of shown) {
+      const card = el('a', { class: 'hub-card', href: 'tools/' + SLUGS[t.id] + '.html' });
+      card.append(el('span', { class: 'cat' }, t.cat), el('h3', {}, t.name), el('p', {}, t.desc));
+      grid.append(card);
+    }
+    if (empty) empty.hidden = shown.length > 0;
+  };
+  for (const c of cats) {
+    const btn = el('button', { type: 'button', role: 'tab', 'aria-selected': String(c === 'All') }, c);
+    btn.onclick = () => { activeCat = c; for (const x of catsBox.children) x.setAttribute('aria-selected', String(x === btn)); render(); };
+    catsBox.append(btn);
   }
-  empty.hidden = shown.length > 0;
+  for (const [name, desc, href] of PDF_TOOLS) {
+    const card = el('a', { class: 'hub-card', href });
+    card.append(el('span', { class: 'cat' }, 'PDF'), el('h3', {}, name), el('p', {}, desc));
+    pdfGrid.append(card);
+  }
+  search.addEventListener('input', render);
+  render();
 }
-search.addEventListener('input', render);
-render();
-
-function openTool(tool) {
-  const panel = $('#tool-panel');
-  $('#panel-title').textContent = tool.name;
-  $('#panel-desc').textContent = tool.desc + ' Runs locally in your browser.';
-  const body = $('#panel-body');
-  body.textContent = '';
-  tool.run(body);
-  panel.hidden = false;
-  panel.scrollIntoView({ behavior: 'smooth' });
-  history.replaceState(null, '', '#' + tool.id);
-}
-$('#panel-close').onclick = () => { $('#tool-panel').hidden = true; history.replaceState(null, '', location.pathname); };
-const start = TOOLS.find((t) => '#' + t.id === location.hash);
-if (start) openTool(start);
