@@ -10732,6 +10732,950 @@ const BATCH14 = [
 ];
 TOOLS.push(...BATCH14);
 for (const t of BATCH14) SLUGS[t.id] = t.page;
+// ---------- batch 15 tools ----------
+// __PURE_START__
+function b15Atal(age, monthly, pension) {
+  const years = 60 - age;
+  const months = Math.max(0, Math.round(years * 12));
+  const totalPaid = monthly * months;
+  return { years, months, totalPaid, pensionYearly: pension * 12,
+    breakEvenYears: pension > 0 ? totalPaid / (pension * 12) : NaN,
+    valid: age >= 18 && age <= 40 && monthly > 0 && pension > 0 };
+}
+function b15Density(massG, volumeCm3) {
+  const d = volumeCm3 > 0 ? massG / volumeCm3 : NaN;
+  const materials = [['Cork / light wood', 0.24], ['Ice', 0.92], ['Water', 1.0], ['Plastic (typical)', 1.1],
+    ['Glass', 2.5], ['Aluminium', 2.7], ['Iron / steel', 7.87], ['Copper', 8.96], ['Silver', 10.49],
+    ['Lead', 11.34], ['Gold', 19.32]];
+  let nearest = null;
+  if (isFinite(d)) for (const [name, v] of materials)
+    if (!nearest || Math.abs(v - d) < Math.abs(nearest[1] - d)) nearest = [name, v];
+  return { gPerCm3: d, kgPerM3: d * 1000, specificGravity: d, floats: d < 1, nearest };
+}
+function b15Pendulum(lengthM, gravity) {
+  const period = lengthM > 0 && gravity > 0 ? 2 * Math.PI * Math.sqrt(lengthM / gravity) : NaN;
+  return { period, frequency: period > 0 ? 1 / period : NaN, swingsPerMinute: period > 0 ? 60 / period : NaN };
+}
+const b15PendulumLength = (period, gravity) => gravity * Math.pow(period / (2 * Math.PI), 2);
+const b15PixelToCm = (px, dpi) => ({ cm: dpi > 0 ? px / dpi * 2.54 : NaN, mm: dpi > 0 ? px / dpi * 25.4 : NaN, inch: dpi > 0 ? px / dpi : NaN });
+const b15CmToPixel = (cm, dpi) => ({ px: cm / 2.54 * dpi, inch: cm / 2.54 });
+const b15KmToMile = (km) => ({ miles: km / 1.609344, metres: km * 1000, yards: km * 1093.6133 });
+const b15MileToKm = (mi) => mi * 1.609344;
+const b15OunceToGram = (oz) => ({ grams: oz * 28.349523125, kg: oz * 0.028349523125, lb: oz / 16 });
+const b15GramToOunce = (g) => g / 28.349523125;
+const b15CupToMl = (cups) => ({ ml: cups * 236.5882365, metricMl: cups * 250, tbsp: cups * 16,
+  tsp: cups * 48, litre: cups * 0.2365882365, floz: cups * 8 });
+const b15MlToCup = (ml) => ml / 236.5882365;
+function b15Transfer(sizeMB, mbps) {
+  const seconds = mbps > 0 ? sizeMB * 8 / mbps : NaN;
+  const fmt = (s) => {
+    if (!isFinite(s)) return '—';
+    if (s < 60) return s.toFixed(1) + ' seconds';
+    if (s < 3600) return Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' sec';
+    return Math.floor(s / 3600) + ' hr ' + Math.round((s % 3600) / 60) + ' min';
+  };
+  return { seconds, label: fmt(seconds),
+    atSpeeds: [10, 25, 50, 100, 200, 500].map((s) => ({ mbps: s, label: fmt(sizeMB * 8 / s) })) };
+}
+function b15IpRange(ip, prefix) {
+  const parts = String(ip).trim().split('.').map((p) => Number(p));
+  if (parts.length !== 4 || parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255))
+    return { error: 'Enter a valid IPv4 address, for example 192.168.1.10.' };
+  prefix = Math.round(prefix);
+  if (!(prefix >= 0 && prefix <= 32)) return { error: 'Prefix length must be between 0 and 32.' };
+  const addr = ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
+  const mask = prefix === 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) >>> 0;
+  const network = (addr & mask) >>> 0;
+  const broadcast = (network | (~mask >>> 0)) >>> 0;
+  const toIp = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+  const total = Math.pow(2, 32 - prefix);
+  const usable = prefix >= 31 ? total : total - 2;
+  return { network: toIp(network), broadcast: toIp(broadcast), netmask: toIp(mask),
+    first: toIp(prefix >= 31 ? network : network + 1), last: toIp(prefix >= 31 ? broadcast : broadcast - 1),
+    total, usable, wildcard: toIp(~mask >>> 0) };
+}
+const b15Charsets = {
+  alphanumeric: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+  letters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+  numbers: '0123456789',
+  hex: '0123456789abcdef',
+  symbols: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-_=+[]{}',
+};
+function b15RandomString(length, charset, randFn) {
+  length = Math.max(1, Math.min(512, Math.round(length) || 1));
+  let out = '';
+  for (let i = 0; i < length; i++) out += charset[randFn(charset.length)];
+  return out;
+}
+const b15EntropyBits = (length, charsetSize) => length * Math.log2(charsetSize);
+function b15Shuffle(arr, randFn) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = randFn(i + 1); const t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+function b15BusinessNames(keyword, style, randFn) {
+  const kw = String(keyword).trim().replace(/\s+/g, ' ');
+  const cap = kw ? kw.charAt(0).toUpperCase() + kw.slice(1) : 'Nova';
+  const pre = ['Nova', 'Prime', 'Bright', 'Swift', 'True', 'Grand', 'Urban', 'Pure', 'Smart', 'Apex', 'Blue', 'Golden'];
+  const suf = { general: ['Works', 'Studio', 'Labs', 'Hub', 'Group', 'Solutions', 'Ventures', 'Collective'],
+    tech: ['Tech', 'Soft', 'Systems', 'Digital', 'AI', 'Cloud', 'Bytes', 'Logic'],
+    food: ['Kitchen', 'Cafe', 'Foods', 'Bites', 'Table', 'Spice', 'Bakes', 'Diner'],
+    fashion: ['Style', 'Threads', 'Wardrobe', 'Atelier', 'Vogue', 'Wear', 'Closet', 'Label'],
+    fitness: ['Fitness', 'Gym', 'Strength', 'Motion', 'Pulse', 'Form', 'Core', 'Athletics'] };
+  const suffixes = suf[style] || suf.general;
+  const names = [];
+  for (const s of suffixes) names.push(cap + ' ' + s);
+  for (const p of pre) names.push(p + ' ' + cap);
+  for (const p of pre.slice(0, 6)) for (const s of suffixes.slice(0, 4)) names.push(p + cap + ' ' + s);
+  names.push(cap + 'ly', cap + 'ora', cap + 'Nest', 'The ' + cap + ' Company', cap + ' & Co.');
+  return b15Shuffle([...new Set(names)], randFn).slice(0, 24);
+}
+function b15Slogans(keyword, tone, randFn) {
+  const kw = String(keyword).trim() || 'your brand';
+  const cap = kw.charAt(0).toUpperCase() + kw.slice(1);
+  const bank = {
+    professional: [cap + ' — quality you can measure.', 'Built on trust. Delivered by ' + kw + '.',
+      cap + ': done right, the first time.', 'Your goals, our craft — ' + kw + '.',
+      cap + ' — where detail makes the difference.', 'Reliable by design: ' + kw + '.'],
+    friendly: [cap + ' — made with care, for you.', 'Smile more with ' + kw + '.',
+      cap + ': your everyday favourite.', 'Good days start with ' + kw + '.',
+      cap + ' — small joys, delivered daily.', 'We make it simple. ' + cap + '.'],
+    bold: [cap + '. No shortcuts.', 'Own the day with ' + kw + '.',
+      cap + ' — built to stand out.', 'Stop settling. Start ' + kw + '.',
+      cap + ': louder, prouder, better.', 'Dare more. ' + cap + '.'],
+  };
+  return b15Shuffle((bank[tone] || bank.professional).slice(), randFn);
+}
+function b15WifiNames(word, theme, randFn) {
+  const w = String(word).trim();
+  const cap = w ? w.charAt(0).toUpperCase() + w.slice(1) : 'Home';
+  const bank = {
+    funny: ['Pretty Fly for a Wi-Fi', 'Bill Wi the Science Fi', 'LAN Solo', 'The Promised LAN',
+      'Wu-Tang LAN', 'It Hurts When IP', 'Drop It Like It’s Hotspot', 'Loading…', 'No Internet Access',
+      'FBI Surveillance Van', 'Tell My Wi-Fi Love Her', 'This LAN Is My LAN'],
+    home: [cap + ' Home', cap + ' Family Wi-Fi', cap + ' Residence', 'Home Sweet Home',
+      cap + ' Nest', cap + ' House', 'The ' + cap + ' Network', cap + ' Living Room'],
+    tech: [cap + '_5G', cap + '_Network', cap + '-Router', cap + '_WiFi',
+      cap + '_Fibre', cap + '_Home_5GHz', cap + '_Mesh', cap + '_AP'],
+  };
+  const list = (bank[theme] || bank.home).slice();
+  if (w && theme === 'funny') list.unshift(cap + '’s Wi-Fi', 'The ' + cap + ' Hotspot');
+  return b15Shuffle(list, randFn).slice(0, 12);
+}
+const b15HashMatch = (computed, expected) => {
+  const norm = (s) => String(s || '').replace(/[\s:]/g, '').toLowerCase();
+  const e = norm(expected);
+  return e ? norm(computed) === e : null;
+};
+const b15InvertPixel = (r, g, b) => [255 - r, 255 - g, 255 - b];
+function b15CollageCells(count, layout, width, height, gap) {
+  count = Math.max(1, Math.min(4, Math.round(count)));
+  const cells = [];
+  const cell = (x, y, w, h) => cells.push({ x, y, w, h });
+  if (count === 1) cell(0, 0, width, height);
+  else if (count === 2 && layout === 'stack') {
+    const h = (height - gap) / 2; cell(0, 0, width, h); cell(0, h + gap, width, h);
+  } else if (count === 2) {
+    const w = (width - gap) / 2; cell(0, 0, w, height); cell(w + gap, 0, w, height);
+  } else if (count === 3) {
+    const w = (width - gap) / 2, h = (height - gap) / 2;
+    cell(0, 0, w, height); cell(w + gap, 0, w, h); cell(w + gap, h + gap, w, h);
+  } else {
+    const w = (width - gap) / 2, h = (height - gap) / 2;
+    cell(0, 0, w, h); cell(w + gap, 0, w, h); cell(0, h + gap, w, h); cell(w + gap, h + gap, w, h);
+  }
+  return cells;
+}
+function b15PolaroidLayout(width, height) {
+  const side = Math.round(width * 0.06), top = Math.round(width * 0.06);
+  const bottom = Math.round(height * 0.18);
+  return { photo: { x: side, y: top, w: width - side * 2, h: height - top - bottom },
+    captionY: height - Math.round(bottom * 0.42) };
+}
+const b15Initials = (name) => String(name).trim().split(/\s+/).filter(Boolean)
+  .slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || 'Y';
+function b15Crossword(entries) {
+  const words = entries.map((e) => ({ word: String(e.word || '').toUpperCase().replace(/[^A-Z]/g, ''), clue: e.clue || '' }))
+    .filter((e) => e.word.length >= 2).sort((a, b) => b.word.length - a.word.length);
+  if (!words.length) return { rows: [], placed: [], unplaced: [] };
+  const grid = new Map(); const key = (x, y) => x + ',' + y;
+  const placed = [], unplaced = [];
+  const canPlace = (word, x, y, dx, dy) => {
+    let crossings = 0;
+    for (let i = 0; i < word.length; i++) {
+      const cx = x + dx * i, cy = y + dy * i, existing = grid.get(key(cx, cy));
+      if (existing) { if (existing !== word[i]) return -1; crossings++; }
+      else {
+        // keep parallel words from touching side by side
+        if (grid.has(key(cx + dy, cy + dx)) || grid.has(key(cx - dy, cy - dx))) return -1;
+      }
+    }
+    if (grid.has(key(x - dx, y - dy)) || grid.has(key(x + dx * word.length, y + dy * word.length))) return -1;
+    return crossings;
+  };
+  const place = (entry, x, y, dx, dy) => {
+    for (let i = 0; i < entry.word.length; i++) grid.set(key(x + dx * i, y + dy * i), entry.word[i]);
+    placed.push({ ...entry, x, y, dir: dx ? 'across' : 'down' });
+  };
+  place(words[0], 0, 0, 1, 0);
+  for (const entry of words.slice(1)) {
+    let best = null;
+    for (const p of placed) {
+      for (let i = 0; i < p.word.length; i++) {
+        for (let j = 0; j < entry.word.length; j++) {
+          if (p.word[i] !== entry.word[j]) continue;
+          const dx = p.dir === 'across' ? 0 : 1, dy = p.dir === 'across' ? 1 : 0;
+          const px = p.x + (p.dir === 'across' ? i : 0), py = p.y + (p.dir === 'across' ? 0 : i);
+          const x = px - dx * j, y = py - dy * j;
+          const score = canPlace(entry.word, x, y, dx, dy);
+          if (score > 0 && (!best || score > best.score)) best = { x, y, dx, dy, score };
+        }
+      }
+    }
+    if (best) place(entry, best.x, best.y, best.dx, best.dy); else unplaced.push(entry.word);
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const k of grid.keys()) { const [x, y] = k.split(',').map(Number);
+    minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
+  const rows = [];
+  for (let y = minY; y <= maxY; y++) {
+    let row = '';
+    for (let x = minX; x <= maxX; x++) row += grid.get(key(x, y)) || '·';
+    rows.push(row);
+  }
+  for (const p of placed) { p.x -= minX; p.y -= minY; }
+  return { rows, placed, unplaced };
+}
+const b15Capitals = [['India', 'New Delhi'], ['Japan', 'Tokyo'], ['France', 'Paris'], ['Germany', 'Berlin'],
+  ['Italy', 'Rome'], ['Spain', 'Madrid'], ['Portugal', 'Lisbon'], ['United Kingdom', 'London'],
+  ['Ireland', 'Dublin'], ['Netherlands', 'Amsterdam'], ['Belgium', 'Brussels'], ['Switzerland', 'Bern'],
+  ['Austria', 'Vienna'], ['Poland', 'Warsaw'], ['Czech Republic', 'Prague'], ['Hungary', 'Budapest'],
+  ['Greece', 'Athens'], ['Turkey', 'Ankara'], ['Russia', 'Moscow'], ['Ukraine', 'Kyiv'],
+  ['Sweden', 'Stockholm'], ['Norway', 'Oslo'], ['Denmark', 'Copenhagen'], ['Finland', 'Helsinki'],
+  ['Iceland', 'Reykjavik'], ['Canada', 'Ottawa'], ['United States', 'Washington, D.C.'], ['Mexico', 'Mexico City'],
+  ['Brazil', 'Brasilia'], ['Argentina', 'Buenos Aires'], ['Chile', 'Santiago'], ['Peru', 'Lima'],
+  ['Colombia', 'Bogota'], ['Egypt', 'Cairo'], ['Nigeria', 'Abuja'], ['Kenya', 'Nairobi'],
+  ['South Africa', 'Pretoria'], ['Morocco', 'Rabat'], ['China', 'Beijing'], ['South Korea', 'Seoul'],
+  ['Thailand', 'Bangkok'], ['Vietnam', 'Hanoi'], ['Indonesia', 'Jakarta'], ['Malaysia', 'Kuala Lumpur'],
+  ['Singapore', 'Singapore'], ['Philippines', 'Manila'], ['Pakistan', 'Islamabad'], ['Bangladesh', 'Dhaka'],
+  ['Nepal', 'Kathmandu'], ['Sri Lanka', 'Sri Jayawardenepura Kotte'], ['Australia', 'Canberra'],
+  ['New Zealand', 'Wellington'], ['Iran', 'Tehran'], ['Iraq', 'Baghdad'], ['Saudi Arabia', 'Riyadh'],
+  ['United Arab Emirates', 'Abu Dhabi'], ['Israel', 'Jerusalem'], ['Mongolia', 'Ulaanbaatar'],
+  ['Kazakhstan', 'Astana'], ['Uzbekistan', 'Tashkent']];
+function b15QuizQuestion(index, randFn) {
+  const [country, capital] = b15Capitals[index % b15Capitals.length];
+  const pool = b15Capitals.filter((c) => c[1] !== capital);
+  const wrong = [];
+  while (wrong.length < 3) {
+    const pick = pool[randFn(pool.length)][1];
+    if (!wrong.includes(pick)) wrong.push(pick);
+  }
+  return { country, answer: capital, options: b15Shuffle([capital, ...wrong], randFn) };
+}
+function b15ParseFormula(formula) {
+  const counts = {}; let i = 0;
+  const parseGroup = (stop) => {
+    while (i < formula.length && formula[i] !== stop) {
+      if (formula[i] === '(') {
+        i++; const before = { ...counts }; parseGroup(')'); i++;
+        let num = ''; while (i < formula.length && /\d/.test(formula[i])) num += formula[i++];
+        const mult = num ? parseInt(num, 10) : 1;
+        for (const el of Object.keys(counts)) {
+          const added = counts[el] - (before[el] || 0);
+          if (added) counts[el] = (before[el] || 0) + added * mult;
+        }
+      } else {
+        const m = /^[A-Z][a-z]?/.exec(formula.slice(i));
+        if (!m) throw new Error('Could not read "' + formula + '". Check element symbols like H, O, Ca, Fe.');
+        i += m[0].length;
+        let num = ''; while (i < formula.length && /\d/.test(formula[i])) num += formula[i++];
+        counts[m[0]] = (counts[m[0]] || 0) + (num ? parseInt(num, 10) : 1);
+      }
+    }
+  };
+  parseGroup(null);
+  if (!Object.keys(counts).length) throw new Error('Empty formula.');
+  return counts;
+}
+function b15Balance(equation) {
+  const sides = String(equation).split(/->|→|=/);
+  if (sides.length !== 2) return { error: 'Write the equation with an arrow, for example H2 + O2 -> H2O.' };
+  const splitSide = (s) => s.split('+').map((x) => x.trim().replace(/^\d+\s*/, '')).filter(Boolean);
+  const left = splitSide(sides[0]), right = splitSide(sides[1]);
+  if (!left.length || !right.length) return { error: 'Both sides of the equation need at least one substance.' };
+  let compounds;
+  try { compounds = [...left, ...right].map((f) => ({ formula: f, atoms: b15ParseFormula(f) })); }
+  catch (e) { return { error: e.message }; }
+  const elements = [...new Set(compounds.flatMap((c) => Object.keys(c.atoms)))];
+  const n = compounds.length;
+  // matrix rows = elements, cols = compounds (right side negative); solve M x = 0
+  const gcd = (a, b) => b ? gcd(b, a % b) : Math.abs(a);
+  const frac = (num, den) => { den = den || 1; if (den < 0) { num = -num; den = -den; }
+    const g = gcd(num, den) || 1; return [num / g, den / g]; };
+  const fadd = (a, b) => frac(a[0] * b[1] + b[0] * a[1], a[1] * b[1]);
+  const fmul = (a, b) => frac(a[0] * b[0], a[1] * b[1]);
+  const fdiv = (a, b) => frac(a[0] * b[1], a[1] * b[0]);
+  const rows = elements.map((el) => compounds.map((c, j) =>
+    frac((c.atoms[el] || 0) * (j < left.length ? 1 : -1), 1)));
+  const pivotCols = []; let r = 0;
+  for (let col = 0; col < n && r < rows.length; col++) {
+    let piv = -1;
+    for (let i = r; i < rows.length; i++) if (rows[i][col][0] !== 0) { piv = i; break; }
+    if (piv === -1) continue;
+    [rows[r], rows[piv]] = [rows[piv], rows[r]];
+    const pv = rows[r][col];
+    rows[r] = rows[r].map((v) => fdiv(v, pv));
+    for (let i = 0; i < rows.length; i++) {
+      if (i === r || rows[i][col][0] === 0) continue;
+      const factor = rows[i][col];
+      rows[i] = rows[i].map((v, j) => fadd(v, fmul(frac(-factor[0], factor[1]), rows[r][j])));
+    }
+    pivotCols.push(col); r++;
+  }
+  const freeCols = [...Array(n).keys()].filter((c) => !pivotCols.includes(c));
+  if (freeCols.length !== 1)
+    return { error: freeCols.length === 0
+      ? 'This equation cannot be balanced as written — check the formulas on both sides.'
+      : 'This equation has more than one possible balance. Check for extra or missing substances.' };
+  const free = freeCols[0];
+  const solution = Array.from({ length: n }, () => frac(0, 1));
+  solution[free] = frac(1, 1);
+  pivotCols.forEach((col, i) => { solution[col] = frac(-rows[i][free][0], rows[i][free][1]); });
+  if (solution.some((s) => s[0] <= 0))
+    return { error: 'No positive balance exists — a substance is probably on the wrong side.' };
+  let lcm = 1;
+  for (const s of solution) lcm = lcm * s[1] / gcd(lcm, s[1]);
+  let coeffs = solution.map((s) => s[0] * lcm / s[1]);
+  let g = 0; for (const c of coeffs) g = gcd(g, c);
+  if (g > 1) coeffs = coeffs.map((c) => c / g);
+  const fmtSide = (list, offset) => list.map((f, i) =>
+    (coeffs[offset + i] > 1 ? coeffs[offset + i] + ' ' : '') + f).join(' + ');
+  return { coeffs, balanced: fmtSide(left, 0) + ' → ' + fmtSide(right, left.length), elements };
+}
+function b15Inductor(code) {
+  const m = /^(\d{2,3})([A-Z])?$/i.exec(String(code).trim());
+  if (!m) return { error: 'Enter a 3-digit inductor code, for example 101 or 472J.' };
+  const digits = m[1]; let uh;
+  if (digits.length === 2) uh = parseInt(digits, 10);
+  else {
+    const base = parseInt(digits.slice(0, 2), 10), mult = parseInt(digits[2], 10);
+    uh = mult === 8 ? base * 0.01 : mult === 9 ? base * 0.1 : base * Math.pow(10, mult);
+  }
+  const tol = { F: '±1%', G: '±2%', J: '±5%', K: '±10%', M: '±20%' };
+  return { uh, mh: uh / 1000, nh: uh * 1000, henry: uh / 1e6,
+    tolerance: m[2] ? (tol[m[2].toUpperCase()] || 'unknown letter') : null };
+}
+const b15FormatDuration = (sec) => {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
+};
+const b15PickMime = (supported) => ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+  .find((t) => supported.includes(t)) || '';
+function b15NoiseSamples(type, count, randFn) {
+  const out = new Float32Array(count);
+  let last = 0, b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < count; i++) {
+    const white = randFn() * 2 - 1;
+    if (type === 'pink') {
+      b0 = 0.99765 * b0 + white * 0.0990460;
+      b1 = 0.96300 * b1 + white * 0.2965164;
+      b2 = 0.57000 * b2 + white * 1.0526913;
+      out[i] = (b0 + b1 + b2 + white * 0.1848) * 0.22;
+    } else if (type === 'brown') {
+      last = (last + 0.02 * white) / 1.02;
+      out[i] = last * 3.5;
+    } else out[i] = white * 0.7;
+    out[i] = Math.max(-1, Math.min(1, out[i]));
+  }
+  return out;
+}
+function b15Quotation(items, taxPct, discountPct) {
+  const lines = items.map((it) => ({ ...it, amount: it.qty * it.rate }));
+  const subtotal = lines.reduce((s, l) => s + l.amount, 0);
+  const discount = subtotal * (discountPct || 0) / 100;
+  const taxable = subtotal - discount;
+  const tax = taxable * (taxPct || 0) / 100;
+  return { lines, subtotal, discount, taxable, tax, total: taxable + tax };
+}
+// __PURE_END__
+
+const b15Num = (b, label, value, step) => b5Field(b, label, { type: 'number', value: String(value), step: step || 'any' });
+const b15Text = (b, label, value, placeholder) => b5Field(b, label, { type: 'text', value: value || '', placeholder: placeholder || '' });
+const b15Calc = (b, fields, render) => { const out = b8Out(b); b6Listen(fields, () => render(out)); render(out); return out; };
+const b15Area = (b, label, rows, placeholder, value) => {
+  const t = el('textarea', { rows: String(rows || 6), placeholder: placeholder || '' });
+  if (value) t.value = value;
+  b.append(el('label', {}, label), t);
+  return t;
+};
+const b15Cover = (ctx, img, w, h) => {
+  const scale = Math.max(w / img.width, h / img.height);
+  const dw = img.width * scale, dh = img.height * scale;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+};
+const b15Wrap = (ctx, text, maxWidth) => {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = []; let line = '';
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w; } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [''];
+};
+
+const BATCH15 = [
+  { id: 'atal-pension-calculator', cat: 'Calculators', name: 'Atal Pension Yojana Calculator', desc: 'Total contribution, pension and break-even age for APY.', page: 'atal-pension-calculator', run: (b) => {
+      const age = b15Num(b, 'Your age when joining (18–40)', 25);
+      const pension = b5Select(b, 'Monthly pension from age 60', [['1000', '₹1,000 / month'], ['2000', '₹2,000 / month'], ['3000', '₹3,000 / month'], ['4000', '₹4,000 / month'], ['5000', '₹5,000 / month']], '5000');
+      const monthly = b15Num(b, 'Your monthly contribution (₹) — from the official APY chart for your age', 376);
+      b15Calc(b, [age, pension, monthly], (out) => {
+        const r = b15Atal(num(age.value), num(monthly.value), num(pension.value));
+        if (!r.valid) { out.textContent = 'APY joining age is 18 to 40. Enter your age, the pension slab, and the monthly contribution from the official APY chart (your bank or the NPS Trust website).'; return; }
+        out.textContent = 'You contribute for ' + r.years + ' years (' + r.months + ' monthly payments, until age 60).\n' +
+          'Total you pay in: ' + b6Money(r.totalPaid) + '\n' +
+          'Pension from age 60: ' + b6Money(num(pension.value)) + ' per month (' + b6Money(r.pensionYearly) + ' per year), for life.\n' +
+          'Your own contributions are covered after about ' + r.breakEvenYears.toFixed(1) + ' years of pension — around age ' + (60 + r.breakEvenYears).toFixed(0) + '.\n\n' +
+          'The monthly contribution depends on joining age and pension slab in the official APY chart — the example figure above must be replaced with your chart amount. After the subscriber and spouse, the accumulated corpus goes to the nominee, as per scheme rules. Verify current rules with your bank before enrolling.';
+      });
+    } },
+  { id: 'density-calculator', cat: 'Calculators', name: 'Density Calculator', desc: 'Density from mass and volume, with material comparison.', page: 'density-calculator', run: (b) => {
+      const mass = b15Num(b, 'Mass (grams)', 270);
+      const vol = b15Num(b, 'Volume (cm³ or ml)', 100);
+      b15Calc(b, [mass, vol], (out) => {
+        const r = b15Density(num(mass.value), num(vol.value));
+        if (!isFinite(r.gPerCm3)) { out.textContent = 'Enter mass and a volume above zero.'; return; }
+        out.textContent = 'Density = ' + r.gPerCm3.toFixed(3) + ' g/cm³  (' + b6Fmt(r.kgPerM3, 0) + ' kg/m³)\n' +
+          'Specific gravity: ' + r.specificGravity.toFixed(3) + ' — it would ' + (r.floats ? 'float' : 'sink') + ' in water.\n' +
+          'Closest common material: ' + r.nearest[0] + ' (' + r.nearest[1] + ' g/cm³).\n\n' +
+          'Density = mass ÷ volume. 1 ml of water weighs 1 g, so water is 1 g/cm³. For an irregular object, measure volume by water displacement in a measuring jug.';
+      });
+    } },
+  { id: 'pendulum-calculator', cat: 'Education', name: 'Pendulum Calculator', desc: 'Period and frequency of a simple pendulum, any planet.', page: 'pendulum-calculator', run: (b) => {
+      const len = b15Num(b, 'Pendulum length (metres)', 1);
+      const planet = b5Select(b, 'Gravity', [['9.81', 'Earth (9.81 m/s²)'], ['1.62', 'Moon (1.62 m/s²)'], ['3.71', 'Mars (3.71 m/s²)'], ['24.79', 'Jupiter (24.79 m/s²)']]);
+      const target = b15Num(b, 'Or target period (seconds) — length needed', 2);
+      b15Calc(b, [len, planet, target], (out) => {
+        const g = num(planet.value), r = b15Pendulum(num(len.value), g);
+        out.textContent = 'Period (one full swing): ' + r.period.toFixed(3) + ' seconds\n' +
+          'Frequency: ' + r.frequency.toFixed(3) + ' Hz (' + r.swingsPerMinute.toFixed(1) + ' swings per minute)\n' +
+          'For a ' + b6Fmt(num(target.value)) + ' s period here, the length must be ' + b15PendulumLength(num(target.value), g).toFixed(3) + ' m.\n\n' +
+          'T = 2π√(L/g). The period depends on length and gravity only — not on the bob’s mass. A 1 m pendulum on Earth takes almost exactly 2 seconds per swing.';
+      });
+    } },
+  { id: 'pixel-to-cm-converter', cat: 'Calculators', name: 'Pixel to CM Converter', desc: 'Convert pixels to centimetres at any DPI, for print size.', page: 'pixel-to-cm-converter', run: (b) => {
+      const w = b15Num(b, 'Width (pixels)', 2480);
+      const h = b15Num(b, 'Height (pixels)', 3508);
+      const dpi = b5Select(b, 'Resolution (DPI)', [['72', '72 DPI (screen)'], ['96', '96 DPI (Windows screen)'], ['150', '150 DPI (draft print)'], ['300', '300 DPI (photo print)'], ['600', '600 DPI (fine print)']], '300');
+      b15Calc(b, [w, h, dpi], (out) => {
+        const rw = b15PixelToCm(num(w.value), num(dpi.value)), rh = b15PixelToCm(num(h.value), num(dpi.value));
+        out.textContent = b6Fmt(num(w.value), 0) + ' × ' + b6Fmt(num(h.value), 0) + ' px at ' + dpi.value + ' DPI prints at:\n' +
+          rw.cm.toFixed(2) + ' × ' + rh.cm.toFixed(2) + ' cm  (' + rw.inch.toFixed(2) + ' × ' + rh.inch.toFixed(2) + ' inches)\n\n' +
+          'cm = pixels ÷ DPI × 2.54. A4 at 300 DPI is 2480 × 3508 px, which is 21 × 29.7 cm.';
+      });
+    } },
+  { id: 'cm-to-pixel-converter', cat: 'Calculators', name: 'CM to Pixel Converter', desc: 'Convert centimetres to pixels at any DPI for design work.', page: 'cm-to-pixel-converter', run: (b) => {
+      const w = b15Num(b, 'Width (cm)', 21);
+      const h = b15Num(b, 'Height (cm)', 29.7);
+      const dpi = b5Select(b, 'Resolution (DPI)', [['72', '72 DPI (screen)'], ['96', '96 DPI (Windows screen)'], ['150', '150 DPI (draft print)'], ['300', '300 DPI (photo print)'], ['600', '600 DPI (fine print)']], '300');
+      b15Calc(b, [w, h, dpi], (out) => {
+        const rw = b15CmToPixel(num(w.value), num(dpi.value)), rh = b15CmToPixel(num(h.value), num(dpi.value));
+        out.textContent = b6Fmt(num(w.value)) + ' × ' + b6Fmt(num(h.value)) + ' cm at ' + dpi.value + ' DPI needs:\n' +
+          Math.round(rw.px) + ' × ' + Math.round(rh.px) + ' pixels  (' + rw.inch.toFixed(2) + ' × ' + rh.inch.toFixed(2) + ' inches)\n\n' +
+          'pixels = cm ÷ 2.54 × DPI. A passport photo of 3.5 × 4.5 cm at 300 DPI is about 413 × 531 px.';
+      });
+    } },
+  { id: 'km-to-mile-converter', cat: 'Calculators', name: 'KM to Mile Converter', desc: 'Convert kilometres to miles and yards, and miles back.', page: 'km-to-mile-converter', run: (b) => {
+      const km = b15Num(b, 'Distance (kilometres)', 100);
+      const mi = b15Num(b, 'Or distance in miles — converted back to km', 26.2);
+      b15Calc(b, [km, mi], (out) => {
+        const r = b15KmToMile(num(km.value));
+        out.textContent = b6Fmt(num(km.value)) + ' km = ' + r.miles.toFixed(3) + ' miles (' + b6Fmt(r.metres, 0) + ' m, ' + b6Fmt(r.yards, 0) + ' yards)\n' +
+          b6Fmt(num(mi.value)) + ' miles = ' + b15MileToKm(num(mi.value)).toFixed(3) + ' km\n\n' +
+          'Divide km by 1.609344 to get miles. A marathon is 42.195 km, which is 26.2 miles.';
+      });
+    } },
+  { id: 'ounce-to-gram-converter', cat: 'Calculators', name: 'Ounce to Gram Converter', desc: 'Convert ounces to grams, kilograms and pounds, and back.', page: 'ounce-to-gram-converter', run: (b) => {
+      const oz = b15Num(b, 'Weight (ounces)', 8);
+      const g = b15Num(b, 'Or weight in grams — converted back to ounces', 500);
+      b15Calc(b, [oz, g], (out) => {
+        const r = b15OunceToGram(num(oz.value));
+        out.textContent = b6Fmt(num(oz.value)) + ' oz = ' + r.grams.toFixed(1) + ' grams (' + r.kg.toFixed(3) + ' kg, ' + r.lb.toFixed(3) + ' lb)\n' +
+          b6Fmt(num(g.value)) + ' g = ' + b15GramToOunce(num(g.value)).toFixed(2) + ' oz\n\n' +
+          'One ounce is 28.35 grams; 16 ounces make one pound. Gold and silver use troy ounces (31.1 g) instead — this tool uses the everyday ounce.';
+      });
+    } },
+  { id: 'cup-to-ml-converter', cat: 'Calculators', name: 'Cup to ML Converter', desc: 'Convert cups to millilitres, spoons and litres for recipes.', page: 'cup-to-ml-converter', run: (b) => {
+      const cups = b15Num(b, 'Cups', 2);
+      const ml = b15Num(b, 'Or millilitres — converted back to cups', 500);
+      b15Calc(b, [cups, ml], (out) => {
+        const r = b15CupToMl(num(cups.value));
+        out.textContent = b6Fmt(num(cups.value)) + ' US cups = ' + r.ml.toFixed(0) + ' ml (' + r.tbsp.toFixed(0) + ' tbsp, ' + r.tsp.toFixed(0) + ' tsp, ' + r.litre.toFixed(3) + ' litres, ' + r.floz.toFixed(1) + ' fl oz)\n' +
+          'With a metric cup (250 ml) it would be ' + r.metricMl.toFixed(0) + ' ml.\n' +
+          b6Fmt(num(ml.value)) + ' ml = ' + b15MlToCup(num(ml.value)).toFixed(2) + ' US cups\n\n' +
+          'US recipes use a 237 ml cup; many Indian and Australian measures use 250 ml. Check which cup your recipe means before baking.';
+      });
+    } },
+  { id: 'upload-time-calculator', cat: 'Calculators', name: 'Upload Time Calculator', desc: 'How long a file upload or download takes at your speed.', page: 'upload-time-calculator', run: (b) => {
+      const size = b15Num(b, 'File size', 500);
+      const unit = b5Select(b, 'Size unit', [['1', 'MB'], ['1024', 'GB'], ['0.0009765625', 'KB']]);
+      const speed = b15Num(b, 'Connection speed (Mbps)', 50);
+      b15Calc(b, [size, unit, speed], (out) => {
+        const sizeMB = num(size.value) * num(unit.value);
+        const r = b15Transfer(sizeMB, num(speed.value));
+        out.textContent = 'At ' + b6Fmt(num(speed.value)) + ' Mbps this file takes about ' + r.label + '.\n\n' +
+          'At other speeds:\n' + r.atSpeeds.map((s) => '• ' + s.mbps + ' Mbps — ' + s.label).join('\n') +
+          '\n\nTime = file size × 8 ÷ speed, because speeds are in megabits and files in megabytes. Real transfers run slower than the headline speed, and upload speed is often much lower than download speed.';
+      });
+    } },
+  { id: 'ip-range-calculator', cat: 'Developer', name: 'IP Range Calculator', desc: 'Network, broadcast and usable host range for any CIDR block.', page: 'ip-range-calculator', run: (b) => {
+      const ip = b15Text(b, 'IP address', '192.168.1.10');
+      const prefix = b15Num(b, 'Prefix length (/24 means 24)', 24);
+      b15Calc(b, [ip, prefix], (out) => {
+        const r = b15IpRange(ip.value, num(prefix.value));
+        if (r.error) { out.textContent = r.error; return; }
+        out.textContent = 'Network address: ' + r.network + '/' + Math.round(num(prefix.value)) + '\n' +
+          'Netmask: ' + r.netmask + '   Wildcard: ' + r.wildcard + '\n' +
+          'Usable hosts: ' + r.first + ' – ' + r.last + '\n' +
+          'Broadcast: ' + r.broadcast + '\n' +
+          'Total addresses: ' + b6Fmt(r.total, 0) + '   Usable: ' + b6Fmt(r.usable, 0) + '\n\n' +
+          'A /24 block has 256 addresses, 254 usable for devices. /31 and /32 are special cases used for point-to-point links and single hosts.';
+      });
+    } },
+  { id: 'random-string-generator', cat: 'Developer', name: 'Random String Generator', desc: 'Random strings of any length for tokens, codes and testing.', page: 'random-string-generator', run: (b) => {
+      const len = b15Num(b, 'Length', 24);
+      const type = b5Select(b, 'Characters', [['alphanumeric', 'Letters + numbers'], ['letters', 'Letters only'], ['numbers', 'Numbers only'], ['hex', 'Hexadecimal (0-9, a-f)'], ['symbols', 'Letters, numbers + symbols']]);
+      const count = b15Num(b, 'How many strings', 5);
+      const out = b8Out(b);
+      const gen = () => {
+        const charset = b15Charsets[type.value];
+        const n = Math.max(1, Math.min(100, Math.round(num(count.value)) || 1));
+        const lines = [];
+        for (let i = 0; i < n; i++) lines.push(b15RandomString(num(len.value), charset, b6Rand));
+        out.textContent = lines.join('\n');
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate'), copyBtn(() => out.textContent));
+      gen();
+    } },
+  { id: 'business-name-generator', cat: 'Business', name: 'Business Name Generator', desc: 'Name ideas for a shop, startup or brand from one keyword.', page: 'business-name-generator', run: (b) => {
+      const kw = b15Text(b, 'Keyword or your name', '', 'e.g. Aarav, Spice, Fit');
+      const style = b5Select(b, 'Business type', [['general', 'General'], ['tech', 'Technology'], ['food', 'Food & cafe'], ['fashion', 'Fashion'], ['fitness', 'Fitness']]);
+      const out = b8Out(b);
+      const gen = () => {
+        out.textContent = b15BusinessNames(kw.value || 'Nova', style.value, b6Rand).join('\n') +
+          '\n\nIdeas only — check that a name is free to use (business registration, trademark and domain) before printing boards or packaging.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate names'), copyBtn(() => out.textContent));
+      gen();
+    } },
+  { id: 'slogan-generator', cat: 'Business', name: 'Slogan Generator', desc: 'Tagline ideas for a brand, shop or product in three tones.', page: 'slogan-generator', run: (b) => {
+      const kw = b15Text(b, 'Brand or product name', '', 'e.g. FreshKart');
+      const tone = b5Select(b, 'Tone', [['professional', 'Professional'], ['friendly', 'Friendly'], ['bold', 'Bold']]);
+      const out = b8Out(b);
+      const gen = () => { out.textContent = b15Slogans(kw.value, tone.value, b6Rand).join('\n'); };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate slogans'), copyBtn(() => out.textContent));
+      gen();
+    } },
+  { id: 'wifi-name-generator', cat: 'Creator', name: 'Wi-Fi Name Generator', desc: 'Funny, home and technical SSID name ideas for your router.', page: 'wifi-name-generator', run: (b) => {
+      const word = b15Text(b, 'Your name or house word (optional)', '', 'e.g. Sharma');
+      const theme = b5Select(b, 'Style', [['funny', 'Funny'], ['home', 'Home & family'], ['tech', 'Technical']]);
+      const out = b8Out(b);
+      const gen = () => {
+        out.textContent = b15WifiNames(word.value, theme.value, b6Rand).join('\n') +
+          '\n\nSet the name in your router’s Wi-Fi settings (SSID). Avoid putting your flat number or phone number in the name — neighbours can see it.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate names'), copyBtn(() => out.textContent));
+      gen();
+    } },
+  { id: 'wifi-password-generator', cat: 'Security', name: 'Wi-Fi Password Generator', desc: 'Strong random Wi-Fi passwords with entropy strength shown.', page: 'wifi-password-generator', run: (b) => {
+      const len = b15Num(b, 'Password length (12 or more recommended)', 16);
+      const symbols = b5Select(b, 'Symbols', [['yes', 'Include symbols (!@#…)'], ['no', 'Letters + numbers only — easier to type on a TV']]);
+      const out = b8Out(b);
+      const gen = () => {
+        const charset = symbols.value === 'yes' ? b15Charsets.symbols : b15Charsets.alphanumeric;
+        const length = Math.max(8, Math.min(63, Math.round(num(len.value)) || 16));
+        const lines = [];
+        for (let i = 0; i < 5; i++) lines.push(b15RandomString(length, charset, b6Rand));
+        const bits = b15EntropyBits(length, charset.length);
+        out.textContent = lines.join('\n') + '\n\nStrength: about ' + bits.toFixed(0) + ' bits of entropy (' +
+          (bits >= 80 ? 'very strong' : bits >= 60 ? 'strong' : 'use a longer password') + ').\n' +
+          'Generated on this device with the browser’s secure random generator — nothing is sent anywhere. WPA2/WPA3 passwords can be up to 63 characters.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate passwords'), copyBtn(() => out.textContent.split('\n')[0]));
+      gen();
+    } },
+  { id: 'file-hash-checker', cat: 'Security', name: 'File Hash Checker', desc: 'SHA-256 and other checksums of a file, compared with the expected hash.', page: 'file-hash-checker', run: (b) => {
+      const file = el('input', { type: 'file' });
+      b.append(el('label', {}, 'File to check'), file);
+      const algo = b5Select(b, 'Algorithm', [['SHA-256', 'SHA-256'], ['SHA-1', 'SHA-1'], ['SHA-384', 'SHA-384'], ['SHA-512', 'SHA-512']]);
+      const expected = b15Text(b, 'Expected hash (optional — paste to compare)', '', 'Paste the checksum from the download page');
+      const out = el('output', {}, 'Pick a file. Its checksum is calculated on this device — the file is never uploaded.');
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const f = file.files && file.files[0];
+        if (!f) { out.textContent = 'Please pick a file first.'; return; }
+        out.textContent = 'Calculating ' + algo.value + ' for ' + f.name + ' (' + (f.size / 1024).toFixed(1) + ' KB)…';
+        try {
+          const digest = await crypto.subtle.digest(algo.value, await f.arrayBuffer());
+          const hex = [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, '0')).join('');
+          const match = b15HashMatch(hex, expected.value);
+          out.textContent = algo.value + ' of ' + f.name + ':\n' + hex +
+            (match === null ? '\n\nPaste the expected hash above and calculate again to compare automatically.'
+              : match ? '\n\n✓ MATCH — the file is identical to the expected checksum.'
+              : '\n\n✗ NO MATCH — this file differs from the expected checksum. Download it again from the official source.');
+        } catch (e) { out.textContent = 'Could not calculate the hash: ' + e.message; }
+      } }, 'Calculate hash'), out, copyBtn(() => out.textContent));
+    } },
+  { id: 'image-invert-colors', cat: 'Images', name: 'Invert Image Colours', desc: 'Negative effect: invert every colour in a photo and download it.', page: 'image-invert-colors', run: (b) => {
+      const f = b5ImageInput(b);
+      const out = el('output', {}, 'Pick an image to invert its colours — white becomes black, blue becomes orange, like a film negative.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const got = await b5Bitmap(f, out); if (!got) return;
+        const { file, bmp } = got;
+        const canvas = b5Canvas(bmp.width, bmp.height), ctx = canvas.getContext('2d');
+        ctx.drawImage(bmp, 0, 0);
+        const data = ctx.getImageData(0, 0, bmp.width, bmp.height);
+        const px = data.data;
+        for (let i = 0; i < px.length; i += 4) {
+          const inv = b15InvertPixel(px[i], px[i + 1], px[i + 2]);
+          px[i] = inv[0]; px[i + 1] = inv[1]; px[i + 2] = inv[2];
+        }
+        ctx.putImageData(data, 0, 0);
+        b5Save(canvas, b5Base(file.name) + '-inverted.png', out, img);
+      } }, 'Invert & download'), out, img);
+    } },
+  { id: 'photo-collage-maker', cat: 'Images', name: 'Photo Collage Maker', desc: 'Combine up to 4 photos into one collage image.', page: 'photo-collage-maker', run: (b) => {
+      const files = [1, 2, 3, 4].map((n) => b5ImageInput(b, 'Photo ' + n + (n > 2 ? ' (optional)' : '')));
+      const layout = b5Select(b, 'Layout for 2 photos', [['side', 'Side by side'], ['stack', 'One above the other']]);
+      const gap = b15Num(b, 'Gap between photos (px)', 12);
+      const bg = b5Field(b, 'Background colour', { type: 'color', value: '#ffffff' });
+      const out = el('output', {}, 'Pick 2 to 4 photos, then make the collage. Photos are centre-cropped to fit their cells.');
+      const canvas = b5Canvas(1600, 1600);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const picked = files.map((f) => f.files && f.files[0]).filter(Boolean);
+        if (picked.length < 2) { out.textContent = 'Pick at least 2 photos.'; return; }
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = bg.value; ctx.fillRect(0, 0, 1600, 1600);
+        const cells = b15CollageCells(picked.length, layout.value, 1600, 1600, Math.max(0, num(gap.value)));
+        for (let i = 0; i < picked.length; i++) {
+          const bmp = await createImageBitmap(picked[i]);
+          const c = cells[i];
+          ctx.save(); ctx.beginPath(); ctx.rect(c.x, c.y, c.w, c.h); ctx.clip();
+          const scale = Math.max(c.w / bmp.width, c.h / bmp.height);
+          ctx.drawImage(bmp, c.x + (c.w - bmp.width * scale) / 2, c.y + (c.h - bmp.height * scale) / 2, bmp.width * scale, bmp.height * scale);
+          ctx.restore();
+        }
+        out.textContent = 'Collage ready — 1600 × 1600 px. Download it below.';
+      } }, 'Make collage'),
+      el('button', { type: 'button', onclick: () => b9DownloadCanvas(canvas, 'collage.png') }, 'Download PNG'), out, canvas);
+    } },
+  { id: 'polaroid-photo-maker', cat: 'Images', name: 'Polaroid Photo Maker', desc: 'Classic white instant-photo frame with a handwritten-style caption.', page: 'polaroid-photo-maker', run: (b) => {
+      const f = b5ImageInput(b);
+      const caption = b15Text(b, 'Caption', 'Summer 2026');
+      const out = el('output', {}, 'Pick a photo, write a caption, then download your polaroid-style print.');
+      const canvas = b5Canvas(1200, 1440);
+      const drawPlaceholder = () => {
+        const ctx = canvas.getContext('2d'), lay = b15PolaroidLayout(1200, 1440);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1200, 1440);
+        ctx.fillStyle = '#dfe7ea'; ctx.fillRect(lay.photo.x, lay.photo.y, lay.photo.w, lay.photo.h);
+        ctx.fillStyle = '#33424a'; ctx.font = 'italic 54px Georgia, serif'; ctx.textAlign = 'center';
+        ctx.fillText(caption.value || '', 600, lay.captionY);
+      };
+      drawPlaceholder();
+      b6Listen([caption], drawPlaceholder);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const got = await b5Bitmap(f, out); if (!got) return;
+        const ctx = canvas.getContext('2d'), lay = b15PolaroidLayout(1200, 1440);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1200, 1440);
+        ctx.save(); ctx.beginPath(); ctx.rect(lay.photo.x, lay.photo.y, lay.photo.w, lay.photo.h); ctx.clip();
+        const scale = Math.max(lay.photo.w / got.bmp.width, lay.photo.h / got.bmp.height);
+        ctx.drawImage(got.bmp, lay.photo.x + (lay.photo.w - got.bmp.width * scale) / 2,
+          lay.photo.y + (lay.photo.h - got.bmp.height * scale) / 2, got.bmp.width * scale, got.bmp.height * scale);
+        ctx.restore();
+        ctx.fillStyle = '#33424a'; ctx.font = 'italic 54px Georgia, serif'; ctx.textAlign = 'center';
+        ctx.fillText(caption.value || '', 600, lay.captionY);
+        b9DownloadCanvas(canvas, 'polaroid.png');
+        out.textContent = 'Done — polaroid.png (1200 × 1440) has downloaded.';
+      } }, 'Make & download polaroid'), out, canvas);
+    } },
+  { id: 'album-cover-maker', cat: 'Creator', name: 'Album Cover Maker', desc: 'Square song or album artwork with title, artist and your photo.', page: 'album-cover-maker', run: (b) => {
+      const title = b15Text(b, 'Song / album title', 'Midnight City');
+      const artist = b15Text(b, 'Artist name', 'Your Name');
+      const bg = b5Field(b, 'Background colour', { type: 'color', value: '#14324f' });
+      const fg = b5Field(b, 'Text colour', { type: 'color', value: '#ffffff' });
+      const f = b5ImageInput(b, 'Background photo (optional)');
+      const out = el('output', {}, 'Design your cover, then download a 2000 × 2000 px PNG — the size music platforms ask for.');
+      const canvas = b5Canvas(2000, 2000);
+      let bmp = null;
+      const draw = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = bg.value; ctx.fillRect(0, 0, 2000, 2000);
+        if (bmp) { b15Cover(ctx, bmp, 2000, 2000); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 0, 2000, 2000); }
+        ctx.fillStyle = fg.value; ctx.textAlign = 'center';
+        ctx.font = 'bold 190px Georgia, serif';
+        const lines = b15Wrap(ctx, title.value || 'Untitled', 1700);
+        lines.forEach((line, i) => ctx.fillText(line, 1000, 880 + i * 220 - (lines.length - 1) * 110));
+        ctx.font = '90px Arial, sans-serif';
+        ctx.fillText((artist.value || '').toUpperCase(), 1000, 1780);
+      };
+      draw();
+      b6Listen([title, artist, bg, fg], draw);
+      f.addEventListener('change', async () => { const got = await b5Bitmap(f, out); if (got) { bmp = got.bmp; draw(); } });
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => { draw(); b9DownloadCanvas(canvas, 'album-cover.png'); out.textContent = 'Done — album-cover.png (2000 × 2000) has downloaded.'; } }, 'Download cover'), out, canvas);
+    } },
+  { id: 'book-cover-maker', cat: 'Creator', name: 'Book Cover Maker', desc: 'Ebook cover at 1600 × 2560 with title, subtitle and author.', page: 'book-cover-maker', run: (b) => {
+      const title = b15Text(b, 'Book title', 'The Quiet Garden');
+      const subtitle = b15Text(b, 'Subtitle (optional)', 'A story of second chances');
+      const author = b15Text(b, 'Author name', 'Your Name');
+      const bg = b5Field(b, 'Background colour', { type: 'color', value: '#f3ead8' });
+      const fg = b5Field(b, 'Text colour', { type: 'color', value: '#243447' });
+      const out = el('output', {}, 'Design your cover, then download a 1600 × 2560 px PNG — the size ebook stores recommend.');
+      const canvas = b5Canvas(1600, 2560);
+      const draw = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = bg.value; ctx.fillRect(0, 0, 1600, 2560);
+        ctx.strokeStyle = fg.value; ctx.lineWidth = 6; ctx.strokeRect(70, 70, 1460, 2420);
+        ctx.fillStyle = fg.value; ctx.textAlign = 'center';
+        ctx.font = 'bold 170px Georgia, serif';
+        const lines = b15Wrap(ctx, title.value || 'Untitled', 1300);
+        lines.forEach((line, i) => ctx.fillText(line, 800, 760 + i * 200 - (lines.length - 1) * 100));
+        if (subtitle.value) { ctx.font = 'italic 72px Georgia, serif';
+          b15Wrap(ctx, subtitle.value, 1200).forEach((line, i) => ctx.fillText(line, 800, 760 + lines.length * 200 + 60 + i * 95)); }
+        ctx.font = '84px Arial, sans-serif';
+        ctx.fillText((author.value || '').toUpperCase(), 800, 2280);
+      };
+      draw();
+      b6Listen([title, subtitle, author, bg, fg], draw);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => { draw(); b9DownloadCanvas(canvas, 'book-cover.png'); out.textContent = 'Done — book-cover.png (1600 × 2560) has downloaded.'; } }, 'Download cover'), out, canvas);
+    } },
+  { id: 'text-logo-maker', cat: 'Creator', name: 'Text Logo Maker', desc: 'Simple logo from your brand name, initials badge and colours.', page: 'text-logo-maker', run: (b) => {
+      const name = b15Text(b, 'Brand name', 'FreshKart');
+      const tagline = b15Text(b, 'Tagline (optional)', 'Groceries, delivered fresh');
+      const badge = b5Select(b, 'Badge style', [['circle', 'Initials in a circle'], ['square', 'Initials in a rounded square'], ['none', 'Text only']]);
+      const bg = b5Field(b, 'Badge colour', { type: 'color', value: '#0f5257' });
+      const fg = b5Field(b, 'Text colour', { type: 'color', value: '#16323a' });
+      const out = el('output', {}, 'Type your brand name and download a transparent-background PNG logo.');
+      const canvas = b5Canvas(1600, 900);
+      const draw = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, 1600, 900);
+        let textX = 800;
+        if (badge.value !== 'none') {
+          ctx.fillStyle = bg.value;
+          if (badge.value === 'circle') { ctx.beginPath(); ctx.arc(800, 300, 190, 0, Math.PI * 2); ctx.fill(); }
+          else { ctx.beginPath(); ctx.roundRect(610, 110, 380, 380, 70); ctx.fill(); }
+          ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.font = 'bold 190px Arial, sans-serif';
+          ctx.fillText(b15Initials(name.value), 800, 372);
+        }
+        ctx.fillStyle = fg.value; ctx.textAlign = 'center';
+        ctx.font = 'bold 150px Arial, sans-serif';
+        ctx.fillText(name.value || 'Your Brand', textX, badge.value === 'none' ? 430 : 700);
+        if (tagline.value) { ctx.font = '56px Arial, sans-serif';
+          ctx.fillText(tagline.value, textX, badge.value === 'none' ? 540 : 800); }
+      };
+      draw();
+      b6Listen([name, tagline, badge, bg, fg], draw);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => { draw(); b9DownloadCanvas(canvas, 'logo.png'); out.textContent = 'Done — logo.png (1600 × 900, transparent) has downloaded.'; } }, 'Download logo'), out, canvas);
+    } },
+  { id: 'monogram-maker', cat: 'Creator', name: 'Monogram Maker', desc: 'Initials monogram in a ring, diamond or plain style.', page: 'monogram-maker', run: (b) => {
+      const letters = b15Text(b, 'Initials (1–3 letters)', 'GK');
+      const style = b5Select(b, 'Frame', [['ring', 'Double ring'], ['diamond', 'Diamond'], ['plain', 'No frame']]);
+      const bg = b5Field(b, 'Background colour', { type: 'color', value: '#ffffff' });
+      const fg = b5Field(b, 'Letter colour', { type: 'color', value: '#8a6d2f' });
+      const out = el('output', {}, 'Enter initials for invitations, gifts, profile pictures or a personal brand mark.');
+      const canvas = b5Canvas(1200, 1200);
+      const draw = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = bg.value; ctx.fillRect(0, 0, 1200, 1200);
+        ctx.strokeStyle = fg.value; ctx.fillStyle = fg.value; ctx.textAlign = 'center';
+        if (style.value === 'ring') {
+          ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(600, 600, 470, 0, Math.PI * 2); ctx.stroke();
+          ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(600, 600, 420, 0, Math.PI * 2); ctx.stroke();
+        } else if (style.value === 'diamond') {
+          ctx.lineWidth = 8; ctx.beginPath();
+          ctx.moveTo(600, 90); ctx.lineTo(1110, 600); ctx.lineTo(600, 1110); ctx.lineTo(90, 600); ctx.closePath(); ctx.stroke();
+        }
+        const text = (letters.value || 'G').toUpperCase().slice(0, 3);
+        ctx.font = 'bold ' + (text.length > 2 ? 340 : 430) + 'px Georgia, serif';
+        ctx.fillText(text, 600, text.length > 2 ? 720 : 750);
+      };
+      draw();
+      b6Listen([letters, style, bg, fg], draw);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => { draw(); b9DownloadCanvas(canvas, 'monogram.png'); out.textContent = 'Done — monogram.png (1200 × 1200) has downloaded.'; } }, 'Download monogram'), out, canvas);
+    } },
+  { id: 'crossword-generator', cat: 'Games', name: 'Crossword Generator', desc: 'Turn your word list into a crossword grid with clues.', page: 'crossword-generator', run: (b) => {
+      const words = b15Area(b, 'Words, one per line — add a clue after | if you like', 8, 'CRICKET | Bat and ball game\nINDIA | Country of the Taj Mahal', 'CRICKET | Bat and ball game\nINDIA | Country of the Taj Mahal\nSCHOOL | Where students learn\nBOOK | You read it\nTEACHER | Guides the class\nEXAM | Test at term end');
+      const out = el('output', {}, 'Press generate to build the grid.');
+      const grid = el('pre', {}); grid.style.fontFamily = 'monospace'; grid.style.fontSize = '1.3rem'; grid.style.letterSpacing = '.35em'; grid.style.overflowX = 'auto';
+      let lastText = '';
+      const gen = () => {
+        const entries = words.value.split(/\r?\n/).map((line) => {
+          const p = line.split('|'); return { word: (p[0] || '').trim(), clue: (p[1] || '').trim() };
+        }).filter((e) => e.word);
+        const r = b15Crossword(entries);
+        if (!r.rows.length) { out.textContent = 'Enter at least one word of 2 or more letters.'; grid.textContent = ''; return; }
+        grid.textContent = r.rows.join('\n');
+        const blank = r.rows.map((row) => row.replace(/[A-Z]/g, '□')).join('\n');
+        const clues = r.placed.map((p) => p.word + ' (' + p.dir + ')' + (p.clue ? ' — ' + p.clue : '')).join('\n');
+        lastText = 'Crossword (answer key)\n' + r.rows.join('\n') + '\n\nBlank grid\n' + blank + '\n\nWords\n' + clues;
+        out.textContent = 'Placed ' + r.placed.length + ' of ' + entries.length + ' words.' +
+          (r.unplaced.length ? ' Could not fit: ' + r.unplaced.join(', ') + ' — add words that share letters with the others.' : '') +
+          '\n\nWords:\n' + clues + '\n\nDownload gives the answer key, a blank grid to print, and the word list.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: gen }, 'Generate crossword'),
+        b7DownloadText('crossword.txt', () => lastText), grid, out);
+      gen();
+    } },
+  { id: 'capital-city-quiz', cat: 'Games', name: 'Capital City Quiz', desc: 'Ten-question world capitals quiz with instant scoring.', page: 'capital-city-quiz', run: (b) => {
+      const order = b15Shuffle(b15Capitals.map((_, i) => i), b6Rand).slice(0, 10);
+      let pos = 0, score = 0, answered = false;
+      const out = el('output');
+      const optionsBox = el('div');
+      const show = () => {
+        answered = false;
+        if (pos >= order.length) {
+          out.textContent = 'Quiz finished! You scored ' + score + ' out of ' + order.length + '.' +
+            (score === order.length ? ' Perfect — every capital correct.' : score >= 7 ? ' Strong geography.' : ' Good practice — try again for a new set.');
+          optionsBox.textContent = '';
+          optionsBox.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+            order.splice(0, order.length, ...b15Shuffle(b15Capitals.map((_, i) => i), b6Rand).slice(0, 10));
+            pos = 0; score = 0; show();
+          } }, 'Play again'));
+          return;
+        }
+        const q = b15QuizQuestion(order[pos], b6Rand);
+        out.textContent = 'Question ' + (pos + 1) + ' of ' + order.length + ' · Score ' + score + '\nWhat is the capital of ' + q.country + '?';
+        optionsBox.textContent = '';
+        for (const opt of q.options) {
+          optionsBox.append(el('button', { type: 'button', onclick: () => {
+            if (answered) return; answered = true;
+            const right = opt === q.answer;
+            if (right) score++;
+            out.textContent = (right ? '✓ Correct! ' : '✗ Not quite. ') + 'The capital of ' + q.country + ' is ' + q.answer + '. Score ' + score + '/' + (pos + 1) + '.';
+            optionsBox.append(el('button', { class: 'primary', type: 'button', onclick: () => { pos++; show(); } },
+              pos + 1 >= order.length ? 'See result' : 'Next question'));
+          } }, opt));
+        }
+      };
+      b.append(out, optionsBox);
+      show();
+    } },
+  { id: 'chemical-equation-balancer', cat: 'Education', name: 'Chemical Equation Balancer', desc: 'Balance equations with brackets, like Ca(OH)2 + HCl -> CaCl2 + H2O.', page: 'chemical-equation-balancer', run: (b) => {
+      const eq = b15Text(b, 'Equation', 'C3H8 + O2 -> CO2 + H2O', 'e.g. Fe + O2 -> Fe2O3');
+      b15Calc(b, [eq], (out) => {
+        const r = b15Balance(eq.value);
+        if (r.error) { out.textContent = r.error; return; }
+        out.textContent = 'Balanced: ' + r.balanced + '\nCoefficients: ' + r.coeffs.join(', ') +
+          '\nElements involved: ' + r.elements.join(', ') + '\n\n' +
+          'Use -> or = between the sides and + between substances. Brackets work too: Ca(OH)2 + HCl -> CaCl2 + H2O. Existing coefficients in your input are ignored and worked out fresh.';
+      });
+    } },
+  { id: 'inductor-code-decoder', cat: 'Education', name: 'Inductor Code Decoder', desc: 'Read 3-digit inductor codes like 101 and 472J in µH and mH.', page: 'inductor-code-decoder', run: (b) => {
+      const code = b15Text(b, 'Inductor code', '472J', 'e.g. 101, 223, 472J');
+      b15Calc(b, [code], (out) => {
+        const r = b15Inductor(code.value);
+        if (r.error) { out.textContent = r.error; return; }
+        out.textContent = 'Inductance: ' + b6Fmt(r.uh) + ' µH  (' + b6Fmt(r.mh) + ' mH, ' + b6Fmt(r.nh, 0) + ' nH)' +
+          (r.tolerance ? '\nTolerance: ' + r.tolerance : '') +
+          '\n\nThe first two digits are the value and the third is the multiplier (zeros to add), in microhenries: 101 = 100 µH, 472 = 4,700 µH = 4.7 mH. A multiplier of 8 or 9 means ×0.01 or ×0.1 for small values.';
+      });
+    } },
+  { id: 'voice-recorder', cat: 'Productivity', name: 'Voice Recorder', desc: 'Record from your microphone and download the audio file.', page: 'voice-recorder', run: (b) => {
+      const out = el('output', {}, 'Press record and allow microphone access. Recording happens on this device — nothing is uploaded.');
+      const audio = el('audio', { controls: '' }); audio.style.display = 'block'; audio.style.marginTop = '.6rem';
+      let recorder = null, chunks = [], startedAt = 0, timer = null, stream = null;
+      const startBtn = el('button', { class: 'primary', type: 'button' }, '● Start recording');
+      const stopBtn = el('button', { type: 'button' }, '■ Stop');
+      startBtn.onclick = async () => {
+        if (recorder && recorder.state === 'recording') return;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (e) { out.textContent = 'Microphone access was not allowed: ' + e.message; return; }
+        const supported = typeof MediaRecorder !== 'undefined'
+          ? ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].filter((t) => MediaRecorder.isTypeSupported(t)) : [];
+        const mime = b15PickMime(supported);
+        recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        chunks = [];
+        recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        recorder.onstop = () => {
+          clearInterval(timer);
+          if (stream) stream.getTracks().forEach((t) => t.stop());
+          const type = recorder.mimeType || 'audio/webm';
+          const blob = new Blob(chunks, { type });
+          audio.src = URL.createObjectURL(blob);
+          const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+          out.textContent = 'Recorded ' + b15FormatDuration((Date.now() - startedAt) / 1000) + ' (' + (blob.size / 1024).toFixed(1) + ' KB). Play it below or download it.';
+          b.append(el('button', { type: 'button', onclick: () => download(blob, 'voice-recording.' + ext) }, 'Download recording'));
+        };
+        recorder.start();
+        startedAt = Date.now();
+        out.textContent = 'Recording… 0:00';
+        timer = setInterval(() => { out.textContent = 'Recording… ' + b15FormatDuration((Date.now() - startedAt) / 1000); }, 500);
+      };
+      stopBtn.onclick = () => { if (recorder && recorder.state === 'recording') recorder.stop(); };
+      b.append(startBtn, stopBtn, out, audio);
+    } },
+  { id: 'white-noise-generator', cat: 'Creator', name: 'White Noise Generator', desc: 'White, pink and brown noise for focus and sleep, with timer.', page: 'white-noise-generator', run: (b) => {
+      const type = b5Select(b, 'Noise type', [['white', 'White noise — bright, like TV static'], ['pink', 'Pink noise — softer, like steady rain'], ['brown', 'Brown noise — deep, like a waterfall']], 'pink');
+      const volume = b5Field(b, 'Volume', { type: 'range', min: '1', max: '100', value: '40' });
+      const minutes = b15Num(b, 'Auto-stop after minutes (0 = keep playing)', 30);
+      const out = el('output', {}, 'Press play. Sound is generated live in your browser — no audio file is downloaded or streamed.');
+      let ctx = null, source = null, gain = null, stopTimer = null;
+      const stop = () => {
+        if (source) { try { source.stop(); } catch (e) {} source = null; }
+        if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; }
+      };
+      const playBtn = el('button', { class: 'primary', type: 'button', onclick: () => {
+        stop();
+        ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+        const seconds = 4, rate = ctx.sampleRate;
+        const buffer = ctx.createBuffer(1, rate * seconds, rate);
+        buffer.copyToChannel(b15NoiseSamples(type.value, rate * seconds, Math.random), 0);
+        source = ctx.createBufferSource(); source.buffer = buffer; source.loop = true;
+        gain = ctx.createGain(); gain.gain.value = num(volume.value) / 100 * 0.5;
+        source.connect(gain); gain.connect(ctx.destination);
+        source.start();
+        const mins = num(minutes.value);
+        out.textContent = 'Playing ' + type.value + ' noise' + (mins > 0 ? ' — will stop in ' + mins + ' minutes.' : '.') +
+          ' Keep the volume comfortable; loud noise for long periods can harm hearing.';
+        if (mins > 0) stopTimer = setTimeout(() => { stop(); out.textContent = 'Stopped after ' + mins + ' minutes.'; }, mins * 60000);
+      } }, '▶ Play');
+      const stopBtn = el('button', { type: 'button', onclick: () => { stop(); out.textContent = 'Stopped.'; } }, '■ Stop');
+      volume.addEventListener('input', () => { if (gain) gain.gain.value = num(volume.value) / 100 * 0.5; });
+      b.append(playBtn, stopBtn, out);
+    } },
+  { id: 'quotation-maker', cat: 'Business', name: 'Quotation Maker', desc: 'Itemised price quotation with tax and discount, ready to send.', page: 'quotation-maker', run: (b) => {
+      const from = b15Text(b, 'Your business name', '', 'e.g. Sharma Electricals');
+      const client = b15Text(b, 'Client name', '', 'e.g. Hotel Sunrise');
+      const items = b15Area(b, 'Items, one per line: Item | quantity | rate', 6, 'LED panel light | 20 | 850', 'LED panel light | 20 | 850\nInstallation labour | 1 | 3000');
+      const tax = b15Num(b, 'Tax / GST (%)', 18);
+      const discount = b15Num(b, 'Discount (%)', 0);
+      const validDays = b15Num(b, 'Valid for (days)', 15);
+      const out = b8Out(b);
+      const render = () => {
+        const parsed = items.value.split(/\r?\n/).map((line) => {
+          const p = line.split('|').map((x) => x.trim());
+          return { name: p[0] || '', qty: num(p[1], 1), rate: num(p[2], 0) };
+        }).filter((it) => it.name);
+        const r = b15Quotation(parsed, num(tax.value), num(discount.value));
+        const lines = ['QUOTATION', 'From: ' + (from.value || '—'), 'To: ' + (client.value || '—'),
+          'Date: ' + new Date().toLocaleDateString('en-IN') + ' · Valid for ' + Math.round(num(validDays.value)) + ' days', ''];
+        r.lines.forEach((l, i) => lines.push((i + 1) + '. ' + l.name + ' — ' + l.qty + ' × ' + b6Money(l.rate) + ' = ' + b6Money(l.amount)));
+        lines.push('', 'Subtotal: ' + b6Money(r.subtotal));
+        if (r.discount) lines.push('Discount: −' + b6Money(r.discount));
+        if (r.tax) lines.push('Tax (' + num(tax.value) + '%): ' + b6Money(r.tax));
+        lines.push('TOTAL: ' + b6Money(r.total), '', 'Thank you for your enquiry. Prices are as quoted above; please confirm to proceed.');
+        out.textContent = lines.join('\n');
+      };
+      b6Listen([from, client, items, tax, discount, validDays], render);
+      render();
+      b.append(copyBtn(() => out.textContent), b7DownloadText('quotation.txt', () => out.textContent), out);
+    } },
+];
+TOOLS.push(...BATCH15);
+for (const t of BATCH15) SLUGS[t.id] = t.page;
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
