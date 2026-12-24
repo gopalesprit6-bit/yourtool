@@ -1,93 +1,14 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in — YourTool</title>
-  <meta name="description" content="Sign in to your YourTool account.">
-  <script>
-  // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in js/site.js.
-  try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
-  </script>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0f5257">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/login.html">
-  <meta property="og:title" content="Sign in — YourTool">
-  <meta property="og:description" content="Sign in to your YourTool account.">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/login.html">
+<meta charset="utf-8">
+<title>YourTool</title>
+<meta http-equiv="refresh" content="0; url=index.html">
+<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/">
+<meta name="robots" content="noindex">
 </head>
 <body>
-<header class="site-header">
-  <a class="logo" href="index.html">YourTool</a>
-  <nav>
-    <a href="index.html" data-i18n="nav.home">Home</a>
-    <a href="tools-hub.html">Tools Hub</a>
-    <a href="tools/merge.html" data-i18n="nav.merge">Merge</a>
-    <a href="tools/split.html" data-i18n="nav.split">Split</a>
-    <a href="tools/compress.html" data-i18n="nav.compress">Compress</a>
-    <a href="tools/protect.html" data-i18n="nav.protect">Protect</a>
-    <a href="about.html" data-i18n="nav.about">About</a>
-  </nav>
-</header>
-<main>
-    <p class="lede">YourTool has no accounts — every tool is free to use without signing up. <a href="index.html">Browse the tools</a>.</p>
-  <h1 data-i18n="auth.signinTitle">Sign in</h1>
-  <p class="lede" data-i18n="auth.signinLede">Welcome back — your plan and today's usage are waiting on your account page.</p>
-  <div class="auth-card">
-    <p class="divider" id="google-divider" hidden data-i18n="auth.orEmailSignin">or sign in with email</p>
-    <form id="login-form">
-      <label data-i18n="auth.email">Email
-        <input name="email" type="email" autocomplete="email" required>
-      </label>
-      <label data-i18n="auth.password">Password
-        <input name="password" type="password" autocomplete="current-password" required>
-      </label>
-      <p id="error" class="error" role="alert" hidden></p>
-      <button type="submit" class="btn-primary" data-i18n="auth.signinBtn">Sign in</button>
-    </form>
-    <p data-i18n="auth.newHere">New here?</p>
-    <p></p>
-  </div>
-</main>
-<footer class="site-footer">
-  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="about.html" data-i18n="nav.about">About</a><a href="privacy.html" data-i18n="footer.privacy">Privacy</a><a href="terms.html" data-i18n="footer.terms">Terms</a><a href="contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
-</footer>
-<script type="module">
-  import { applyBrand } from 'js/common.js';
-  applyBrand();
-
-  try {
-    const site = await (await fetch('/api/site')).json();
-    const show = !!site.googleConfigured;
-    document.getElementById('google-btn').hidden = !show;
-    document.getElementById('google-divider').hidden = !show;
-  } catch { /* Google stays hidden when the check fails. */ }
-
-  document.getElementById('login-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const error = document.getElementById('error');
-    error.hidden = true;
-    const form = new FormData(event.target);
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      error.textContent = data.error || 'Could not sign in.';
-      error.hidden = false;
-      return;
-    }
-    window.location.href = '/account.html';
-  });
-</script>
-<script type="module" src="js/site.js"></script>
+<p>YourTool does not use accounts. <a href="index.html">Open YourTool</a></p>
+<script>location.replace('index.html');</script>
 </body>
 </html>

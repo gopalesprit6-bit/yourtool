@@ -1,289 +1,53 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="manifest" href="../manifest.json">
-  <meta name="theme-color" content="#0f5257">
+<title>Ad settings — YourTool</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="../css/style.css">
 <script>
-  // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in ../js/site.js.
-  try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
-  </script>
-
-<title>Admin — YourTool</title>
-<style>
-  body { font-family: system-ui, sans-serif; background: #f4f4f5; color: #18181b; margin: 0; }
-  header { background: #fff; border-bottom: 1px solid #e4e4e7; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; }
-  header h1 { font-size: 1.15rem; margin: 0; }
-  header p { margin: 0; color: #52525b; font-size: .9rem; }
-  main { max-width: 880px; margin: 0 auto; padding: 1.5rem; }
-  section { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
-  h2 { font-size: 1rem; margin: 0 0 1rem; }
-  .cards { display: flex; gap: 1rem; flex-wrap: wrap; }
-  .stat { flex: 1; min-width: 160px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; padding: 1rem; }
-  .stat strong { display: block; font-size: 1.6rem; }
-  .stat span { color: #52525b; font-size: .9rem; }
-  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
-  /* Tables scroll sideways on a narrow screen instead of pushing
-     the page wider than the viewport. */
-  .table-wrap { overflow-x: auto; }
-  th, td { text-align: left; padding: .5rem .25rem; border-bottom: 1px solid #f4f4f5; }
-  th { color: #52525b; font-weight: 600; }
-  .switch { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; }
-  dl { display: grid; grid-template-columns: 140px 1fr; gap: .4rem 1rem; margin: 0; font-size: .95rem; }
-  dt { color: #52525b; }
-  dd { margin: 0; }
-  label { display: block; font-size: .9rem; margin-bottom: .9rem; }
-  .checkbox-row { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
-  .checkbox-row input { display: inline; width: auto; margin: 0; }
-  input { display: block; width: 100%; max-width: 320px; box-sizing: border-box; margin-top: .35rem; padding: .55rem .65rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; }
-  textarea { display: block; width: 100%; max-width: 640px; box-sizing: border-box; margin-top: .35rem; padding: .55rem .65rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; font-family: ui-monospace, monospace; font-size: .85rem; }
-  button { padding: .6rem 1rem; border: 0; border-radius: 6px; background: #18181b; color: #fff; font: inherit; cursor: pointer; }
-  button:hover { background: #3f3f46; }
-  button.secondary { background: #fff; color: #18181b; border: 1px solid #d4d4d8; }
-  .note { font-size: .9rem; color: #52525b; }
-  .ok { color: #15803d; }
-  .error { color: #b91c1c; }
-  .recent { color: #52525b; font-size: .9rem; }
-  .recent li { margin-bottom: .25rem; }
-</style>
-<style>
-  /* Dark mode for the admin portal (same theme key as the public site). */
-  [data-theme="dark"] body { background: #101818; color: #e9f1f1; }
-  [data-theme="dark"] header, [data-theme="dark"] section { background: #1a2626; border-color: #33494a; }
-  [data-theme="dark"] header p, [data-theme="dark"] .stat span { color: #a9b9b9; }
-  [data-theme="dark"] .stat { background: #222f2f; border-color: #33494a; }
-  [data-theme="dark"] th, [data-theme="dark"] td { border-color: #2a3a3a; }
-  /* Muted text that kept its light-theme grey in dark mode (th, dt,
-     .note and .recent all use #52525b) — unreadable on the dark
-     card, so they take the same muted tone as the rest of dark mode. */
-  [data-theme="dark"] th, [data-theme="dark"] dt,
-  [data-theme="dark"] .note, [data-theme="dark"] .recent { color: #a9b9b9; }
-  /* The admin's card here is .stat (covered above); the plain
-     .card lives on the sign-in page, public/admin/login.html. */
-  [data-theme="dark"] input, [data-theme="dark"] select { background: #1a2626; color: #e9f1f1; border-color: #33494a; }
-  .header-controls { display: flex; gap: 0.5rem; align-items: center; }
-  .header-controls select { padding: 0.35rem 0.5rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; font-size: 0.9rem; }
-  .header-btn { border: 1px solid #d4d4d8; border-radius: 6px; padding: 0.35rem 0.6rem; cursor: pointer; font: inherit; background: #fff; }
-</style>
+  try {
+    var saved = localStorage.getItem('yourtool_theme');
+    document.documentElement.dataset.theme =
+      saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch (e) { document.documentElement.dataset.theme = 'light'; }
+</script>
 </head>
 <body>
-<header>
-  <div>
-    <h1>YourTool admin</h1>
-    <p id="signed-in"></p>
-  </div>
-  <button id="logout" class="secondary" type="button">Sign out</button>
-</header>
 <main>
-  <section>
-    <h2>Usage</h2>
-    <div class="cards">
-      <div class="stat"><strong id="total-uses">—</strong><span>Total uses (all time)</span></div>
-      <div class="stat"><strong id="week-uses">—</strong><span>Uses in the last 7 days</span></div>
-      <div class="stat"><strong id="month-uses">—</strong><span>Uses in the last 30 days</span></div>
-    </div>
-    <h2 style="margin-top: 1.5rem;">Recent activity</h2>
-    <ul id="recent" class="recent"></ul>
+  <h1>Ad settings</h1>
+  <p class="lede">YourTool is a static site, so ads are controlled from one
+  settings file in the GitHub repository — not from a login on this page.
+  Only someone with access to the repository can change it, and that is
+  what keeps the settings safe.</p>
+
+  <section class="options">
+    <h2>Current settings</h2>
+    <p id="current">Reading the settings file…</p>
   </section>
 
-  <section>
-    <h2>Server load</h2>
-    <p class="note">Live — refreshes every 10 seconds. Heavy work (conversions, OCR, speech) runs 2 at a time; the rest wait in line, and when the line is full the server answers "busy" instead of crashing.</p>
-    <div class="cards">
-      <div class="stat"><strong id="load-uptime">—</strong><span>Uptime</span></div>
-      <div class="stat"><strong id="load-active">—</strong><span>Converting now</span></div>
-      <div class="stat"><strong id="load-queued">—</strong><span>Waiting in line</span></div>
-      <div class="stat"><strong id="load-done">—</strong><span>Finished since restart</span></div>
-      <div class="stat"><strong id="load-busy">—</strong><span>Turned away as busy</span></div>
-      <div class="stat"><strong id="load-timeout">—</strong><span>Timed out</span></div>
-    </div>
-    <p class="note" id="load-error" role="status" hidden>Could not read the server load — the server may be restarting.</p>
+  <section class="how-it-works">
+    <h2>How to turn ads on or off</h2>
+    <ol>
+      <li>Open <a href="https://github.com/gopalesprit6-bit/yourtool/edit/main/public/js/site-config.js">public/js/site-config.js on GitHub</a>.</li>
+      <li>To show ads, set <code>enabled: true</code> and paste your ad
+      network code into the <code>belowTool</code> or <code>homepage</code> slot.</li>
+      <li>Commit the change. The site republishes in a minute or two.</li>
+      <li>To stop ads, set <code>enabled: false</code> and commit again.
+      No ad code loads for any visitor while it is off.</li>
+    </ol>
+    <p>Visitors never need an account, whether ads are on or off.</p>
   </section>
-
-  <section>
-    <h2>Tools</h2>
-    <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>Tool</th><th>Uses (30 days)</th><th>Uses (7 days)</th><th>Success rate</th><th>Enabled</th></tr>
-      </thead>
-      <tbody id="tool-rows"></tbody>
-    </table>
-    </div>
-    <p id="tools-error" class="error" role="alert" hidden></p>
-  </section>
-
-  <section>
-    <h2>Users</h2>
-    <p class="note">Every email users sign up with, in one place — for website-related messages only. Never share this list, and never paste it anywhere public. <span id="users-count"></span></p>
-    <p>
-      <input id="users-search" type="search" placeholder="Search name or email…" aria-label="Search users">
-      <button id="users-search-btn" class="secondary" type="button">Search</button>
-    </p>
-    <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>Name</th><th>Email</th><th>Method</th><th>Plan</th><th>Expires</th><th>Last active</th><th>Signed up</th><th></th></tr>
-      </thead>
-      <tbody id="user-rows"></tbody>
-    </table>
-    </div>
-    <p id="users-error" class="error" role="alert" hidden></p>
-    <p id="users-empty" class="note" hidden>No users yet — accounts appear here as soon as someone signs up.</p>
-  </section>
-
-  <section>
-    <h2>Orders</h2>
-    <p class="note">Every Razorpay order, newest first. A paid order can be refunded here — the money goes back to the buyer's original payment method and the plan returns to Free. Refunds are only possible for paid orders with a payment ID.</p>
-    <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>Buyer</th><th>Plan</th><th>Amount</th><th>Status</th><th>Payment ID</th><th>Created</th><th></th></tr>
-      </thead>
-      <tbody id="order-rows"></tbody>
-    </table>
-    </div>
-    <p id="orders-error" class="error" role="alert" hidden></p>
-    <p id="orders-empty" class="note" hidden>No orders yet — they appear here as soon as someone buys Premium.</p>
-  </section>
-
-  <section>
-    <h2>Email users</h2>
-    <p class="note" id="email-status">One email to every registered user, all addresses in BCC so nobody sees anyone else's address.</p>
-    <form id="email-form">
-      <label>Subject
-        <input name="subject" type="text" required maxlength="200">
-      </label>
-      <label>Message
-        <textarea name="message" required maxlength="5000" rows="5" style="display:block; width:100%; max-width:640px; box-sizing:border-box; margin-top:.35rem; padding:.55rem .65rem; border:1px solid #d4d4d8; border-radius:6px; font:inherit;"></textarea>
-      </label>
-      <p id="email-message" class="note" role="status" hidden></p>
-      <button type="submit">Send to all users</button>
-    </form>
-    <p class="note">If sending is not set up yet, use the CSV download above and mail users from your own Gmail instead. To set it up, add SMTP_HOST, SMTP_USER and SMTP_PASS (a Gmail app password) to .env — see the README.</p>
-  </section>
-
-  <section>
-    <h2>Ads &amp; Premium</h2>
-    <p class="note">Ad slots on the tool pages stay hidden until they are filled with a real ad — an empty slot takes no space. The daily limits below are per tool, per day (the day ends at midnight IST): anonymous visitors get the first limit, signed-up free users the second, Premium users the third. Google AdSense is set up in the "Advertising (AdSense)" section below.</p>
-    <p class="note">Custom ad (your own poster or video): this is controlled from Firebase, not from here. Open the <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase console</a>, edit the <code>site/ads</code> document — <code>enabled</code> to switch it on or off, <code>type</code> to <code>image</code> or <code>video</code>, <code>mediaUrl</code> to the poster/video link, <code>linkUrl</code> to where a click goes — and the panel updates the next time any page loads. The Firebase project settings live in <code>public/js/firebase-config.js</code>.</p>
-    <form id="ads-form">
-      <label class="checkbox-row"><input name="adsEnabled" type="checkbox"> Show ad slots on tool pages</label>
-      <label class="checkbox-row"><input name="premiumEnabled" type="checkbox"> Premium mode (higher daily limit)</label>
-      <label>Anonymous daily limit (per tool, no account)
-        <input name="anonDailyLimit" type="number" min="0" max="10000" step="1" required>
-      </label>
-      <label>Free daily limit (per tool, signed-up users)
-        <input name="freeDailyLimit" type="number" min="0" max="10000" step="1" required>
-      </label>
-      <label>Premium daily limit (per tool, Premium users)
-        <input name="premiumDailyLimit" type="number" min="0" max="10000" step="1" required>
-      </label>
-      <p id="ads-message" class="note" role="status" hidden></p>
-      <button type="submit">Save settings</button>
-    </form>
-  </section>
-
-  <section>
-    <h2>Advertising (AdSense)</h2>
-    <p class="note">Google AdSense and other ad networks. Nothing here loads on the site until a visitor accepts the cookie banner — and AdSense itself needs the site live on its domain and approved by Google first (see the README's "AdSense readiness" section). All fields are empty/off until you fill them in.</p>
-    <p class="note"><strong>Only paste code from an ad network you trust.</strong> Pasted code runs on every page of the site: bad code can break the site for every visitor or show scammy ads. Paste it, save, and check a page yourself before leaving it on.</p>
-    <p class="note">Other networks' snippets may be blocked by the site's Content-Security-Policy, which only allows Google's ad domains (plus Razorpay and Firebase). If a network's ads do not show, tell Muse the network's domains — they have to be added to the policy in <code>server/server.js</code> first.</p>
-    <form id="adsense-form">
-      <label class="checkbox-row"><input name="adsenseEnabled" type="checkbox"> Enable advertising (AdSense + custom ad code)</label>
-      <label>AdSense publisher ID
-        <input name="adsensePublisherId" type="text" maxlength="32" placeholder="ca-pub-1234567890123456" autocomplete="off">
-      </label>
-      <label class="checkbox-row"><input name="adsenseAutoAds" type="checkbox"> Auto ads (Google places the ads itself; the slot IDs below are ignored)</label>
-      <label>Ad slot — home page
-        <input name="adsenseSlotHome" type="text" inputmode="numeric" maxlength="20" placeholder="1234567890" autocomplete="off">
-      </label>
-      <label>Ad slot — tool pages
-        <input name="adsenseSlotTool" type="text" inputmode="numeric" maxlength="20" placeholder="1234567890" autocomplete="off">
-      </label>
-      <label>Ad slot — converter pages
-        <input name="adsenseSlotConvert" type="text" inputmode="numeric" maxlength="20" placeholder="1234567890" autocomplete="off">
-      </label>
-      <label>Custom ad code — head (runs in &lt;head&gt; on every page)
-        <textarea name="customAdCodeHead" rows="4" maxlength="20000" placeholder="&lt;script async src=&quot;https://…&quot;&gt;&lt;/script&gt;"></textarea>
-      </label>
-      <label>Custom ad code — body (runs at the end of &lt;body&gt; on every page)
-        <textarea name="customAdCodeBody" rows="4" maxlength="20000" placeholder="&lt;ins …&gt;&lt;/ins&gt;"></textarea>
-      </label>
-      <p id="adsense-message" class="note" role="status" hidden></p>
-      <button type="submit">Save advertising settings</button>
-    </form>
-  </section>
-
-  <section>
-    <h2>Advertising sales</h2>
-    <p class="note">Selling ad space directly to companies (the "Advertise With Us" page). Everything here is empty/off until you fill it in. Rates are per week; an empty rate shows as "Contact for pricing" on the page. The UPI ID is shown publicly on the advertise page, next to a "Pay via UPI" link — never put passwords, secrets or bank details here.</p>
-    <form id="adsales-form">
-      <label class="checkbox-row"><input name="adsSalesEnabled" type="checkbox"> Show an Advertise link in the footer</label>
-      <label>Advertising contact email
-        <input name="adsContactEmail" type="email" maxlength="254" placeholder="ads@example.com" autocomplete="off">
-      </label>
-      <label>UPI ID (shown publicly on the advertise page)
-        <input name="adsUpiId" type="text" maxlength="100" placeholder="name@okhdfcbank" autocomplete="off">
-      </label>
-      <label>Rate — home page banner (Rs / week)
-        <input name="adsRateHomeWeek" type="number" min="0" max="10000000" step="1" placeholder="Leave empty for “Contact for pricing”">
-      </label>
-      <label>Rate — tool page banner (Rs / week)
-        <input name="adsRateToolWeek" type="number" min="0" max="10000000" step="1" placeholder="Leave empty for “Contact for pricing”">
-      </label>
-      <label>Rate — custom panel takeover (Rs / week)
-        <input name="adsRatePanelWeek" type="number" min="0" max="10000000" step="1" placeholder="Leave empty for “Contact for pricing”">
-      </label>
-      <p id="adsales-message" class="note" role="status" hidden></p>
-      <button type="submit">Save advertising sales</button>
-    </form>
-  </section>
-
-  <section>
-    <h2>Business &amp; pricing</h2>
-    <p class="note">The support email and business address shown on the site (contact page, footer, legal pages), and the Premium prices. Price changes apply to new purchases only — an existing Premium plan keeps its original expiry and is never re-priced.</p>
-    <form id="business-form">
-      <label>Support email
-        <input name="supportEmail" type="email" maxlength="254" required>
-      </label>
-      <label>Business address
-        <input name="businessAddress" type="text" maxlength="500">
-      </label>
-      <label>Premium — 1 month (Rs)
-        <input name="premiumMonthlyRupees" type="number" min="1" max="100000" step="1" required>
-      </label>
-      <label>Premium — 1 year (Rs)
-        <input name="premiumYearlyRupees" type="number" min="1" max="100000" step="1" required>
-      </label>
-      <p id="business-message" class="note" role="status" hidden></p>
-      <button type="submit">Save business &amp; pricing</button>
-    </form>
-  </section>
-
-  <section>
-    <h2>Settings</h2>
-    <dl id="settings"></dl>
-  </section>
-
-  <section>
-    <h2>Change password</h2>
-    <form id="password-form">
-      <label>Current password
-        <input name="currentPassword" type="password" autocomplete="current-password" required>
-      </label>
-      <label>New password (at least 12 characters)
-        <input name="newPassword" type="password" autocomplete="new-password" required minlength="12">
-      </label>
-      <p id="password-message" class="note" role="status" hidden></p>
-      <button type="submit">Change password</button>
-    </form>
-    <p class="note">Changing the password signs everyone out, including this browser.</p>
-  </section>
+  <p><a href="../index.html">Back to YourTool</a></p>
 </main>
-<script src="../js/admin.js"></script>
-<script type="module" src="../js/site.js"></script>
+<script type="module">
+  import { SITE_CONFIG } from '../js/site-config.js';
+  const ads = SITE_CONFIG.ads;
+  const filled = Object.entries(ads.slots).filter(([, code]) => code.trim());
+  document.getElementById('current').textContent = ads.enabled
+    ? `Ads are ON. ${filled.length} slot(s) have code: ${filled.map(([name]) => name).join(', ') || 'none yet'}. Max ${ads.maxPerPage} per page.`
+    : 'Ads are OFF. No ad code loads on any page.';
+</script>
 </body>
 </html>

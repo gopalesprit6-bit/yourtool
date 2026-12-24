@@ -46,7 +46,7 @@ runBtn.addEventListener('click', async () => {
   setStatus(statusEl, 'Compressing — this can take a few seconds for long PDFs…');
   try {
     const bytes = await readFileBytes(files[0]);
-    const out = await compressPdf(bytes, Number(qualityInput.value));
+    const out = await compressPdf(bytes, Number(qualityInput.value), (done, total) => setStatus(statusEl, `Compressing page ${done} of ${total}…`));
     downloadBytes(out, 'compressed.pdf');
     setStatus(
       statusEl,

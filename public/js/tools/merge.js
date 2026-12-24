@@ -41,7 +41,7 @@ runBtn.addEventListener('click', async () => {
   setStatus(statusEl, 'Merging your PDFs…');
   try {
     const bytes = await Promise.all(files.map(readFileBytes));
-    const out = await mergePdfs(bytes);
+    const out = await mergePdfs(bytes, (done, total) => setStatus(statusEl, `Merging file ${done} of ${total}…`));
     downloadBytes(out, 'merged.pdf');
     setStatus(statusEl, 'Done — your merged PDF has downloaded.', 'ok');
     reportEvent('merge', true);

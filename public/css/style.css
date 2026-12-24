@@ -190,14 +190,18 @@ h2 { font-size: 1.3rem; margin: 2rem 0 0.6rem; }
 .options label { font-weight: 600; font-size: 0.95rem; display: block; margin-bottom: 0.25rem; }
 .options .field-note { color: var(--muted); font-size: 0.88rem; font-weight: 400; }
 
-input[type="text"], input[type="password"], input[type="number"], select {
+input[type="text"], input[type="password"], input[type="number"],
+input[type="email"], input[type="search"], textarea, select {
   width: 100%;
   padding: 0.55rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 6px;
   font: inherit;
-  background: #fff;
+  background: var(--card);
+  color: var(--ink);
 }
+
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 input[type="range"] { width: 100%; accent-color: var(--teal); }
 
@@ -390,17 +394,46 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
   max-width: 90vw;
 }
 
-/* Footer */
+/* Footer — plain and simple, like the rest of the site. */
 
 .site-footer {
   border-top: 1px solid var(--line);
-  padding: 1.5rem 1.25rem 2rem;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.92rem;
+  background: var(--card);
+  padding: 2rem 1.25rem 1.5rem;
+  margin-top: 3rem;
 }
 
-.site-footer a { margin: 0 0.5rem; }
+.footer-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 3rem;
+}
+
+.footer-brand { min-width: 220px; flex: 1; }
+.footer-brand .logo { font-size: 1.2rem; font-weight: 700; color: var(--ink); text-decoration: none; }
+.footer-brand .logo span { color: var(--amber-dark); }
+.footer-brand p { color: var(--muted); font-size: 0.92rem; margin: 0.4rem 0 0; max-width: 320px; }
+
+.footer-col h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0.2rem 0 0.6rem; }
+.footer-col ul { list-style: none; margin: 0; padding: 0; }
+.footer-col li { margin: 0.35rem 0; }
+.footer-col a { color: var(--ink); text-decoration: none; font-size: 0.95rem; }
+.footer-col a:hover { color: var(--teal); text-decoration: underline; }
+
+.footer-bottom {
+  max-width: 960px;
+  margin: 1.5rem auto 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.88rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  justify-content: space-between;
+}
 
 /* Chat widget — floating button, bottom right, on every page. */
 
@@ -544,29 +577,7 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
 .auth-card .hint { color: var(--muted); font-size: 0.85rem; }
 .auth-card .error { color: var(--danger); }
 .auth-card .ok { color: var(--ok); }
-.btn-primary {
-  padding: 0.65rem 1.2rem;
-  border: 0;
-  border-radius: 6px;
-  background: var(--teal);
-  color: #fff;
-  font: inherit;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-}
-.btn-primary:hover { background: var(--teal-dark); }
-.btn-secondary {
-  padding: 0.65rem 1.2rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-}
+.btn-primary, .btn-secondary { text-decoration: none; display: inline-block; }
 .google-btn {
   display: block;
   width: 100%;
@@ -575,7 +586,7 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
   padding: 0.65rem 1rem;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fff;
+  background: var(--card);
   color: var(--ink);
   text-decoration: none;
   font-weight: 600;
@@ -694,48 +705,70 @@ input[type="range"] { width: 100%; accent-color: var(--teal); }
    legal pages and the admin portal all follow. */
 
 [data-theme="dark"] {
-  --teal-light: #16383c;
-  --ink: #e9f1f1;
-  --muted: #a9b9b9;
-  --line: #33494a;
-  --bg: #101818;
-  --card: #1a2626;
+  --teal: #5fb3b3;
+  --teal-dark: #8fd0d0;
+  --teal-light: #17302f;
+  --amber: #e8a33d;
+  --amber-dark: #f0b45c;
+  --ink: #e8ecec;
+  --muted: #a7b3b3;
+  --line: #2c3a3a;
+  --bg: #121616;
+  --card: #1b2121;
   --danger: #ff9d94;
   --ok: #7fce9b;
+  color-scheme: dark;
 }
 
+[data-theme="dark"] body { background: var(--bg); color: var(--ink); }
 [data-theme="dark"] a { color: #7fc4c4; }
 [data-theme="dark"] a:hover { color: #a5d8d8; }
 
-[data-theme="dark"] input[type="text"],
-[data-theme="dark"] input[type="password"],
-[data-theme="dark"] input[type="number"],
+/* Header stays deep teal in both themes; only the page changes. */
+[data-theme="dark"] .site-header { background: #0a3a3e; }
+[data-theme="dark"] .site-header nav a { color: #cfe4e4; }
+[data-theme="dark"] .site-header nav a:hover { background: #0f5257; color: #fff; }
+[data-theme="dark"] .header-controls select,
+[data-theme="dark"] .header-btn { background: #0f5257; border-color: #2a6b70; color: #fff; }
+
+[data-theme="dark"] .tool-card,
+[data-theme="dark"] .step,
+[data-theme="dark"] .options,
+[data-theme="dark"] .result,
+[data-theme="dark"] .how-it-works,
+[data-theme="dark"] .privacy-note,
+[data-theme="dark"] .file-list li { background: var(--card); border-color: var(--line); }
+[data-theme="dark"] .tool-card:hover { border-color: var(--teal); box-shadow: none; }
+[data-theme="dark"] .tool-card svg { stroke: var(--teal); }
+
+[data-theme="dark"] .drop-zone { background: var(--teal-light); border-color: var(--teal); }
+[data-theme="dark"] .drop-zone.dragging { background: #1e4442; border-color: var(--amber); }
+
+[data-theme="dark"] input,
+[data-theme="dark"] textarea,
 [data-theme="dark"] select {
-  background: var(--card);
+  background: #141a1a;
   color: var(--ink);
   border-color: var(--line);
 }
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder { color: #7d8b8b; }
 
-[data-theme="dark"] .btn-secondary {
-  background: var(--card);
-  color: var(--ink);
-}
-
-[data-theme="dark"] .google-btn {
-  background: var(--card);
-  color: var(--ink);
-}
-
+[data-theme="dark"] .btn-primary { background: var(--amber); border-color: var(--amber-dark); color: #231600; }
+[data-theme="dark"] .btn-primary:hover:not(:disabled) { background: #f0b45c; }
+[data-theme="dark"] .btn-secondary { background: transparent; border-color: var(--teal); color: var(--teal); }
 [data-theme="dark"] .link-btn { color: #7fc4c4; }
 
-[data-theme="dark"] .drop-zone.dragging { background: #1e4a4e; }
+[data-theme="dark"] .site-footer { background: #161c1c; }
+[data-theme="dark"] .footer-brand .logo { color: var(--ink); }
+[data-theme="dark"] .footer-col a { color: var(--ink); }
+[data-theme="dark"] .footer-col a:hover { color: #7fc4c4; }
 
 [data-theme="dark"] .chat-msg.bot { background: #243434; }
 [data-theme="dark"] .chat-msg.user { background: #1e4a4e; }
-
 [data-theme="dark"] .upgrade-banner { background: #33270a; }
-
-[data-theme="dark"] .toast { background: #e9f1f1; color: #101818; }
+[data-theme="dark"] .toast { background: #e8ecec; color: #121616; }
+[data-theme="dark"] .cookie-banner { background: var(--card); }
 
 /* Right-to-left languages (Arabic, Urdu): the header select just
    reads right; the flex layout mirrors on its own. */

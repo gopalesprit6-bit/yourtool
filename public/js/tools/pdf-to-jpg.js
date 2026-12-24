@@ -1,5 +1,20 @@
 // PDF to JPG tool page: renders every page to JPEG and zips the images.
-// JSZip is loaded as a classic script (window.JSZip) — it ships no ESM build.
+// JSZip ships no ESM build, so it is loaded as a classic script —
+// only when the tool actually runs, not on page load.
+let zipPromise = null;
+function loadZip() {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  if (!zipPromise) {
+    zipPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js';
+      script.onload = () => resolve(window.JSZip);
+      script.onerror = () => { zipPromise = null; reject(new Error('Could not load the ZIP library. Check your connection and try again.')); };
+      document.head.appendChild(script);
+    });
+  }
+  return zipPromise;
+}
 import {
   applyBrand,
   checkToolUse,
@@ -40,8 +55,10 @@ runBtn.addEventListener('click', async () => {
   setStatus(statusEl, 'Rendering pages to JPG…');
   try {
     const bytes = await readFileBytes(files[0]);
-    const pages = await pdfToJpg(bytes, 2);
-    const zip = new window.JSZip();
+    const pages = await pdfToJpg(bytes, 2, (done, total) =>
+      setStatus(statusEl, `Rendering page ${done} of ${total}…`));
+    const JSZip = await loadZip();
+    const zip = new JSZip();
     for (const { page, blob } of pages) {
       zip.file(`page-${page}.jpg`, blob);
     }

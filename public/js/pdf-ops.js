@@ -163,14 +163,19 @@ function validatePages(pages, pageCount, label) {
   return wanted;
 }
 
-export async function mergePdfs(files) {
+export async function mergePdfs(files, onProgress) {
   if (!files.length) throw new Error('Add at least one PDF to merge.');
   const { PDFDocument } = await getPdfLib();
   const out = await PDFDocument.create();
+  let done = 0;
   for (const bytes of files) {
     const src = await loadPdf(bytes);
     const pages = await out.copyPages(src, src.getPageIndices());
     pages.forEach((page) => out.addPage(page));
+    done += 1;
+    onProgress?.(done, files.length);
+    // Let the browser paint the progress update between files.
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
   return out.save();
 }
@@ -201,7 +206,7 @@ export async function splitPdf(bytes, ranges) {
 // Renders every page to JPEG at a reduced scale and rebuilds the document
 // from those images, dropping metadata. Text becomes part of the image,
 // so only use it when a smaller file matters more than selectable text.
-export async function compressPdf(bytes, quality = 0.6) {
+export async function compressPdf(bytes, quality = 0.6, onProgress) {
   const { PDFDocument } = await getPdfLib();
   const pdfjs = await getPdfJs();
   const pdf = await pdfjs.getDocument({ data: toPlainBytes(bytes), disableWorker: isNode() }).promise;
@@ -221,6 +226,7 @@ export async function compressPdf(bytes, quality = 0.6) {
     const newPage = out.addPage([view.width, view.height]);
     newPage.drawImage(image, { x: 0, y: 0, width: view.width, height: view.height });
     page.cleanup();
+    onProgress?.(i, pdf.numPages);
   }
   return out.save();
 }
@@ -276,7 +282,7 @@ export async function jpgToPdf(images) {
 
 // Renders each page to a JPEG blob. Needs a real canvas, so in Node the
 // tests only check that the document loads and reports its pages.
-export async function pdfToJpg(bytes, scale = 2) {
+export async function pdfToJpg(bytes, scale = 2, onProgress) {
   const pdfjs = await getPdfJs();
   const pdf = await pdfjs.getDocument({ data: toPlainBytes(bytes), disableWorker: isNode() }).promise;
   const canvasFactory = await getCanvasFactory();
@@ -291,6 +297,7 @@ export async function pdfToJpg(bytes, scale = 2) {
     const jpeg = dataUrlToBytes(canvas.toDataURL('image/jpeg', 0.9));
     pages.push({ page: i, blob: new Blob([jpeg], { type: 'image/jpeg' }) });
     page.cleanup();
+    onProgress?.(i, pdf.numPages);
   }
   return pages;
 }

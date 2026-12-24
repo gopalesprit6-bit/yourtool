@@ -134,3 +134,33 @@ await initI18n({ onThemeToggle: toggleTheme });
 buildOfflineBanner();
 watchInstallPrompt();
 registerServiceWorker();
+
+// Ads: controlled by js/site-config.js, which only the repository
+// owner can edit. While ads are off (the default) nothing loads.
+async function initAdsFromConfig() {
+  try {
+    const { SITE_CONFIG } = await import('./site-config.js');
+    const ads = SITE_CONFIG.ads;
+    if (!ads?.enabled) return;
+    const isHome = /(^|\/)(index\.html)?$/.test(location.pathname) && !location.pathname.includes('/tools/');
+    const code = (isHome ? ads.slots.homepage : ads.slots.belowTool) || '';
+    if (!code.trim()) return;
+    const slot = document.createElement('div');
+    slot.className = 'ad-slot';
+    slot.innerHTML = code;
+    const footer = document.querySelector('.site-footer');
+    if (footer) footer.before(slot);
+    else document.body.appendChild(slot);
+    // Scripts pasted via innerHTML do not run; re-create them so the
+    // ad network code the owner pasted actually executes.
+    slot.querySelectorAll('script').forEach((old) => {
+      const script = document.createElement('script');
+      [...old.attributes].forEach((attr) => script.setAttribute(attr.name, attr.value));
+      script.textContent = old.textContent;
+      old.replaceWith(script);
+    });
+  } catch {
+    // Ads are optional; a config problem must never break a tool.
+  }
+}
+initAdsFromConfig();

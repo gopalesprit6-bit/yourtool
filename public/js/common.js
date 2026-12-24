@@ -87,6 +87,9 @@ export function setupDropZone({ zone, input, kinds = ['pdf'], multiple = false, 
         showToast(t('common.fileTooBig', { name: file.name }), 'error');
         continue;
       }
+      if (file.size > 25 * 1024 * 1024) {
+        showToast(`"${file.name}" is a large file (${formatBytes(file.size)}). It will still work, but may take a little while.`);
+      }
       fresh.push(file);
     }
     files = multiple ? [...files, ...fresh] : fresh.slice(0, 1);

@@ -1,75 +1,54 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="manifest" href="../manifest.json">
-  <meta name="theme-color" content="#0f5257">
+<title>Ad settings — YourTool</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="../css/style.css">
 <script>
-  // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in ../js/site.js.
-  try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
-  </script>
-
-<title>Admin sign in — YourTool</title>
-<style>
-  body { font-family: system-ui, sans-serif; background: #f4f4f5; color: #18181b; margin: 0; display: flex; min-height: 100vh; align-items: center; justify-content: center; }
-  .card { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 2rem; width: 320px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
-  h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
-  p { color: #52525b; margin: 0 0 1.25rem; }
-  label { display: block; font-size: .9rem; margin-bottom: 1rem; }
-  input { display: block; width: 100%; box-sizing: border-box; margin-top: .35rem; padding: .55rem .65rem; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; }
-  button { width: 100%; padding: .65rem; border: 0; border-radius: 6px; background: #18181b; color: #fff; font: inherit; cursor: pointer; }
-  button:hover { background: #3f3f46; }
-  .error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; padding: .6rem .75rem; font-size: .9rem; }
-</style>
-<style>
-  /* Dark mode for the admin portal (same theme key as the public site). */
-  [data-theme="dark"] body { background: #101818; color: #e9f1f1; }
-  /* The sign-in card kept its white background in dark mode; the
-     muted paragraph under the heading did the same. */
-  [data-theme="dark"] .card { background: #1a2626; border-color: #33494a; }
-  [data-theme="dark"] p { color: #a9b9b9; }
-  [data-theme="dark"] input { background: #1a2626; color: #e9f1f1; border-color: #33494a; }
-  [data-theme="dark"] .error { background: #3a1d1d; color: #ff9d94; border-color: #5b2a2a; }
-</style>
+  try {
+    var saved = localStorage.getItem('yourtool_theme');
+    document.documentElement.dataset.theme =
+      saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch (e) { document.documentElement.dataset.theme = 'light'; }
+</script>
 </head>
 <body>
-<main class="card">
-  <h1>YourTool admin</h1>
-  <p>Sign in to manage tools and see usage.</p>
-  <form id="login-form">
-    <label>Username
-      <input name="username" autocomplete="username" required>
-    </label>
-    <label>Password
-      <input name="password" type="password" autocomplete="current-password" required>
-    </label>
-    <p id="error" class="error" role="alert" hidden></p>
-    <button type="submit">Sign in</button>
-  </form>
+<main>
+  <h1>Ad settings</h1>
+  <p>There is no admin login — ad settings live in the GitHub repository, as explained below.</p>
+  <p class="lede">YourTool is a static site, so ads are controlled from one
+  settings file in the GitHub repository — not from a login on this page.
+  Only someone with access to the repository can change it, and that is
+  what keeps the settings safe.</p>
+
+  <section class="options">
+    <h2>Current settings</h2>
+    <p id="current">Reading the settings file…</p>
+  </section>
+
+  <section class="how-it-works">
+    <h2>How to turn ads on or off</h2>
+    <ol>
+      <li>Open <a href="https://github.com/gopalesprit6-bit/yourtool/edit/main/public/js/site-config.js">public/js/site-config.js on GitHub</a>.</li>
+      <li>To show ads, set <code>enabled: true</code> and paste your ad
+      network code into the <code>belowTool</code> or <code>homepage</code> slot.</li>
+      <li>Commit the change. The site republishes in a minute or two.</li>
+      <li>To stop ads, set <code>enabled: false</code> and commit again.
+      No ad code loads for any visitor while it is off.</li>
+    </ol>
+    <p>Visitors never need an account, whether ads are on or off.</p>
+  </section>
+  <p><a href="../index.html">Back to YourTool</a></p>
 </main>
-<script>
-  document.getElementById('login-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const errorBox = document.getElementById('error');
-    errorBox.hidden = true;
-    const form = new FormData(event.target);
-    const res = await fetch('/api/admin/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ username: form.get('username'), password: form.get('password') }),
-    });
-    if (res.ok) {
-      window.location.href = '/admin/';
-      return;
-    }
-    const data = await res.json().catch(() => ({}));
-    errorBox.textContent = data.error || 'Sign in failed.';
-    errorBox.hidden = false;
-  });
+<script type="module">
+  import { SITE_CONFIG } from '../js/site-config.js';
+  const ads = SITE_CONFIG.ads;
+  const filled = Object.entries(ads.slots).filter(([, code]) => code.trim());
+  document.getElementById('current').textContent = ads.enabled
+    ? `Ads are ON. ${filled.length} slot(s) have code: ${filled.map(([name]) => name).join(', ') || 'none yet'}. Max ${ads.maxPerPage} per page.`
+    : 'Ads are OFF. No ad code loads on any page.';
 </script>
-<script type="module" src="../js/site.js"></script>
 </body>
 </html>
