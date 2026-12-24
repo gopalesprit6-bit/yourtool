@@ -281,11 +281,22 @@ export async function detectSimpleAd(simple) {
   ];
   for (const [type, name] of candidates) {
     try {
-      const res = await fetch(base + name, { method: 'HEAD' });
+      // cache: 'no-store' so this check always reaches the server:
+      // the poster keeps the same file name when it is replaced, and
+      // a cached HEAD (or a cached image under that name) is exactly
+      // how a replaced poster stayed invisible on some devices.
+      const res = await fetch(base + name, { method: 'HEAD', cache: 'no-store' });
       const kind = res.headers.get('content-type') || '';
       if (res.ok && (kind.startsWith('image/') || kind.startsWith('video/'))) {
+        // Version the media URL from the file's own validators, so a
+        // replaced poster/video is a brand-new URL no browser, app
+        // or service-worker cache can answer with the old file,
+        // while an unchanged file keeps one stable, cacheable URL.
+        const version = [res.headers.get('etag'), res.headers.get('last-modified'),
+          res.headers.get('content-length')].filter(Boolean).join('|')
+          .replace(/[^a-zA-Z0-9]+/g, '');
         return {
-          type, src: base + name, poster: '',
+          type, src: base + name + (version ? `?v=${version}` : ''), poster: '',
           headline: typeof simple?.headline === 'string' ? simple.headline.trim().slice(0,160) : '',
           body: '', cta: '', style: '',
           link: safeUrl(simple?.link),

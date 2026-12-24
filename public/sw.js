@@ -12,6 +12,12 @@
 //     page) is only a fallback.
 //   - Static assets are stale-while-revalidate: instant from cache,
 //     refreshed in the background.
+//   - Ad assets (ads/*) and the ad config scripts are network-first:
+//     a replaced poster keeps the same file name, so serving it
+//     stale-while-revalidate showed the old poster on some devices
+//     even after a hard refresh. Network-first (with cache only as
+//     an offline fallback) makes a replacement appear everywhere
+//     within minutes.
 //
 // Updating: bump VERSION whenever the shell changes. The new worker
 // waits instead of taking over mid-task; site.js shows an "Update
@@ -19,7 +25,7 @@
 // worker skip waiting and the page reload. Old caches are deleted on
 // activation.
 
-const VERSION = 'v14';
+const VERSION = 'v15';
 const SHELL_CACHE = `yourtool-shell-${VERSION}`;
 const RUNTIME_CACHE = `yourtool-runtime-${VERSION}`;
 const OFFLINE_URL = './offline.html';
@@ -90,7 +96,10 @@ self.addEventListener('install', (event) => {
       // Cache each file on its own: one missing file (for example an
       // icon that has not been generated yet) must not fail the whole
       // install and take offline support down with it.
-      Promise.all(CORE.map((url) => cache.add(url).catch(() => {}))),
+      Promise.all(CORE.map((url) =>
+        // cache: 'reload' so a new worker never precaches a stale
+        // HTTP-cached copy of the shell it is meant to replace.
+        cache.add(new Request(url, { cache: 'reload' })).catch(() => {}))),
     ),
   );
   // No skipWaiting here: an update waits for the visitor to accept it
@@ -166,6 +175,32 @@ async function handleAsset(event) {
   return network;
 }
 
+// Network-first for things the owner changes in place under the
+// same name: the ad poster/video and the scripts that configure
+// ads. The network copy is revalidated (cache: 'no-cache') rather
+// than trusted from the HTTP cache, then stored for offline use.
+async function handleFresh(event) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  try {
+    const response = await fetch(event.request, { cache: 'no-cache' });
+    if (response.ok) {
+      await cache.put(event.request, response.clone());
+      trimRuntimeCache(cache);
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(event.request, { ignoreSearch: true });
+    if (cached) return cached;
+    throw new Error('offline and not cached');
+  }
+}
+
+function isFreshPath(pathname) {
+  return pathname.includes('/ads/') ||
+    pathname.endsWith('/js/site-config.js') ||
+    pathname.endsWith('/js/campaigns.js');
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -176,6 +211,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
     event.respondWith(handleNavigation(request));
+  } else if (isFreshPath(url.pathname)) {
+    event.respondWith(handleFresh(event));
   } else {
     event.respondWith(handleAsset(event));
   }
