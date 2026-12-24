@@ -16688,67 +16688,223 @@ function ytHaystack(t) {
   if (m) extra = 'convert ' + m[1] + ' to ' + m[2] + ' ' + m[1] + '2' + m[2] + ' ' +
     m[1] + ' into ' + m[2] + ' change ' + m[1] + ' to ' + m[2];
   for (const tok of [...toks]) for (const s of SEARCH_SYNONYMS[tok] || []) toks.add(s);
-  return { text: convNorm(base + ' ' + extra), toks };
+  return { text: convNorm(base + ' ' + extra), toks,
+    nameToks: convTokens(t.name),
+    aliasToks: new Set(convTokens(SEARCH_ALIASES[t.id] || '')),
+    aliasText: convNorm(SEARCH_ALIASES[t.id] || '') };
 }
-function convLev(a, b) {
-  if (Math.abs(a.length - b.length) > 2) return 99;
-  const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
+// ---- smarter matching: typos, half words, Hinglish, glued words ----
+// Extra words people type, including Hinglish, mapped to tool words.
+Object.assign(SEARCH_SYNONYMS, {
+  img: ['image', 'photo', 'jpg'], pic: ['photo', 'image', 'picture', 'jpg'], pics: ['photo', 'image'],
+  tasveer: ['photo', 'image'], photo2pdf: ['jpg', 'pdf'],
+  chota: ['compressor', 'compress', 'smaller', 'shrink'], chhota: ['compressor', 'compress', 'smaller', 'shrink'],
+  choti: ['compressor', 'compress', 'smaller'], chhoti: ['compressor', 'compress', 'smaller'],
+  small: ['compressor', 'compress', 'smaller', 'resize'], kam: ['compressor', 'compress', 'reduce', 'smaller'],
+  bada: ['resize', 'enlarge', 'bigger'], badi: ['resize', 'enlarge'],
+  jodo: ['merge', 'combine', 'join'], jodna: ['merge', 'combine'], jod: ['merge', 'combine'],
+  kato: ['trim', 'cut', 'crop', 'split'], kaatna: ['trim', 'cut', 'crop'],
+  cut: ['trim', 'crop', 'split'], ghumao: ['rotate', 'turn'], ghuma: ['rotate', 'turn'],
+  kholo: ['opener', 'open', 'unlock', 'reader', 'viewer'], kholna: ['opener', 'open', 'unlock', 'reader'],
+  banao: ['generator', 'make', 'create'], banana: ['generator', 'make'],
+  bana: ['generator', 'make'], hisaab: ['calculator', 'calculate'],
+  hisab: ['calculator', 'calculate'], umar: ['age'], byaj: ['interest'],
+  tankhwah: ['salary'], salary: ['pay', 'income'], hastakshar: ['signature', 'sign'],
+  gaana: ['song', 'music', 'audio'], gana: ['song', 'music'], awaz: ['audio', 'voice', 'sound'],
+  aawaz: ['audio', 'voice'], padhai: ['study', 'education'], marks: ['percentage', 'grade'],
+  size: ['compressor', 'resize', 'compress'], kb: ['compress', 'smaller'], mb: ['compress'],
+  lock: ['protect', 'password'], band: ['lock', 'protect'],
+  nikalo: ['extract', 'remove'], hatao: ['remove', 'delete'],
+  badlo: ['convert', 'change', 'edit'], badalna: ['convert', 'change'],
+  ulta: ['reverse', 'flip'], seedha: ['rotate', 'straighten'],
+  rang: ['color', 'colour'], color: ['colour'], colour: ['color'],
+  samay: ['time'], tareekh: ['date'], tarikh: ['date'],
+  paisa: ['money', 'currency'], rupay: ['rupee', 'money'], rupee: ['money', 'currency'],
+  naukri: ['job', 'resume'], biodata: ['resume', 'cv'],
+  shabd: ['word', 'text'], akshar: ['letter', 'character'],
+  ginti: ['count', 'counter'], ginna: ['count'],
+});
+Object.assign(SEARCH_ALIASES, {
+  'image-compress': (SEARCH_ALIASES['image-compress'] || '') + ' photo size kam chota kb me photo compress karo',
+  protect: (SEARCH_ALIASES.protect || '') + ' pdf lock karo pdf band karo',
+  unlock: (SEARCH_ALIASES.unlock || '') + ' pdf kholo locked pdf kholo',
+  'universal-file-opener': (SEARCH_ALIASES['universal-file-opener'] || '') + ' file kholo koi bhi file kholo',
+  'image-convert': (SEARCH_ALIASES['image-convert'] || '') + ' heic to jpg iphone photo heic photo',
+  'color-picker': (SEARCH_ALIASES['color-picker'] || '') + ' rang picker colour picker rang chuno',
+  'archive-explorer': (SEARCH_ALIASES['archive-explorer'] || '') + ' zip kholo zip file kholo unzip karo',
+});
+const YT_STOP = new Set(['to', 'into', 'the', 'a', 'an', 'online', 'free', 'converter',
+  'convert', 'change', 'make', 'maker', 'tool', 'tools', 'ka', 'ki',
+  'ko', 'ke', 'me', 'mein', 'hai', 'karo', 'karna', 'kar', 'kaise', 'chahiye', 'wala',
+  'wali', 'se', 'par', 'aur', 'bhi', 'please', 'karke', 'dena', 'do', 'app', 'website',
+  'kitab', 'without', 'with', 'for', 'of', 'in', 'on', 'my', 'your', 'i', 'want', 'need']);
+// Consonant skeleton: wrd/word, img/image, excl/excel all line up.
+const ytSkeleton = (s) => s.replace(/(.)\1+/g, '$1').replace(/([bcdfghjklmnpqrstvwxyz])[aeiou]/g, '$1');
+const ytCollapse = (s) => s.replace(/(.)\1+/g, '$1');
+// Damerau-Levenshtein (a swapped pair like "excle" costs 1, not 2).
+function ytEdit(a, b) {
+  if (Math.abs(a.length - b.length) > 3) return 99;
+  const dp = [];
+  for (let i = 0; i <= a.length; i++) dp.push([i]);
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
   for (let i = 1; i <= a.length; i++) {
-    let prev = dp[0]; dp[0] = i;
     for (let j = 1; j <= b.length; j++) {
-      const cur = dp[j];
-      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = cur;
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + 1);
+      }
     }
   }
-  return dp[b.length];
+  return dp[a.length][b.length];
 }
-// Score a tool against a search query. 0 = no match.
+// How well one typed word matches one tool word. 0-100.
+const YT_QCACHE = new Map();
+function ytWordQuality(qt, ht) {
+  const key = qt + '|' + ht;
+  const hit = YT_QCACHE.get(key);
+  if (hit !== undefined) return hit;
+  const val = ytWordQualityRaw(qt, ht);
+  if (YT_QCACHE.size > 60000) YT_QCACHE.clear();
+  YT_QCACHE.set(key, val);
+  return val;
+}
+function ytWordQualityRaw(qt, ht) {
+  if (qt === ht) return 100;
+  if (qt.length < 2 || ht.length < 2) return 0;
+  if (ytCollapse(qt) === ytCollapse(ht)) return 88; // compres / compress
+  if (qt.length >= 3 && ytSkeleton(qt) === ytSkeleton(ht)) return 84; // wrd / word
+  let best = 0;
+  const short = Math.min(qt.length, ht.length), long = Math.max(qt.length, ht.length);
+  if (short >= 3 && (ht.startsWith(qt) || qt.startsWith(ht))) {
+    best = Math.max(best, 52 + Math.round(30 * short / long)); // merg / merge
+  } else if (short >= 4 && (ht.includes(qt) || qt.includes(ht))) {
+    best = Math.max(best, 48);
+  }
+  const limit = long <= 4 ? 1 : long <= 7 ? 2 : 3;
+  const d = ytEdit(qt, ht);
+  if (d <= limit && (qt[0] === ht[0] || d <= 1)) {
+    best = Math.max(best, 82 - 15 * d + (qt[0] === ht[0] ? 6 : 0) - 2 * Math.abs(qt.length - ht.length));
+  }
+  return best;
+}
+// Split glued words people type without spaces: wordtopdf, mergepdf, mergpdf.
+const YT_VOCAB = ['word', 'docx', 'excel', 'xlsx', 'powerpoint', 'pptx', 'pdf', 'jpg',
+  'jpeg', 'png', 'webp', 'image', 'photo', 'video', 'audio', 'mp3', 'mp4', 'merge',
+  'compress', 'split', 'convert', 'converter', 'calculator', 'calc', 'editor', 'edit',
+  'resize', 'rotate', 'password', 'protect', 'unlock', 'sign', 'signature', 'text',
+  'csv', 'json', 'zip', 'qr', 'code', 'age', 'emi', 'loan', 'gst', 'cgpa', 'gpa',
+  'percentage', 'percent', 'resume', 'invoice', 'watermark', 'crop', 'trim', 'to',
+  'into', 'img', 'pic', 'generator', 'counter', 'checker', 'maker', 'viewer', 'reader', 'open',
+  'picker', 'compressor', 'resizer', 'trimmer', 'opener', 'explorer', 'scanner',
+  'recorder', 'player', 'builder', 'creator', 'finder', 'remover', 'rotator', 'cropper'];
+function ytSplitGlued(tok) {
+  if (tok.length < 6 || YT_VOCAB.includes(tok)) return [tok];
+  // Dynamic programming over the vocabulary; a segment may also be a
+  // near-miss (prefix or 1 edit) of a vocab word, at a small penalty.
+  const n = tok.length, best = new Array(n + 1).fill(null);
+  best[0] = { cost: 0, parts: [] };
+  for (let i = 0; i < n; i++) {
+    if (!best[i]) continue;
+    for (const v of YT_VOCAB) {
+      for (const len of [v.length, v.length - 1, v.length + 1]) {
+        if (len < 2 || i + len > n) continue;
+        const seg = tok.slice(i, i + len);
+        const q = ytWordQuality(seg, v);
+        if (q < 74) continue;
+        const cand = { cost: best[i].cost + (100 - q), parts: [...best[i].parts, v] };
+        if (!best[i + len] || cand.cost < best[i + len].cost) best[i + len] = cand;
+      }
+    }
+  }
+  if (best[n] && best[n].parts.length > 1 && best[n].cost <= 52) return best[n].parts;
+  return [tok];
+}
+function ytQueryTokens(query) {
+  const raw = convTokens(String(query).replace(/([a-z])2([a-z])/gi, '$1 to $2'));
+  const out = [];
+  for (const tok of raw) out.push(...ytSplitGlued(tok));
+  return out;
+}
+// Best match of one typed word against a tool: name words count most,
+// then aliases/description, synonyms slightly less than the word itself.
+function ytTokenBest(qt, hay) {
+  let best = 0;
+  const variants = [[qt, 1], ...(SEARCH_SYNONYMS[qt] || []).map((s) => [s, 0.74])];
+  for (const [v, w] of variants) {
+    for (const ht of hay.nameToks) {
+      const q = ytWordQuality(v, ht);
+      if (q) best = Math.max(best, q * 1.6 * w);
+      if (best >= 160) return best;
+    }
+    for (const ht of hay.aliasToks || []) {
+      const q = ytWordQuality(v, ht);
+      if (q) best = Math.max(best, q * 1.45 * w);
+    }
+    for (const ht of hay.toks) {
+      const q = ytWordQuality(v, ht);
+      if (q) best = Math.max(best, q * w);
+    }
+  }
+  return best;
+}
+// Score a tool against a search query. 0 = no plausible match.
+// Partial matches still score (with a penalty) so the hub can show
+// closest tools instead of a dead end.
 function ytSearchScore(query, t) {
   const q = convNorm(query);
   if (!q) return 1;
   const hay = t.__hay || (t.__hay = ytHaystack(t));
   const name = convNorm(t.name);
-  if (name === q) return 1000;
-  if (hay.text.includes(q)) return 800 + (name.includes(q) ? 100 : 0);
-  const stop = new Set(['to', 'into', 'the', 'a', 'an', 'online', 'free', 'converter', 'convert', 'change', 'make', 'maker', 'tool', 'file', 'files']);
-  const qtoks = convTokens(q).filter((x) => !stop.has(x));
-  if (!qtoks.length) return hay.text.includes(q) ? 500 : 0;
-  let score = 0;
+  if (name === q) return 2000;
+  const allToks = ytQueryTokens(query);
+  const qtoks = allToks.filter((x) => !YT_STOP.has(x));
+  if (!qtoks.length) return hay.text.includes(q) ? 400 : 0;
+  let score = 0, matched = 0;
   for (const qt of qtoks) {
-    const variants = [qt, ...(SEARCH_SYNONYMS[qt] || [])];
-    let best = 0;
-    for (const v of variants) {
-      if (hay.toks.has(v)) best = Math.max(best, v === qt ? 100 : 70);
-      else if (v.length >= 3) {
-        for (const ht of hay.toks) {
-          if (ht.startsWith(v) || v.startsWith(ht)) { best = Math.max(best, 45); break; }
-        }
-      }
-    }
-    if (!best && qt.length >= 3) { // typo tolerance
-      const limit = qt.length >= 8 ? 2 : 1;
-      for (const ht of hay.toks) if (convLev(qt, ht) <= limit) { best = 35; break; }
-    }
-    if (!best) return 0; // every meaningful word must match something
-    score += best;
+    const best = ytTokenBest(qt, hay);
+    if (best >= 42) { matched++; score += best; }
+    else score -= 55; // a word we could not place: penalise, do not veto
   }
-  // Conversion phrase "x to y": reward tools named exactly that way.
-  const cm = q.match(/^(.+?) (?:to|into|2) (.+)$/);
-  if (cm) {
-    const from = convTokens(cm[1]).filter((x) => !stop.has(x));
-    const to = convTokens(cm[2]).filter((x) => !stop.has(x));
-    const nameToks = convTokens(name);
-    const has = (arr, tok) => arr.includes(tok) ||
-      (SEARCH_SYNONYMS[tok] || []).some((s) => arr.includes(s));
-    const nm = name.match(/^(.+?) to (.+?)( converter)?$/);
-    const dirFrom = nm ? convTokens(nm[1]) : [], dirTo = nm ? convTokens(nm[2]) : [];
-    if (nm && from.every((x) => has(dirFrom, x)) && to.every((x) => has(dirTo, x))) score += 600;
-    else if (from.every((x) => has(nameToks, x)) && to.every((x) => has(nameToks, x))) score += 200;
-    else if (from.every((x) => has([...hay.toks], x)) && to.every((x) => has([...hay.toks], x))) score += 150;
+  if (!matched) return 0;
+  score += Math.round(120 * matched / qtoks.length); // coverage
+  if (name.includes(q)) score += 420;
+  else if (qtoks.length > 1 && (hay.aliasText || '').includes(qtoks.join(' '))) score += 170;
+  else if (name.startsWith(qtoks[0])) score += qtoks.length > 1 ? 35 : 90;
+  // Query words appearing in the name, in the same order.
+  let pos = 0, ordered = 0;
+  for (const qt of qtoks) {
+    const idx = hay.nameToks.findIndex((ht, i) => i >= pos && ytWordQuality(qt, ht) >= 62);
+    if (idx >= 0) { ordered++; pos = idx + 1; }
   }
-  if (name.startsWith(qtoks[0])) score += 25;
-  return score;
+  if (ordered === qtoks.length && qtoks.length > 1) score += 110;
+  // Conversion direction "x to y" (also x2y / glued): right way round
+  // wins big, reversed tools are pushed down.
+  const cm = allToks.join(' ').match(/^(.+?) (?:to|into|2) (.+)$/);
+  const nm = name.match(/^(.+?) to (.+?)( converter)?$/);
+  if (cm && nm) {
+    const side = (typed, nameSide) => {
+      const tt = typed.split(' ').filter((x) => !YT_STOP.has(x));
+      const nt = convTokens(nameSide);
+      if (!tt.length || !nt.length) return 0;
+      return Math.min(...tt.map((x) => Math.max(0,
+        ...nt.map((y) => Math.max(ytWordQuality(x, y),
+          ...(SEARCH_SYNONYMS[x] || []).map((s) => ytWordQuality(s, y) * 0.85))))));
+    };
+    const fwd = Math.min(side(cm[1], nm[1]), side(cm[2], nm[2]));
+    const rev = Math.min(side(cm[1], nm[2]), side(cm[2], nm[1]));
+    if (fwd >= 55) score += fwd * 4;
+    if (rev >= 55 && rev > fwd) score -= 320;
+  }
+  if (!cm && nm && qtoks.length >= 2) {
+    const sideQ = (typed, nameSide) => Math.max(0, ...convTokens(nameSide).map((y) =>
+      Math.max(ytWordQuality(typed, y),
+        ...(SEARCH_SYNONYMS[typed] || []).map((x) => ytWordQuality(x, y) * 0.85))));
+    const fwd = Math.min(sideQ(qtoks[0], nm[1]), sideQ(qtoks[qtoks.length - 1], nm[2]));
+    if (fwd >= 62) score += 260;
+  }
+  score -= hay.nameToks.length * 3; // prefer the plain tool over variants
+  return Math.max(0, Math.round(score));
 }
 // Wrap text to a width using a measure(text) -> width function.
 function convWrap(text, maxWidth, measure) {
@@ -17128,12 +17284,28 @@ if (grid && pdfGrid && catsBox && search) {
       return;
     }
     // searching: one ranked list, best match first, no dead ends
-    const scored = [...TOOLS, ...pdfCards].filter(inCat)
+    const pool = [...TOOLS, ...pdfCards].filter(inCat);
+    let scored = pool
       .map((t) => ({ t, score: ytSearchScore(q, t) }))
       .filter((x) => x.score > 0)
-      .sort((a, b2) => b2.score - a.score);
+      .sort((a, b2) => b2.score - a.score)
+      .slice(0, 48);
+    // Never a dead end: for a query nothing plausibly matches, show
+    // the most-used tools under a "did you mean" note instead of an
+    // empty page. Weak matches get the same note above the results.
+    let note = '';
+    if (!scored.length) {
+      const popular = ['merge', 'compress', 'image-compress', 'word-to-pdf',
+        'jpg-to-pdf', 'pdf-to-word', 'emi', 'percentage', 'qr-generator',
+        'password', 'ocr', 'universal-file-opener'];
+      scored = popular.map((id) => pool.find((t) => t.id === id))
+        .filter(Boolean).map((t) => ({ t, score: 0 }));
+      note = 'No exact match for \u201c' + q + '\u201d — did you mean one of these popular tools?';
+    } else if (scored[0].score < 260) {
+      note = 'Closest matches — did you mean one of these?';
+    }
     for (const { t } of scored) grid.append(cardFor(t));
-    if (empty) empty.hidden = scored.length > 0;
+    if (empty) { empty.textContent = note; empty.hidden = !note; }
   };
   for (const c of cats) {
     const btn = el('button', { type: 'button', role: 'tab', 'aria-selected': String(c === 'All') }, c);
