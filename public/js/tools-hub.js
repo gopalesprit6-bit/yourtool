@@ -7106,6 +7106,779 @@ const EDITORS = [
 TOOLS.push(...EDITORS);
 for (const t of EDITORS) SLUGS[t.id] = t.page;
 
+// ---------- batch 10 tools ----------
+// __PURE_START__
+const b10Atbash = (s) => String(s).replace(/[a-z]/gi, (c) => {
+  const base = c <= 'Z' ? 65 : 97;
+  return String.fromCharCode(base + 25 - (c.charCodeAt(0) - base));
+});
+const b10Paragraphs = (s) => String(s).split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+const b10Sentences = (s) => (String(s).match(/[^.!?\n]+[.!?]+["')\]]*\s*|[^.!?\n]+$/g) || []).map((x) => x.trim()).filter((x) => /[a-z0-9]/i.test(x));
+function b10Summarize(text, count) {
+  const sents = b10Sentences(text);
+  if (sents.length <= count) return sents;
+  const stop = new Set('the a an and or but of to in on for with as is are was were be been it its this that these those at by from not have has had will would can could should i you he she we they'.split(' '));
+  const freq = {};
+  for (const w of text.toLowerCase().match(/[a-z']+/g) || []) if (!stop.has(w) && w.length > 2) freq[w] = (freq[w] || 0) + 1;
+  const scored = sents.map((s, i) => {
+    const words = s.toLowerCase().match(/[a-z']+/g) || [];
+    let score = words.reduce((a, w) => a + (freq[w] || 0), 0) / Math.max(1, words.length);
+    if (i === 0) score *= 1.25;
+    return { s, i, score };
+  });
+  return scored.sort((a, b) => b.score - a.score).slice(0, count).sort((a, b) => a.i - b.i).map((x) => x.s);
+}
+const b10Telegram = (user, msg) => {
+  const u = String(user).trim().replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '').replace(/\/.*$/, '');
+  if (!/^[A-Za-z0-9_]{5,32}$/.test(u)) return '';
+  return 'https://t.me/' + u + (msg && String(msg).trim() ? '?text=' + encodeURIComponent(String(msg).trim()) : '');
+};
+function b10WordSearch(words, size, rng) {
+  const rand = rng || Math.random;
+  const grid = Array.from({ length: size }, () => Array(size).fill(''));
+  const placed = [], failed = [];
+  const dirs = [[0, 1], [1, 0], [1, 1], [1, -1], [0, -1], [-1, 0]];
+  for (const raw of words) {
+    const w = String(raw).toUpperCase().replace(/[^A-Z]/g, '');
+    if (!w || w.length > size) { if (w) failed.push(w); continue; }
+    let done = false;
+    for (let tries = 0; tries < 200 && !done; tries++) {
+      const [dr, dc] = dirs[Math.floor(rand() * dirs.length)];
+      const r = Math.floor(rand() * size), c = Math.floor(rand() * size);
+      const er = r + dr * (w.length - 1), ec = c + dc * (w.length - 1);
+      if (er < 0 || er >= size || ec < 0 || ec >= size) continue;
+      let ok = true;
+      for (let i = 0; i < w.length; i++) { const cell = grid[r + dr * i][c + dc * i]; if (cell && cell !== w[i]) { ok = false; break; } }
+      if (!ok) continue;
+      for (let i = 0; i < w.length; i++) grid[r + dr * i][c + dc * i] = w[i];
+      placed.push(w); done = true;
+    }
+    if (!done) failed.push(w);
+  }
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++)
+    if (!grid[r][c]) grid[r][c] = letters[Math.floor(rand() * 26)];
+  return { grid: grid.map((row) => row.join(' ')), placed, failed };
+}
+const b10NoteFreq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+const b10MixHex = (hexA, hexB, pctB) => {
+  const pa = [1, 3, 5].map((i) => parseInt(hexA.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(hexB.slice(i, i + 2), 16));
+  const t = Math.max(0, Math.min(100, pctB)) / 100;
+  return '#' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('');
+};
+function b10Brokerage(o) {
+  const buyVal = o.buyPrice * o.qty, sellVal = o.sellPrice * o.qty;
+  const turnover = buyVal + sellVal;
+  const brokerage = Math.min(o.cap > 0 ? o.cap : Infinity, turnover * o.brokeragePct / 100);
+  const stt = (o.intraday ? sellVal : turnover) * o.sttPct / 100;
+  const exchange = turnover * o.exchangePct / 100;
+  const sebi = turnover * 0.0001 / 100;
+  const stamp = buyVal * o.stampPct / 100;
+  const gst = (brokerage + exchange + sebi) * 0.18;
+  const charges = brokerage + stt + exchange + sebi + stamp + gst;
+  const gross = sellVal - buyVal;
+  return { buyVal, sellVal, turnover, brokerage, stt, exchange, sebi, stamp, gst, charges, gross, net: gross - charges };
+}
+const b10StockAverage = (lots) => {
+  let qty = 0, cost = 0;
+  for (const [q, p] of lots) if (q > 0 && p >= 0) { qty += q; cost += q * p; }
+  return { qty, cost, avg: qty ? cost / qty : 0 };
+};
+const b10AdvanceTax = (tax) => [0.15, 0.45, 0.75, 1].map((f, i, a) => ({
+  cumulative: tax * f, instalment: tax * (f - (a[i - 1] || 0)),
+}));
+function b10CapitalGains(o) {
+  const sale = o.sellPrice * o.qty, cost = o.buyPrice * o.qty;
+  const gain = sale - cost - (o.expenses || 0);
+  const taxable = gain > 0 ? Math.max(0, gain - (o.exemption || 0)) : gain;
+  const tax = gain > 0 ? taxable * o.ratePct / 100 : 0;
+  return { sale, cost, gain, taxable, tax, net: gain - tax };
+}
+function b10RentVsBuy(o) {
+  const r = o.loanRate / 1200, n = o.years * 12;
+  const emi = r === 0 ? o.loan / n : o.loan * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
+  let balance = o.loan, interest = 0;
+  for (let m = 0; m < n; m++) { const i = balance * r; interest += i; balance = Math.max(0, balance - (emi - i)); }
+  const homeValue = o.price * Math.pow(1 + o.appreciation / 100, o.years);
+  const buyCost = o.down + o.buyingCosts + emi * n + o.maintenanceYearly * o.years - (homeValue - balance);
+  let rentTotal = 0, rent = o.monthlyRent;
+  for (let y = 0; y < o.years; y++) { rentTotal += rent * 12; rent *= 1 + o.rentHike / 100; }
+  return { emi, interest, balance, homeValue, buyCost, rentTotal, diff: rentTotal - buyCost };
+}
+const b10RentalYield = (price, monthlyRent, yearlyCosts) => {
+  const gross = monthlyRent * 12;
+  return { gross, net: gross - yearlyCosts, grossPct: price ? gross / price * 100 : 0, netPct: price ? (gross - yearlyCosts) / price * 100 : 0, paybackYears: gross - yearlyCosts > 0 ? price / (gross - yearlyCosts) : Infinity };
+};
+const b10Protein = (kg, activity) => ({ low: kg * activity, high: kg * activity * 1.25 });
+function b10Macros(calories, proteinG, fatPct) {
+  const fatG = calories * fatPct / 100 / 9;
+  const carbCal = calories - proteinG * 4 - fatG * 9;
+  return { proteinG, fatG, carbG: Math.max(0, carbCal / 4), carbCal };
+}
+const b10Hreflang = (rows, xDefault) => rows.filter(([l, u]) => l.trim() && u.trim())
+  .map(([l, u]) => '<link rel="alternate" hreflang="' + l.trim() + '" href="' + u.trim() + '" />')
+  .concat(xDefault && xDefault.trim() ? ['<link rel="alternate" hreflang="x-default" href="' + xDefault.trim() + '" />'] : [])
+  .join('\n');
+const b10BreathPhase = (elapsed, pattern) => {
+  const cycle = pattern.reduce((a, b) => a + b, 0);
+  let t = elapsed % cycle;
+  const names = ['Breathe in', 'Hold', 'Breathe out', 'Hold'];
+  for (let i = 0; i < pattern.length; i++) {
+    if (t < pattern[i]) return { name: names[i], remaining: Math.ceil(pattern[i] - t), cycle: Math.floor(elapsed / cycle) + 1 };
+    t -= pattern[i];
+  }
+  return { name: names[0], remaining: pattern[0], cycle: 1 };
+};
+// __PURE_END__
+
+const b10QrTool = (b, fields, build, okMsg) => {
+  const inputs = fields.map(([label, attrs]) => b5Field(b, label, attrs));
+  const out = el('output', {}, 'Fill in the details, then generate your QR code.');
+  const img = el('img', { class: 'preview', alt: 'QR code' }); img.style.maxWidth = '100%';
+  b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+    const payload = build(inputs.map((i) => i.value.trim()));
+    if (!payload) { out.textContent = 'Please check the details above — something needed is missing or not in the right format.'; return; }
+    b8Qr(b, payload, out, img, okMsg);
+  } }, 'Generate QR code'), out, img);
+};
+
+const BATCH10 = [
+  { id: 'label-maker', cat: 'Creator', name: 'Label Maker', desc: 'Design printable name and address labels — a full sheet as PNG.', page: 'label-maker', run: (b) => {
+      const line1 = b5Field(b, 'First line (name)', { type: 'text', value: 'Asha Sharma' });
+      const line2 = b5Field(b, 'Second line', { type: 'text', value: 'Flat 4B, MG Road' });
+      const line3 = b5Field(b, 'Third line', { type: 'text', value: 'Pune 411001 · 98765 43210' });
+      const cols = b5Select(b, 'Labels per row', [['2', '2 per row'], ['3', '3 per row'], ['4', '4 per row']], '3');
+      const rows = b5Select(b, 'Rows on the sheet', [['4', '4 rows'], ['6', '6 rows'], ['8', '8 rows']], '6');
+      const colour = b5Field(b, 'Border colour', { type: 'color', value: '#0f5257' });
+      const canvas = b9CardCanvas(b, 1240, 1754);
+      const draw = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1240, 1754);
+        const C = +cols.value, R = +rows.value, mx = 60, my = 60, gap = 24;
+        const w = (1240 - mx * 2 - gap * (C - 1)) / C, h = (1754 - my * 2 - gap * (R - 1)) / R;
+        for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+          const x = mx + c * (w + gap), y = my + r * (h + gap);
+          ctx.strokeStyle = colour.value; ctx.lineWidth = 4;
+          ctx.strokeRect(x, y, w, h);
+          ctx.fillStyle = '#111111'; ctx.textAlign = 'center';
+          ctx.font = 'bold ' + Math.min(44, w / 9) + 'px sans-serif';
+          ctx.fillText(line1.value, x + w / 2, y + h * 0.38, w - 24);
+          ctx.font = Math.min(34, w / 11) + 'px sans-serif';
+          ctx.fillText(line2.value, x + w / 2, y + h * 0.6, w - 24);
+          ctx.fillText(line3.value, x + w / 2, y + h * 0.8, w - 24);
+        }
+      };
+      b6Listen([line1, line2, line3, cols, rows, colour], draw);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => b9DownloadCanvas(canvas, 'labels-sheet.png') }, 'Download label sheet (PNG)'));
+      draw();
+    } },
+  { id: 'telegram-link-generator', cat: 'Business', name: 'Telegram Link Generator', desc: 'Make a t.me link with a pre-filled message for your channel or shop.', page: 'telegram-link-generator', run: (b) => {
+      const user = b5Field(b, 'Telegram username (without @)', { type: 'text', placeholder: 'e.g. yourshop' });
+      const msg = b8Text(b, 'Pre-filled message (optional)', 'Hello, I want to know more about…', 3);
+      const out = b8Out(b);
+      const render = () => {
+        const link = b10Telegram(user.value, msg.value);
+        out.textContent = link
+          ? 'Your Telegram link:\n' + link + '\n\nShare it on your website, Instagram bio or visiting card. It opens Telegram with your message ready to send.'
+          : 'Enter a valid username: 5–32 letters, numbers or underscores, exactly as it appears in Telegram settings.';
+      };
+      b6Listen([user, msg], render);
+      b.append(copyBtn(() => b10Telegram(user.value, msg.value)));
+      render();
+    } },
+  { id: 'word-search-generator', cat: 'Education', name: 'Word Search Generator', desc: 'Create a printable word search puzzle from your own word list.', page: 'word-search-generator', run: (b) => {
+      const words = b8Text(b, 'Words (one per line or comma separated)', 'APPLE\nBANANA\nMANGO\nORANGE\nGRAPES', 6);
+      words.value = 'APPLE\nBANANA\nMANGO\nORANGE\nGRAPES\nPAPAYA';
+      const size = b5Select(b, 'Grid size', [['10', '10 × 10 (easy)'], ['12', '12 × 12'], ['15', '15 × 15 (hard)']], '12');
+      const out = b8Out(b);
+      const make = () => {
+        const list = words.value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+        if (!list.length) { out.textContent = 'Type at least one word above.'; return; }
+        const res = b10WordSearch(list, +size.value);
+        out.textContent = res.grid.join('\n') + '\n\nFind these words: ' + res.placed.join(', ')
+          + (res.failed.length ? '\nCould not fit (too long or no space): ' + res.failed.join(', ') + ' — try a bigger grid.' : '')
+          + '\n\nWords run across, down, diagonally or backwards. Copy and print, or screenshot the puzzle.';
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: make }, 'Generate puzzle'),
+        copyBtn(() => out.textContent));
+      make();
+    } },
+  { id: 'memory-game', cat: 'Games', name: 'Memory Game', desc: 'Flip the cards and match the pairs in as few moves as you can.', page: 'memory-game', run: (b) => {
+      const level = b5Select(b, 'Difficulty', [['6', 'Easy — 6 pairs'], ['8', 'Medium — 8 pairs'], ['12', 'Hard — 12 pairs']], '8');
+      const board = el('div'); board.style.display = 'flex'; board.style.flexWrap = 'wrap'; board.style.gap = '.5rem'; board.style.marginTop = '.6rem';
+      const out = b8Out(b);
+      let open = [], moves = 0, matched = 0, lock = false, start = 0;
+      const startGame = () => {
+        const symbols = ['🍎', '🚗', '🎸', '⚽', '🌙', '🐶', '🍕', '✈️', '🎲', '🌻', '🚀', '🎁'].slice(0, +level.value);
+        const deck = [...symbols, ...symbols];
+        for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+        board.textContent = ''; open = []; moves = 0; matched = 0; lock = false; start = Date.now();
+        out.textContent = 'Find all ' + symbols.length + ' pairs. Tap two cards at a time.';
+        for (const sym of deck) {
+          const card = el('button', { type: 'button' }, '❓');
+          card.style.fontSize = '1.6rem'; card.style.width = '3.4rem'; card.style.height = '3.4rem';
+          card.dataset.sym = sym;
+          card.onclick = () => {
+            if (lock || card.disabled || open.includes(card)) return;
+            card.textContent = sym; open.push(card);
+            if (open.length < 2) return;
+            moves++;
+            if (open[0].dataset.sym === open[1].dataset.sym) {
+              open.forEach((c) => { c.disabled = true; }); matched++; open = [];
+              out.textContent = matched === symbols.length
+                ? 'You win! All ' + symbols.length + ' pairs in ' + moves + ' moves and ' + Math.round((Date.now() - start) / 1000) + ' seconds. Press New game to play again.'
+                : matched + ' of ' + symbols.length + ' pairs found · ' + moves + ' moves.';
+            } else {
+              lock = true;
+              setTimeout(() => { open.forEach((c) => { c.textContent = '❓'; }); open = []; lock = false; }, 750);
+              out.textContent = matched + ' of ' + symbols.length + ' pairs found · ' + moves + ' moves.';
+            }
+          };
+          board.append(card);
+        }
+      };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: startGame }, 'New game'), board, out);
+      level.addEventListener('change', startGame);
+      startGame();
+    } },
+  { id: 'piano-keyboard', cat: 'Creator', name: 'Piano Keyboard', desc: 'Play a two-octave piano in your browser — tap keys or use your keyboard.', page: 'piano-keyboard', run: (b) => {
+      const out = el('output', {}, 'Tap a key, or play with computer keys A W S E D F T G Y H U J K like a piano row.');
+      const wrap = el('div'); wrap.style.position = 'relative'; wrap.style.display = 'flex'; wrap.style.marginTop = '.6rem'; wrap.style.userSelect = 'none';
+      let ctx = null;
+      const play = (midi, name) => {
+        ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'triangle'; osc.frequency.value = b10NoteFreq(midi);
+        gain.gain.setValueAtTime(0.35, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.4);
+        osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 1.45);
+        out.textContent = 'Playing ' + name + ' (' + Math.round(b10NoteFreq(midi)) + ' Hz).';
+      };
+      const whites = [['C', 60], ['D', 62], ['E', 64], ['F', 65], ['G', 67], ['A', 69], ['B', 71], ['C', 72], ['D', 74], ['E', 76], ['F', 77], ['G', 79], ['A', 81], ['B', 83], ['C', 84]];
+      const blacks = { 0: ['C#', 61], 1: ['D#', 63], 3: ['F#', 66], 4: ['G#', 68], 5: ['A#', 70], 7: ['C#', 73], 8: ['D#', 75], 10: ['F#', 78], 11: ['G#', 80], 12: ['A#', 82] };
+      const keyMap = {};
+      const whiteKeys = 'awsedftgyhujkolp';
+      whites.forEach(([name, midi], i) => {
+        const key = el('button', { type: 'button', 'aria-label': name }, name);
+        key.style.flex = '1'; key.style.height = '9rem'; key.style.background = '#fff'; key.style.color = '#111';
+        key.style.border = '1px solid #999'; key.style.borderRadius = '0 0 6px 6px'; key.style.alignSelf = 'flex-end';
+        key.addEventListener('pointerdown', () => play(midi, name));
+        wrap.append(key);
+        if (whiteKeys[i]) keyMap[whiteKeys[i]] = [midi, name];
+        if (blacks[i]) {
+          const [bn, bm] = blacks[i];
+          const bk = el('button', { type: 'button', 'aria-label': bn }, '');
+          bk.style.position = 'absolute'; bk.style.top = '0'; bk.style.height = '5.6rem'; bk.style.width = '4.2%';
+          bk.style.left = 'calc(' + ((i + 1) / whites.length * 100) + '% - 2.1%)';
+          bk.style.background = '#111'; bk.style.borderRadius = '0 0 5px 5px'; bk.style.zIndex = '2';
+          bk.addEventListener('pointerdown', (e) => { e.stopPropagation(); play(bm, bn); });
+          wrap.append(bk);
+        }
+      });
+      const onKey = (e) => { const hit = keyMap[e.key.toLowerCase()]; if (hit && !e.metaKey && !e.ctrlKey) play(hit[0], hit[1]); };
+      document.addEventListener('keydown', onKey);
+      b.append(wrap, out);
+    } },
+  { id: 'color-mixer', cat: 'Creator', name: 'Colour Mixer', desc: 'Mix two colours in any proportion and copy the resulting hex code.', page: 'color-mixer', run: (b) => {
+      const a = b5Field(b, 'First colour', { type: 'color', value: '#0f5257' });
+      const c2 = b5Field(b, 'Second colour', { type: 'color', value: '#f2c14e' });
+      const pct = b5Field(b, 'Share of second colour (%)', { type: 'range', min: '0', max: '100', value: '50' });
+      const swatch = el('div'); swatch.style.height = '5rem'; swatch.style.borderRadius = '8px'; swatch.style.marginTop = '.6rem'; swatch.style.border = '1px solid currentColor';
+      const out = b8Out(b);
+      const render = () => {
+        const mixed = b10MixHex(a.value, c2.value, +pct.value);
+        swatch.style.background = mixed;
+        const steps = [0, 25, 50, 75, 100].map((p) => p + '%: ' + b10MixHex(a.value, c2.value, p)).join('  ·  ');
+        out.textContent = 'Mixed colour: ' + mixed.toUpperCase() + ' (' + (100 - pct.value) + '% of ' + a.value.toUpperCase() + ' + ' + pct.value + '% of ' + c2.value.toUpperCase() + ')\nBlend steps — ' + steps;
+      };
+      b6Listen([a, c2, pct], render);
+      b.append(swatch, out, copyBtn(() => b10MixHex(a.value, c2.value, +pct.value).toUpperCase()));
+      render();
+    } },
+  { id: 'atbash-cipher', cat: 'Security', name: 'Atbash Cipher', desc: 'Encode or decode Atbash — A becomes Z, B becomes Y, and back again.', page: 'atbash-cipher', run: (b) => b8Transform(b, 'Text', 'Type a message…', b10Atbash) },
+  { id: 'paragraph-counter', cat: 'Text', name: 'Paragraph Counter', desc: 'Count paragraphs, sentences and words per paragraph in your text.', page: 'paragraph-counter', run: (b) => {
+      const t = b8Text(b, 'Your text', 'Paste your essay or article here…', 8);
+      const out = b8Out(b);
+      const render = () => {
+        const paras = b10Paragraphs(t.value);
+        if (!paras.length) { out.textContent = 'Paste text above — paragraphs are separated by a blank line.'; return; }
+        const words = paras.map((p) => (p.match(/\S+/g) || []).length);
+        const totalWords = words.reduce((x, y) => x + y, 0);
+        out.textContent = [
+          'Paragraphs: ' + paras.length,
+          'Words: ' + totalWords + ' (average ' + Math.round(totalWords / paras.length) + ' per paragraph)',
+          'Sentences: ' + b10Sentences(t.value).length,
+          'Longest paragraph: ' + Math.max(...words) + ' words · Shortest: ' + Math.min(...words) + ' words',
+          '', 'Words in each paragraph: ' + words.join(', '),
+        ].join('\n');
+      };
+      t.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'microphone-test', cat: 'Productivity', name: 'Microphone Test', desc: 'Check your mic works and see your voice level live before a call.', page: 'microphone-test', run: (b) => {
+      const out = el('output', {}, 'Press start and allow microphone access when your browser asks. Your voice stays on this device — nothing is recorded or sent anywhere.');
+      const bar = el('div'); bar.style.height = '1.4rem'; bar.style.border = '1px solid currentColor'; bar.style.borderRadius = '6px'; bar.style.marginTop = '.6rem'; bar.style.overflow = 'hidden';
+      const fill = el('div'); fill.style.height = '100%'; fill.style.width = '0%'; fill.style.background = '#2e9e5b'; bar.append(fill);
+      let stream = null, raf = 0;
+      const stop = () => { cancelAnimationFrame(raf); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; fill.style.width = '0%'; };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        stop();
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+          ctx.createMediaStreamSource(stream).connect(analyser);
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          const tick = () => {
+            analyser.getByteTimeDomainData(data);
+            let peak = 0;
+            for (const v of data) peak = Math.max(peak, Math.abs(v - 128) / 128);
+            fill.style.width = Math.min(100, peak * 140) + '%';
+            fill.style.background = peak > 0.85 ? '#d64545' : peak > 0.15 ? '#2e9e5b' : '#e0a800';
+            out.textContent = peak > 0.85 ? 'Very loud — move a little away from the mic to avoid distortion.'
+              : peak > 0.05 ? 'Your microphone is working. Speak normally and watch the level stay in the green.'
+              : 'Listening… speak into your microphone. If the bar never moves, check the mic is not muted.';
+            raf = requestAnimationFrame(tick);
+          };
+          tick();
+        } catch (e) {
+          out.textContent = 'Microphone access was blocked or no microphone was found. Allow access in the browser address bar, check the mic is plugged in and not muted, then try again.';
+        }
+      } }, 'Start microphone test'),
+      el('button', { type: 'button', onclick: () => { stop(); out.textContent = 'Test stopped and microphone released.'; } }, 'Stop'),
+      bar, out);
+    } },
+  { id: 'webcam-test', cat: 'Productivity', name: 'Webcam Test', desc: 'Preview your camera and check resolution before a video call.', page: 'webcam-test', run: (b) => {
+      const video = el('video', { autoplay: '', playsinline: '', muted: '' });
+      video.style.maxWidth = '100%'; video.style.borderRadius = '8px'; video.style.marginTop = '.6rem'; video.style.background = '#111';
+      const out = el('output', {}, 'Press start and allow camera access when your browser asks. The preview stays on this device — nothing is recorded or sent anywhere.');
+      let stream = null;
+      const stop = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        stop();
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          video.srcObject = stream;
+          const track = stream.getVideoTracks()[0];
+          const s = track.getSettings ? track.getSettings() : {};
+          out.textContent = 'Camera is working' + (track.label ? ': ' + track.label : '')
+            + (s.width ? ' · ' + s.width + '×' + s.height + (s.frameRate ? ' at ' + Math.round(s.frameRate) + ' fps' : '') : '')
+            + '. Check your lighting and framing, then press Stop.';
+        } catch (e) {
+          out.textContent = 'Camera access was blocked or no camera was found. Allow access in the browser address bar, close other apps using the camera, then try again.';
+        }
+      } }, 'Start camera test'),
+      el('button', { type: 'button', onclick: () => { stop(); out.textContent = 'Test stopped and camera released.'; } }, 'Stop'),
+      video, out);
+    } },
+  { id: 'tone-generator', cat: 'Creator', name: 'Tone Generator', desc: 'Play a pure tone at any frequency — for speaker and hearing checks.', page: 'tone-generator', run: (b) => {
+      const freq = b5Field(b, 'Frequency (Hz)', { type: 'number', value: '440', min: '20', max: '20000', step: '1' });
+      const wave = b5Select(b, 'Wave shape', [['sine', 'Sine (pure tone)'], ['square', 'Square'], ['triangle', 'Triangle'], ['sawtooth', 'Sawtooth']], 'sine');
+      const vol = b5Field(b, 'Volume (%)', { type: 'range', min: '1', max: '60', value: '20' });
+      const out = el('output', {}, 'Start with a low volume, especially with headphones. Very high frequencies may be inaudible — that is normal for adults.');
+      let ctx = null, osc = null, gain = null;
+      const stop = () => { if (osc) { try { osc.stop(); } catch (e) {} osc = null; } };
+      const presets = el('div');
+      for (const f of [100, 440, 1000, 8000, 15000]) {
+        presets.append(el('button', { type: 'button', onclick: () => { freq.value = String(f); } }, f + ' Hz'), ' ');
+      }
+      b.append(presets, el('button', { class: 'primary', type: 'button', onclick: () => {
+        stop();
+        const f = Math.max(20, Math.min(20000, num(freq.value, 440)));
+        ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+        osc = ctx.createOscillator(); gain = ctx.createGain();
+        osc.type = wave.value; osc.frequency.value = f;
+        gain.gain.value = +vol.value / 100;
+        osc.connect(gain).connect(ctx.destination); osc.start();
+        out.textContent = 'Playing ' + f + ' Hz ' + wave.value + ' wave. Press Stop when done.';
+      } }, 'Play tone'),
+      el('button', { type: 'button', onclick: () => { stop(); out.textContent = 'Tone stopped.'; } }, 'Stop'), out);
+    } },
+  { id: 'battery-status-checker', cat: 'Developer', name: 'Battery Status Checker', desc: 'See this device’s battery level and charging state, if supported.', page: 'battery-status-checker', run: (b) => {
+      const out = b8Out(b);
+      if (!navigator.getBattery) {
+        out.textContent = 'This browser does not expose battery information (Safari and Firefox block it for privacy). Try Chrome or Edge on Android or a laptop. Your device’s own battery icon remains the reliable source.';
+        return;
+      }
+      navigator.getBattery().then((bat) => {
+        const render = () => {
+          const fmt = (s) => !isFinite(s) || s <= 0 ? '—' : Math.floor(s / 3600) + 'h ' + Math.round(s % 3600 / 60) + 'm';
+          out.textContent = [
+            'Battery level: ' + Math.round(bat.level * 100) + '%',
+            'Charging: ' + (bat.charging ? 'Yes, plugged in' : 'No, running on battery'),
+            bat.charging ? 'Estimated time to full: ' + fmt(bat.chargingTime) : 'Estimated time remaining: ' + fmt(bat.dischargingTime),
+            '', 'This updates live while the page is open. Estimates come from your device and can jump around.',
+          ].join('\n');
+        };
+        bat.addEventListener('levelchange', render);
+        bat.addEventListener('chargingchange', render);
+        render();
+      }).catch(() => { out.textContent = 'Battery information could not be read on this device.'; });
+    } },
+  { id: 'device-info-checker', cat: 'Developer', name: 'Device Info Checker', desc: 'Your screen, browser, operating system and hardware details at a glance.', page: 'device-info-checker', run: (b) => {
+      const out = b8Out(b);
+      const ua = navigator.userAgent;
+      const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Unknown';
+      const browser = /Edg\//.test(ua) ? 'Microsoft Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Unknown';
+      const lines = [
+        'Operating system (detected): ' + os,
+        'Browser (detected): ' + browser,
+        'Screen: ' + screen.width + ' × ' + screen.height + ' px · window: ' + innerWidth + ' × ' + innerHeight + ' px',
+        'Pixel ratio: ' + (window.devicePixelRatio || 1) + ' · Colour depth: ' + screen.colorDepth + '-bit',
+        'Touch points: ' + (navigator.maxTouchPoints || 0),
+        'CPU threads reported: ' + (navigator.hardwareConcurrency || 'not reported'),
+        'Device memory reported: ' + (navigator.deviceMemory ? navigator.deviceMemory + ' GB (approximate)' : 'not reported by this browser'),
+        'Language: ' + navigator.language + ' · Time zone: ' + Intl.DateTimeFormat().resolvedOptions().timeZone,
+        'Online: ' + (navigator.onLine ? 'yes' : 'no') + (navigator.connection && navigator.connection.effectiveType ? ' · connection type reported: ' + navigator.connection.effectiveType : ''),
+        '', 'User agent string:', ua,
+        '', 'Detected values are read from your browser and can be spoofed; treat them as a guide, not proof. Nothing here is sent anywhere.',
+      ];
+      out.textContent = lines.join('\n');
+      b.append(copyBtn(() => lines.join('\n')));
+    } },
+  { id: 'sms-qr-code-generator', cat: 'Business', name: 'SMS QR Code Generator', desc: 'A QR code that opens a text message to your number, pre-filled.', page: 'sms-qr-code-generator', run: (b) => b10QrTool(b, [
+      ['Mobile number (with country code)', { type: 'tel', placeholder: 'e.g. +919876543210' }],
+      ['Pre-filled message (optional)', { type: 'text', value: 'Hello, I want to enquire about…' }],
+    ], ([number, message]) => {
+      const n = number.replace(/[\s-]/g, '');
+      if (!/^\+?\d{7,15}$/.test(n)) return '';
+      return 'SMSTO:' + n + ':' + message;
+    }, 'SMS QR code ready — scanning opens the messaging app with your number and message filled in. Test it with your own phone before printing.') },
+  { id: 'phone-qr-code-generator', cat: 'Business', name: 'Phone QR Code Generator', desc: 'A QR code customers scan to call your number instantly.', page: 'phone-qr-code-generator', run: (b) => b10QrTool(b, [
+      ['Phone number (with country code)', { type: 'tel', placeholder: 'e.g. +919876543210' }],
+    ], ([number]) => {
+      const n = number.replace(/[\s-]/g, '');
+      return /^\+?\d{7,15}$/.test(n) ? 'tel:' + n : '';
+    }, 'Phone QR code ready — put it on your shop board, poster or visiting card. Scanning shows your number ready to call; the caller still confirms before dialling.') },
+  { id: 'location-qr-code-generator', cat: 'Business', name: 'Location QR Code Generator', desc: 'A QR code that opens your shop or venue location in maps apps.', page: 'location-qr-code-generator', run: (b) => {
+      const lat = b5Field(b, 'Latitude', { type: 'number', step: 'any', placeholder: 'e.g. 28.6139' });
+      const lng = b5Field(b, 'Longitude', { type: 'number', step: 'any', placeholder: 'e.g. 77.2090' });
+      const label = b5Field(b, 'Place name (optional)', { type: 'text', placeholder: 'e.g. Sharma General Store' });
+      const out = el('output', {}, 'Tip: long-press your location in Google Maps to copy its coordinates, or press “Use my current location” while standing at the place.');
+      const img = el('img', { class: 'preview', alt: 'Location QR code' }); img.style.maxWidth = '100%';
+      b.append(el('button', { type: 'button', onclick: () => {
+        if (!navigator.geolocation) { out.textContent = 'This browser does not support location. Enter coordinates manually.'; return; }
+        out.textContent = 'Finding your location… allow access when asked. It is only filled into the boxes here, never sent anywhere.';
+        navigator.geolocation.getCurrentPosition((pos) => {
+          lat.value = pos.coords.latitude.toFixed(6); lng.value = pos.coords.longitude.toFixed(6);
+          out.textContent = 'Location filled in. Now generate the QR code.';
+        }, () => { out.textContent = 'Location was blocked or unavailable. Enter the coordinates manually instead.'; });
+      } }, 'Use my current location'),
+      el('button', { class: 'primary', type: 'button', onclick: () => {
+        const la = num(lat.value, NaN), lo = num(lng.value, NaN);
+        if (isNaN(la) || isNaN(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) { out.textContent = 'Enter a valid latitude (−90 to 90) and longitude (−180 to 180).'; return; }
+        const payload = 'geo:' + la + ',' + lo + (label.value.trim() ? '?q=' + la + ',' + lo + '(' + encodeURIComponent(label.value.trim()) + ')' : '');
+        b8Qr(b, payload, out, img, 'Location QR code ready — scanning opens the spot in the visitor’s maps app. Print it on invitations, posters or your shop board, and test it first.');
+      } }, 'Generate QR code'), out, img);
+    } },
+  { id: 'hreflang-tag-generator', cat: 'Developer', name: 'Hreflang Tag Generator', desc: 'Build correct hreflang link tags for multilingual pages.', page: 'hreflang-tag-generator', run: (b) => {
+      const rowsBox = el('div');
+      const rows = [];
+      const out = b8Out(b);
+      const render = () => {
+        const tags = b10Hreflang(rows.map(([l, u]) => [l.value, u.value]), xdef.value);
+        out.textContent = tags
+          ? 'Paste these into the <head> of every language version of the page:\n\n' + tags
+          : 'Add at least one language code and its full URL, e.g. en-in and https://example.com/in/page';
+      };
+      const addRow = (lang, url) => {
+        const l = b5Field(rowsBox, 'Language-region code', { type: 'text', value: lang, placeholder: 'e.g. hi-in' });
+        const u = b5Field(rowsBox, 'Full URL for that version', { type: 'url', value: url, placeholder: 'https://…' });
+        rows.push([l, u]); b6Listen([l, u], render);
+      };
+      b.append(rowsBox);
+      const xdef = b5Field(b, 'x-default URL (fallback, optional)', { type: 'url', placeholder: 'https://example.com/page' });
+      xdef.addEventListener('input', render);
+      addRow('en-in', ''); addRow('hi-in', '');
+      b.append(el('button', { type: 'button', onclick: () => addRow('', '') }, 'Add another language'),
+        out, copyBtn(() => b10Hreflang(rows.map(([l, u]) => [l.value, u.value]), xdef.value)));
+      render();
+    } },
+  { id: 'text-summarizer', cat: 'Text', name: 'Text Summarizer', desc: 'Pull the key sentences out of a long article or chapter instantly.', page: 'text-summarizer', run: (b) => {
+      const t = b8Text(b, 'Article or chapter text', 'Paste the long text here…', 9);
+      const count = b5Select(b, 'Summary length', [['3', '3 sentences'], ['5', '5 sentences'], ['8', '8 sentences'], ['12', '12 sentences']], '5');
+      const out = b8Out(b);
+      const render = () => {
+        const sents = b10Sentences(t.value);
+        if (sents.length < 3) { out.textContent = 'Paste a longer passage (at least a few sentences) to summarise.'; return; }
+        const summary = b10Summarize(t.value, +count.value);
+        out.textContent = 'Summary (' + summary.length + ' of ' + sents.length + ' sentences):\n\n' + summary.join(' ')
+          + '\n\nThis is an extractive summary: it picks the original sentences with the most important repeated words. It cannot rewrite or add context, so skim the source before quoting it.';
+      };
+      b6Listen([t, count], render);
+      b.append(out, copyBtn(() => b10Summarize(t.value, +count.value).join(' ')));
+      render();
+    } },
+  { id: 'brokerage-calculator', cat: 'Calculators', name: 'Brokerage Calculator', desc: 'Estimate brokerage, STT, GST and total charges on a share trade in India.', page: 'brokerage-calculator', run: (b) => {
+      const buy = b5Field(b, 'Buy price per share (₹)', { type: 'number', value: '500', min: '0', step: 'any' });
+      const sell = b5Field(b, 'Sell price per share (₹)', { type: 'number', value: '540', min: '0', step: 'any' });
+      const qty = b5Field(b, 'Quantity of shares', { type: 'number', value: '100', min: '1', step: '1' });
+      const kind = b5Select(b, 'Trade type', [['delivery', 'Delivery (CNC)'], ['intraday', 'Intraday (MIS)']], 'delivery');
+      const brok = b5Field(b, 'Brokerage rate (% of turnover)', { type: 'number', value: '0.03', min: '0', step: 'any' });
+      const cap = b5Field(b, 'Brokerage cap per order in ₹ (0 = no cap; discount brokers often cap at ₹20)', { type: 'number', value: '20', min: '0', step: 'any' });
+      const out = b8Out(b);
+      const render = () => {
+        const intraday = kind.value === 'intraday';
+        const r = b10Brokerage({ buyPrice: num(buy.value), sellPrice: num(sell.value), qty: num(qty.value),
+          intraday, brokeragePct: num(brok.value), cap: num(cap.value) * 2,
+          sttPct: intraday ? 0.025 : 0.1, exchangePct: 0.00297, stampPct: intraday ? 0.003 : 0.015 });
+        if (!(r.turnover > 0)) { out.textContent = 'Enter buy price, sell price and quantity.'; return; }
+        const m = (n) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+        out.textContent = [
+          'Buy value: ' + m(r.buyVal) + ' · Sell value: ' + m(r.sellVal) + ' · Turnover: ' + m(r.turnover),
+          'Brokerage: ' + m(r.brokerage),
+          'STT (' + (intraday ? '0.025% on sell side' : '0.1% on both sides') + '): ' + m(r.stt),
+          'Exchange transaction charges: ' + m(r.exchange) + ' · SEBI charges: ' + m(r.sebi),
+          'Stamp duty (buy side): ' + m(r.stamp) + ' · GST 18% on brokerage + exchange + SEBI: ' + m(r.gst),
+          'Total charges: ' + m(r.charges),
+          'Gross profit/loss: ' + m(r.gross) + ' → Net after charges: ' + m(r.net),
+          '', 'Rates shown are the commonly charged NSE equity rates and your broker’s brokerage may differ; DP charges on delivery sales (often around ₹15 per scrip per day) are not included. Check your broker’s contract note for the exact figures. This is an estimate, not investment advice.',
+        ].join('\n');
+      };
+      b6Listen([buy, sell, qty, kind, brok, cap], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'stock-average-calculator', cat: 'Calculators', name: 'Stock Average Calculator', desc: 'Find your average buy price after buying shares at different prices.', page: 'stock-average-calculator', run: (b) => {
+      const lotsBox = el('div'); const lots = [];
+      const cur = b5Field(b, 'Current market price (₹, optional)', { type: 'number', value: '', min: '0', step: 'any' });
+      const out = b8Out(b);
+      const render = () => {
+        const r = b10StockAverage(lots.map(([q, p]) => [num(q.value), num(p.value)]));
+        if (!r.qty) { out.textContent = 'Enter at least one buy: quantity and price per share.'; return; }
+        const lines = ['Total shares: ' + r.qty.toLocaleString('en-IN'),
+          'Total invested: ' + inr(r.cost),
+          'Average buy price: ₹' + r.avg.toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' per share'];
+        const c = num(cur.value);
+        if (c > 0) {
+          const now = c * r.qty, diff = now - r.cost;
+          lines.push('Current value at ₹' + c + ': ' + inr(now),
+            'Profit/loss: ' + (diff >= 0 ? '+' : '−') + inr(Math.abs(diff)) + ' (' + (diff / r.cost * 100).toFixed(2) + '%) before charges and taxes.');
+        }
+        lines.push('', 'Averaging down lowers your average price but increases the money at risk in one stock. This calculator does the maths only — it is not investment advice.');
+        out.textContent = lines.join('\n');
+      };
+      const addLot = (q, p) => {
+        const qf = b5Field(lotsBox, 'Quantity bought', { type: 'number', value: q, min: '0', step: '1' });
+        const pf = b5Field(lotsBox, 'Price per share (₹)', { type: 'number', value: p, min: '0', step: 'any' });
+        lots.push([qf, pf]); b6Listen([qf, pf], render);
+      };
+      b.append(lotsBox);
+      addLot('50', '500'); addLot('50', '420');
+      cur.addEventListener('input', render);
+      b.append(el('button', { type: 'button', onclick: () => { addLot('', ''); render(); } }, 'Add another buy'), out);
+      render();
+    } },
+  { id: 'advance-tax-calculator', cat: 'Calculators', name: 'Advance Tax Calculator', desc: 'Split your estimated yearly tax into the four advance-tax instalments.', page: 'advance-tax-calculator', run: (b) => {
+      const tax = b5Field(b, 'Estimated total tax for the year (₹)', { type: 'number', value: '60000', min: '0', step: 'any' });
+      const tds = b5Field(b, 'TDS / tax already deducted (₹)', { type: 'number', value: '10000', min: '0', step: 'any' });
+      const out = b8Out(b);
+      const render = () => {
+        const due = Math.max(0, num(tax.value) - num(tds.value));
+        if (!(num(tax.value) > 0)) { out.textContent = 'Enter your estimated total tax for the financial year.'; return; }
+        const dates = ['15 June — 15% of the year’s tax', '15 September — 45% cumulative', '15 December — 75% cumulative', '15 March — 100% cumulative'];
+        const rows = b10AdvanceTax(due).map((r, i) =>
+          dates[i] + '\n   Pay this instalment: ' + inr(r.instalment) + ' (total paid by then: ' + inr(r.cumulative) + ')');
+        out.textContent = 'Tax still to pay after TDS: ' + inr(due) + '\n\n' + rows.join('\n')
+          + '\n\nAdvance tax generally applies when your tax after TDS is ₹10,000 or more in a financial year. Paying late or short can attract interest under sections 234B and 234C. Senior citizens without business income are exempt. This is a planning estimate — confirm with the Income Tax portal or a tax professional.';
+      };
+      b6Listen([tax, tds], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'capital-gains-calculator', cat: 'Calculators', name: 'Capital Gains Calculator', desc: 'Estimate tax on profit from selling shares, property or other assets.', page: 'capital-gains-calculator', run: (b) => {
+      const buy = b5Field(b, 'Buy price per unit / total cost (₹)', { type: 'number', value: '100000', min: '0', step: 'any' });
+      const sell = b5Field(b, 'Sell price per unit / total sale value (₹)', { type: 'number', value: '160000', min: '0', step: 'any' });
+      const qty = b5Field(b, 'Quantity (use 1 for property or totals)', { type: 'number', value: '1', min: '1', step: 'any' });
+      const rate = b5Select(b, 'Tax rate that applies to you', [
+        ['12.5', '12.5% — listed equity LTCG above exemption, many other LTCG'],
+        ['20', '20% — equity STCG, some other gains'],
+        ['30', '30% — slab-rate short-term gains (enter your slab below instead if different)'],
+        ['custom', 'Custom rate…']], '12.5');
+      const custom = b5Field(b, 'Custom rate (%)', { type: 'number', value: '15', min: '0', step: 'any' });
+      const exempt = b5Field(b, 'Exemption available (₹, e.g. ₹1,25,000 yearly for listed equity LTCG)', { type: 'number', value: '125000', min: '0', step: 'any' });
+      const expenses = b5Field(b, 'Transfer expenses / brokerage (₹)', { type: 'number', value: '0', min: '0', step: 'any' });
+      const out = b8Out(b);
+      const render = () => {
+        const ratePct = rate.value === 'custom' ? num(custom.value) : num(rate.value);
+        const r = b10CapitalGains({ buyPrice: num(buy.value), sellPrice: num(sell.value), qty: num(qty.value),
+          ratePct, exemption: num(exempt.value), expenses: num(expenses.value) });
+        out.textContent = r.gain <= 0
+          ? 'No capital gain: sale ' + inr(r.sale) + ' minus cost ' + inr(r.cost) + ' gives a loss of ' + inr(-r.gain) + '. Capital losses can often be carried forward if you file your return on time — check the rules for your asset type.'
+          : ['Sale value: ' + inr(r.sale) + ' · Cost: ' + inr(r.cost),
+             'Capital gain: ' + inr(r.gain),
+             'Taxable after exemption: ' + inr(r.taxable),
+             'Estimated tax at ' + ratePct + '%: ' + inr(r.tax) + ' (plus surcharge and cess where applicable)',
+             'Gain after this tax: ' + inr(r.net),
+             '', 'Holding-period rules and rates differ by asset (listed shares, property, gold, crypto at 30% with no loss set-off) and change in Budgets. Pick the rate that applies to you and confirm before filing — this is an estimate, not tax advice.'].join('\n');
+      };
+      b6Listen([buy, sell, qty, rate, custom, exempt, expenses], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'rent-vs-buy-calculator', cat: 'Calculators', name: 'Rent vs Buy Calculator', desc: 'Compare the true cost of renting versus buying a home over the years.', page: 'rent-vs-buy-calculator', run: (b) => {
+      const price = b5Field(b, 'Home price (₹)', { type: 'number', value: '6000000', min: '0', step: 'any' });
+      const down = b5Field(b, 'Down payment (₹)', { type: 'number', value: '1200000', min: '0', step: 'any' });
+      const rate = b5Field(b, 'Home loan interest rate (% per year)', { type: 'number', value: '8.5', min: '0', step: 'any' });
+      const rent = b5Field(b, 'Monthly rent for a similar home (₹)', { type: 'number', value: '18000', min: '0', step: 'any' });
+      const years = b5Field(b, 'Years you will stay', { type: 'number', value: '10', min: '1', max: '30', step: '1' });
+      const appr = b5Field(b, 'Expected home price rise (% per year)', { type: 'number', value: '5', step: 'any' });
+      const hike = b5Field(b, 'Expected rent rise (% per year)', { type: 'number', value: '5', step: 'any' });
+      const out = b8Out(b);
+      const render = () => {
+        const p = num(price.value), d = Math.min(num(down.value), p);
+        if (!(p > 0) || !(num(years.value) > 0)) { out.textContent = 'Enter the home price and how many years you will stay.'; return; }
+        const r = b10RentVsBuy({ price: p, down: d, loan: p - d, loanRate: num(rate.value), monthlyRent: num(rent.value),
+          years: Math.round(num(years.value)), appreciation: num(appr.value), rentHike: num(hike.value),
+          buyingCosts: p * 0.07, maintenanceYearly: p * 0.005 });
+        out.textContent = [
+          'Loan: ' + inr(p - d) + ' · EMI over ' + Math.round(num(years.value)) + ' years: ' + inr(r.emi) + '/month · total interest: ' + inr(r.interest),
+          'Home value after ' + Math.round(num(years.value)) + ' years at your assumed rise: ' + inr(r.homeValue),
+          'Net cost of buying (down payment + ~7% stamp/registration + EMIs + maintenance − home value left): ' + inr(r.buyCost),
+          'Total rent paid over the same period: ' + inr(r.rentTotal),
+          r.diff > 0 ? 'Buying comes out about ' + inr(r.diff) + ' cheaper on these assumptions.'
+                     : 'Renting comes out about ' + inr(-r.diff) + ' cheaper on these assumptions.',
+          '', 'This ignores what the down payment could earn if invested while renting, tax benefits, and the freedom to move. Short stays usually favour renting because stamp duty and registration are sunk costs. Try different appreciation and rent-rise figures to see how sensitive the answer is.',
+        ].join('\n');
+      };
+      b6Listen([price, down, rate, rent, years, appr, hike], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'rental-yield-calculator', cat: 'Calculators', name: 'Rental Yield Calculator', desc: 'Gross and net rental yield on a property, and payback period.', page: 'rental-yield-calculator', run: (b) => {
+      const price = b5Field(b, 'Property price including registration (₹)', { type: 'number', value: '5000000', min: '0', step: 'any' });
+      const rent = b5Field(b, 'Monthly rent expected (₹)', { type: 'number', value: '16000', min: '0', step: 'any' });
+      const costs = b5Field(b, 'Yearly costs: maintenance, tax, insurance, vacancy (₹)', { type: 'number', value: '30000', min: '0', step: 'any' });
+      const out = b8Out(b);
+      const render = () => {
+        if (!(num(price.value) > 0)) { out.textContent = 'Enter the property price.'; return; }
+        const r = b10RentalYield(num(price.value), num(rent.value), num(costs.value));
+        out.textContent = [
+          'Gross rent per year: ' + inr(r.gross) + ' → gross yield ' + r.grossPct.toFixed(2) + '%',
+          'Net rent after yearly costs: ' + inr(r.net) + ' → net yield ' + r.netPct.toFixed(2) + '%',
+          'Rent alone repays the price in about ' + (isFinite(r.paybackYears) ? r.paybackYears.toFixed(1) + ' years' : '— (costs exceed rent)'),
+          '', 'Residential rental yields in Indian metros are often around 3–4% gross. Yield is only part of the return — price appreciation, vacancy months, loan interest and tax on rent matter too. This is a calculation aid, not investment advice.',
+        ].join('\n');
+      };
+      b6Listen([price, rent, costs], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'protein-calculator', cat: 'Calculators', name: 'Protein Calculator', desc: 'How much protein you need daily for your weight and goal.', page: 'protein-calculator', run: (b) => {
+      const weight = b5Field(b, 'Body weight (kg)', { type: 'number', value: '65', min: '20', step: 'any' });
+      const goal = b5Select(b, 'Goal / activity', [
+        ['0.8', 'General health, mostly sedentary (0.8 g/kg)'],
+        ['1.2', 'Active lifestyle / light training (1.2 g/kg)'],
+        ['1.6', 'Building muscle with regular training (1.6 g/kg)'],
+        ['2.0', 'Fat loss while keeping muscle, heavy training (2.0 g/kg)']], '1.6');
+      const out = b8Out(b);
+      const render = () => {
+        if (!(num(weight.value) > 0)) { out.textContent = 'Enter your body weight.'; return; }
+        const r = b10Protein(num(weight.value), num(goal.value));
+        out.textContent = [
+          'Daily protein target: about ' + Math.round(r.low) + '–' + Math.round(r.high) + ' g',
+          'That is roughly ' + Math.round(r.low / 3) + '–' + Math.round(r.high / 3) + ' g in each of three meals.',
+          '', 'Everyday sources: 100 g paneer ≈ 18 g, 1 cup cooked dal ≈ 12–15 g, 2 eggs ≈ 12 g, 250 ml milk ≈ 8 g, 100 g soya chunks (dry) ≈ 52 g, 100 g chicken breast ≈ 31 g. Spread protein across meals and pair it with training and sleep. People with kidney conditions should follow their doctor’s protein advice instead.',
+        ].join('\n');
+      };
+      b6Listen([weight, goal], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'macro-calculator', cat: 'Calculators', name: 'Macro Calculator', desc: 'Split daily calories into protein, fat and carbohydrate grams.', page: 'macro-calculator', run: (b) => {
+      const cal = b5Field(b, 'Daily calories (kcal)', { type: 'number', value: '2200', min: '800', step: 'any' });
+      const weight = b5Field(b, 'Body weight (kg)', { type: 'number', value: '65', min: '20', step: 'any' });
+      const prot = b5Field(b, 'Protein (g per kg body weight)', { type: 'number', value: '1.6', min: '0', step: 'any' });
+      const fat = b5Field(b, 'Fat share of calories (%)', { type: 'number', value: '28', min: '10', max: '60', step: 'any' });
+      const out = b8Out(b);
+      const render = () => {
+        if (!(num(cal.value) > 0)) { out.textContent = 'Enter your daily calorie target. Not sure? Use the Calorie Calculator first.'; return; }
+        const proteinG = num(weight.value) * num(prot.value);
+        const r = b10Macros(num(cal.value), proteinG, num(fat.value));
+        out.textContent = r.carbCal < 0
+          ? 'Protein plus fat already exceed your calories. Lower the protein per kg or the fat share, or raise calories.'
+          : ['Protein: ' + Math.round(r.proteinG) + ' g (' + Math.round(r.proteinG * 4) + ' kcal)',
+             'Fat: ' + Math.round(r.fatG) + ' g (' + Math.round(r.fatG * 9) + ' kcal)',
+             'Carbohydrate: ' + Math.round(r.carbG) + ' g (' + Math.round(r.carbCal) + ' kcal)',
+             '', 'Protein and carbohydrate give about 4 kcal per gram, fat about 9. Treat these as starting targets and adjust by how your weight and energy actually respond over 2–3 weeks.'].join('\n');
+      };
+      b6Listen([cal, weight, prot, fat], render);
+      b.append(out);
+      render();
+    } },
+  { id: 'breathing-exercise-timer', cat: 'Productivity', name: 'Breathing Exercise Timer', desc: 'Guided box breathing and 4-7-8 breathing with a calming timer.', page: 'breathing-exercise-timer', run: (b) => {
+      const pattern = b5Select(b, 'Breathing pattern', [
+        ['4,4,4,4', 'Box breathing — in 4, hold 4, out 4, hold 4'],
+        ['4,7,8,0', '4-7-8 — in 4, hold 7, out 8 (for sleep)'],
+        ['4,0,6,0', 'Slow breathing — in 4, out 6']], '4,4,4,4');
+      const minutes = b5Select(b, 'Session length', [['1', '1 minute'], ['2', '2 minutes'], ['5', '5 minutes'], ['10', '10 minutes']], '2');
+      const circle = el('div', {}, 'Ready');
+      circle.style.width = '9rem'; circle.style.height = '9rem'; circle.style.borderRadius = '50%';
+      circle.style.border = '2px solid currentColor'; circle.style.display = 'flex'; circle.style.alignItems = 'center';
+      circle.style.justifyContent = 'center'; circle.style.margin = '1rem auto'; circle.style.textAlign = 'center';
+      circle.style.transition = 'transform 1s ease';
+      const out = el('output', {}, 'Sit comfortably, breathe through your nose, and follow the circle. Stop if you feel dizzy.');
+      let timer = 0;
+      const stop = () => { clearInterval(timer); timer = 0; circle.style.transform = 'scale(1)'; circle.textContent = 'Ready'; };
+      b.append(circle, el('button', { class: 'primary', type: 'button', onclick: () => {
+        stop();
+        const pat = pattern.value.split(',').map(Number);
+        const total = +minutes.value * 60;
+        const started = Date.now();
+        out.textContent = 'Session started — ' + minutes.value + ' minute(s).';
+        timer = setInterval(() => {
+          const elapsed = (Date.now() - started) / 1000;
+          if (elapsed >= total) { stop(); out.textContent = 'Session complete. Notice how you feel before rushing back.'; return; }
+          const phase = b10BreathPhase(elapsed, pat.filter((x) => x > 0).length === pat.length ? pat : pat.map((x) => x || 0.001));
+          circle.textContent = phase.name + '\n' + phase.remaining;
+          circle.style.transform = phase.name === 'Breathe in' ? 'scale(1.25)' : phase.name === 'Breathe out' ? 'scale(0.9)' : 'scale(1.05)';
+          out.textContent = 'Cycle ' + phase.cycle + ' · ' + Math.max(0, Math.ceil(total - elapsed)) + ' seconds left in the session.';
+        }, 250);
+      } }, 'Start session'),
+      el('button', { type: 'button', onclick: () => { stop(); out.textContent = 'Session stopped.'; } }, 'Stop'), out);
+    } },
+  { id: 'teleprompter', cat: 'Creator', name: 'Teleprompter', desc: 'Auto-scrolling script reader for videos, speeches and reels.', page: 'teleprompter', run: (b) => {
+      const script = b8Text(b, 'Your script', 'Paste the script you want to read on camera…', 6);
+      script.value = 'Welcome back to the channel. Today we are going to learn something useful, step by step, in simple words. Stay till the end, because the last tip is the one most people miss.';
+      const speed = b5Field(b, 'Scroll speed', { type: 'range', min: '1', max: '10', value: '3' });
+      const size = b5Field(b, 'Text size', { type: 'range', min: '20', max: '64', value: '36' });
+      const mirror = b5Select(b, 'Mirror text (for beam-splitter rigs)', [['no', 'Normal'], ['yes', 'Mirrored']], 'no');
+      const stage = el('div');
+      stage.style.height = '55vh'; stage.style.overflow = 'hidden'; stage.style.background = '#000'; stage.style.color = '#fff';
+      stage.style.borderRadius = '10px'; stage.style.padding = '2rem 8%'; stage.style.marginTop = '.6rem'; stage.style.position = 'relative';
+      const text = el('div'); text.style.lineHeight = '1.5'; text.style.fontWeight = '600'; text.style.whiteSpace = 'pre-wrap';
+      stage.append(text);
+      const out = el('output', {}, 'Press Play and read as the text scrolls. Adjust speed so it matches your natural pace.');
+      let raf = 0, y = 0, last = 0;
+      const apply = () => {
+        text.textContent = script.value;
+        text.style.fontSize = size.value + 'px';
+        text.style.transform = (mirror.value === 'yes' ? 'scaleX(-1) ' : '') + 'translateY(' + y + 'px)';
+      };
+      const stop = () => cancelAnimationFrame(raf);
+      b6Listen([script, size, mirror], apply);
+      b.append(stage, el('button', { class: 'primary', type: 'button', onclick: () => {
+        stop(); last = performance.now();
+        const tick = (now) => {
+          y -= (now - last) / 1000 * (+speed.value) * 14; last = now;
+          apply();
+          if (-y < text.scrollHeight) raf = requestAnimationFrame(tick);
+          else out.textContent = 'End of script. Press Restart to read again.';
+        };
+        raf = requestAnimationFrame(tick);
+      } }, 'Play'),
+      el('button', { type: 'button', onclick: stop }, 'Pause'),
+      el('button', { type: 'button', onclick: () => { stop(); y = 0; apply(); } }, 'Restart'), out);
+      apply();
+    } },
+  { id: 'resize-image-to-10kb', cat: 'Images', name: 'Resize Image to 10 KB', desc: 'Shrink a photo or signature under 10 KB for strict form limits.', page: 'resize-image-to-10kb', run: (b) => b4TargetKb(b, 10) },
+  { id: 'resize-image-to-30kb', cat: 'Images', name: 'Resize Image to 30 KB', desc: 'Shrink a photo under 30 KB for exam and job application forms.', page: 'resize-image-to-30kb', run: (b) => b4TargetKb(b, 30) },
+];
+TOOLS.push(...BATCH10);
+for (const t of BATCH10) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {

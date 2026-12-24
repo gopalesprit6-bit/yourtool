@@ -13,6 +13,7 @@ No library code is copied into this repository.
 | SheetJS (xlsx) | 0.18.5 | Apache License 2.0 | Reading and writing XLSX/XLS/ODS spreadsheets | https://sheetjs.com/ |
 | JSZip | 3.10.1 | MIT (elected from its dual MIT/GPL offer) | Reading ZIP archives, EPUB books and PPTX presentations | https://stuk.github.io/jszip/ |
 | marked | 12.0.2 | MIT | Rendering Markdown to HTML | https://marked.js.org/ |
+| qrcode | 1.5.4 | MIT | Drawing QR codes (email, SMS, phone, location, UPI, Wi-Fi, vCard) | https://github.com/soldair/node-qrcode |
 
 EPUB chapter extraction, PPTX slide-text extraction, code syntax colouring,
 CSV/JSON handling, image editing, audio trimming (Web Audio API) and video
