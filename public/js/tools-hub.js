@@ -7879,6 +7879,676 @@ const BATCH10 = [
 TOOLS.push(...BATCH10);
 for (const t of BATCH10) SLUGS[t.id] = t.page;
 
+// ---------- batch 11 tools ----------
+// __PURE_START__
+function b11Headings(html) {
+  const list = [];
+  const re = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+  let m;
+  while ((m = re.exec(String(html))) !== null) {
+    const text = m[2].replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+    list.push({ level: +m[1], text });
+  }
+  const issues = [];
+  const h1s = list.filter((h) => h.level === 1).length;
+  if (!list.length) issues.push('No headings found. Paste page HTML that contains h1–h6 tags.');
+  if (list.length && h1s === 0) issues.push('No H1 found — every page should have exactly one clear H1.');
+  if (h1s > 1) issues.push(h1s + ' H1 headings found — keep one H1 and demote the rest to H2.');
+  for (let i = 1; i < list.length; i++) {
+    if (list[i].level > list[i - 1].level + 1) {
+      issues.push('Heading level jumps from H' + list[i - 1].level + ' to H' + list[i].level + ' at "' + list[i].text.slice(0, 50) + '" — do not skip levels.');
+    }
+  }
+  for (const h of list) {
+    if (!h.text) issues.push('An empty H' + h.level + ' heading was found — remove it or add text.');
+    else if (h.text.length > 100) issues.push('H' + h.level + ' "' + h.text.slice(0, 50) + '…" is over 100 characters — long headings are hard to scan.');
+  }
+  const seen = {};
+  for (const h of list) {
+    const k = h.text.toLowerCase();
+    if (k && seen[k]) issues.push('Duplicate heading text: "' + h.text.slice(0, 60) + '".');
+    seen[k] = true;
+  }
+  return { list, issues };
+}
+function b11Sitemap(xml) {
+  const s = String(xml);
+  const urls = [...s.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].trim());
+  const issues = [];
+  if (!/<urlset[\s>]/i.test(s) && !/<sitemapindex[\s>]/i.test(s)) issues.push('No <urlset> or <sitemapindex> root element found — this does not look like a sitemap.');
+  if (!urls.length) issues.push('No <loc> URLs found.');
+  if (urls.length > 50000) issues.push(urls.length + ' URLs — a single sitemap file may hold at most 50,000; split it and use a sitemap index.');
+  const seen = new Set(); let dup = 0, insecure = 0, relative = 0;
+  for (const u of urls) {
+    if (seen.has(u)) dup++;
+    seen.add(u);
+    if (/^http:\/\//i.test(u)) insecure++;
+    if (!/^https?:\/\//i.test(u)) relative++;
+  }
+  if (dup) issues.push(dup + ' duplicate URL(s) — each URL should appear once.');
+  if (insecure) issues.push(insecure + ' URL(s) use http:// instead of https://.');
+  if (relative) issues.push(relative + ' URL(s) are not absolute — sitemap entries must start with https:// and the full domain.');
+  const lastmods = [...s.matchAll(/<lastmod>\s*([^<]+?)\s*<\/lastmod>/gi)].map((m) => m[1].trim());
+  const badDates = lastmods.filter((d) => isNaN(Date.parse(d)));
+  if (badDates.length) issues.push(badDates.length + ' <lastmod> value(s) are not valid dates, e.g. "' + badDates[0] + '". Use YYYY-MM-DD.');
+  const priorities = [...s.matchAll(/<priority>\s*([^<]+?)\s*<\/priority>/gi)].map((m) => parseFloat(m[1]));
+  const badPri = priorities.filter((p) => isNaN(p) || p < 0 || p > 1);
+  if (badPri.length) issues.push(badPri.length + ' <priority> value(s) fall outside 0.0–1.0.');
+  const isIndex = /<sitemapindex[\s>]/i.test(s);
+  return { count: urls.length, urls, issues, isIndex, lastmodCount: lastmods.length };
+}
+function b11Schema(text) {
+  const s = String(text).trim();
+  const blocks = [];
+  const scriptRe = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = scriptRe.exec(s)) !== null) blocks.push(m[1].trim());
+  if (!blocks.length && s) blocks.push(s);
+  const results = [];
+  for (const block of blocks) {
+    let data;
+    try { data = JSON.parse(block); } catch (e) { results.push({ ok: false, error: e.message }); continue; }
+    const nodes = Array.isArray(data) ? data : (Array.isArray(data['@graph']) ? data['@graph'] : [data]);
+    const warnings = [];
+    if (!Array.isArray(data) && !data['@context']) warnings.push('Missing "@context" — add "https://schema.org".');
+    const types = [];
+    for (const node of nodes) {
+      const t = node && node['@type'];
+      if (!t) { warnings.push('A node has no "@type".'); continue; }
+      types.push(Array.isArray(t) ? t.join('/') : t);
+      const type = Array.isArray(t) ? t[0] : t;
+      const need = { FAQPage: ['mainEntity'], Article: ['headline'], NewsArticle: ['headline'], BlogPosting: ['headline'],
+        Product: ['name'], Recipe: ['name'], Event: ['name', 'startDate'], Organization: ['name'],
+        LocalBusiness: ['name'], Person: ['name'], BreadcrumbList: ['itemListElement'],
+        WebApplication: ['name'], SoftwareApplication: ['name'], VideoObject: ['name', 'uploadDate'],
+        JobPosting: ['title', 'description', 'datePosted'], Course: ['name', 'description'] }[type] || [];
+      for (const k of need) if (node[k] == null) warnings.push(type + ' is missing recommended property "' + k + '".');
+      if (type === 'FAQPage' && Array.isArray(node.mainEntity)) {
+        node.mainEntity.forEach((q, i) => {
+          if (!q || q['@type'] !== 'Question' || !q.name) warnings.push('FAQ item ' + (i + 1) + ' needs "@type": "Question" and a "name".');
+          else if (!q.acceptedAnswer || !q.acceptedAnswer.text) warnings.push('FAQ item ' + (i + 1) + ' is missing acceptedAnswer.text.');
+        });
+      }
+    }
+    results.push({ ok: true, types, warnings });
+  }
+  return results;
+}
+const b11MfReturns = (invested, current, years) => {
+  const gain = current - invested;
+  const absPct = invested > 0 ? gain / invested * 100 : 0;
+  const cagr = invested > 0 && current > 0 && years > 0 ? (Math.pow(current / invested, 1 / years) - 1) * 100 : 0;
+  return { gain, absPct, cagr };
+};
+const b11LeaveEncash = (monthlyBasicDa, days, divisor) => monthlyBasicDa / divisor * days;
+function b11Esi(gross, wageLimit) {
+  const covered = gross <= wageLimit;
+  return { covered, employee: covered ? gross * 0.0075 : 0, employer: covered ? gross * 0.0325 : 0,
+    total: covered ? gross * 0.04 : 0 };
+}
+function b11ProfTax(state, gross, female, february) {
+  if (state === 'mh') {
+    if (female && gross <= 25000) return 0;
+    if (!female && gross <= 7500) return 0;
+    if (!female && gross <= 10000) return 175;
+    return february ? 300 : 200;
+  }
+  if (state === 'ka') return gross >= 25000 ? 200 : 0;
+  if (state === 'wb') {
+    if (gross <= 10000) return 0;
+    if (gross <= 15000) return 110;
+    if (gross <= 25000) return 130;
+    if (gross <= 40000) return 150;
+    return 200;
+  }
+  if (state === 'gj') {
+    if (gross < 6000) return 0;
+    if (gross < 9000) return 80;
+    if (gross < 12000) return 150;
+    return 200;
+  }
+  return 0;
+}
+function b11Depreciation(cost, salvage, life, method, ratePct) {
+  const rows = [];
+  let book = cost;
+  for (let year = 1; year <= life; year++) {
+    let dep;
+    if (method === 'wdv') dep = book * ratePct / 100;
+    else dep = (cost - salvage) / life;
+    if (book - dep < salvage) dep = Math.max(0, book - salvage);
+    book -= dep;
+    rows.push({ year, dep, book });
+    if (book <= salvage) break;
+  }
+  return rows;
+}
+function b11Eoq(demand, orderCost, holdingPerUnit) {
+  const eoq = Math.sqrt(2 * demand * orderCost / holdingPerUnit);
+  const orders = demand / eoq;
+  return { eoq, orders, cycleDays: 365 / orders,
+    orderingCost: orders * orderCost, holdingCost: eoq / 2 * holdingPerUnit,
+    totalCost: orders * orderCost + eoq / 2 * holdingPerUnit };
+}
+function b11Construction(areaSqft, ratePerSqft) {
+  const total = areaSqft * ratePerSqft;
+  return { total, materials: total * 0.60, labour: total * 0.25, fittings: total * 0.10, misc: total * 0.05 };
+}
+function b11Tyre(code) {
+  const m = String(code).trim().toUpperCase().match(/^(\d{3})\/(\d{2})\s*R\s*(\d{2}(?:\.\d)?)$/);
+  if (!m) return null;
+  const width = +m[1], aspect = +m[2], rimIn = +m[3];
+  const sidewall = width * aspect / 100;
+  const diameter = rimIn * 25.4 + 2 * sidewall;
+  const circumference = Math.PI * diameter;
+  return { width, aspect, rimIn, sidewall, diameter, circumference, revPerKm: 1000000 / circumference };
+}
+function b11Trip(o) {
+  const fuelLitres = o.mileage > 0 ? o.distance / o.mileage : 0;
+  const fuel = fuelLitres * o.fuelPrice;
+  const food = o.foodPerDay * o.days * o.people;
+  const stay = o.stayPerNight * o.nights;
+  const total = fuel + o.toll + food + stay + o.other;
+  return { fuelLitres, fuel, food, stay, total, perPerson: o.people > 0 ? total / o.people : total };
+}
+function b11Bp(sys, dia) {
+  if (sys > 180 || dia > 120) return { cat: 'Hypertensive crisis range', note: 'Readings above 180/120 need urgent medical attention, especially with chest pain, breathlessness or vision changes. Recheck after resting quietly for 5 minutes and seek care if it stays this high.' };
+  if (sys >= 140 || dia >= 90) return { cat: 'Stage 2 hypertension range', note: 'This is in the stage 2 range. One reading does not diagnose hypertension — confirm with repeated readings on different days and discuss with a doctor.' };
+  if (sys >= 130 || dia >= 80) return { cat: 'Stage 1 hypertension range', note: 'This is in the stage 1 range. Lifestyle changes and a doctor visit are usually advised; confirm with repeated readings.' };
+  if (sys >= 120 && dia < 80) return { cat: 'Elevated range', note: 'Systolic is slightly raised while diastolic is normal. Salt, weight, exercise, sleep and alcohol habits matter most at this stage.' };
+  if (sys < 90 || dia < 60) return { cat: 'Low range', note: 'Below 90/60 is considered low. It can be normal for some people, but dizziness or fainting should be checked by a doctor.' };
+  return { cat: 'Normal range', note: 'Below 120/80 is the normal range. Keep measuring occasionally — blood pressure changes with age, stress, caffeine and sleep.' };
+}
+function b11Whr(waist, hip, female) {
+  const ratio = hip > 0 ? waist / hip : 0;
+  const limit = female ? 0.85 : 0.90;
+  const risk = ratio >= limit ? 'Above the WHO cut-off — higher central-obesity risk' : 'Within the WHO cut-off';
+  return { ratio, limit, risk };
+}
+function b11TargetCgpa(currentCgpa, doneCredits, target, remainingCredits) {
+  const neededPoints = target * (doneCredits + remainingCredits) - currentCgpa * doneCredits;
+  const needed = remainingCredits > 0 ? neededPoints / remainingCredits : NaN;
+  return { needed, possible: needed <= 10, alreadyThere: needed <= 0 };
+}
+const b11PercentileFromRank = (rank, total) => total > 0 ? (total - rank) / total * 100 : 0;
+function b11ScorePercentile(scores, score) {
+  if (!scores.length) return 0;
+  const below = scores.filter((s) => s < score).length;
+  const equal = scores.filter((s) => s === score).length;
+  return (below + 0.5 * equal) / scores.length * 100;
+}
+function b11Negative(o) {
+  const attempted = o.correct + o.wrong;
+  const score = o.correct * o.marksPer - o.wrong * o.penalty;
+  const max = o.totalQ * o.marksPer;
+  return { attempted, unattempted: Math.max(0, o.totalQ - attempted), score, max,
+    pct: max > 0 ? score / max * 100 : 0,
+    accuracy: attempted > 0 ? o.correct / attempted * 100 : 0,
+    lostToPenalty: o.wrong * o.penalty };
+}
+const b11Pad = (n, w) => String(n).padStart(w || 2, '0');
+function b11ParseTime(t) {
+  const m = String(t).trim().match(/(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/);
+  if (!m) return null;
+  return ((+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3])) * 1000 + (+m[4].padEnd(3, '0'));
+}
+function b11FormatTime(ms, sep) {
+  ms = Math.max(0, Math.round(ms));
+  const h = Math.floor(ms / 3600000), mi = Math.floor(ms % 3600000 / 60000),
+    s = Math.floor(ms % 60000 / 1000), milli = ms % 1000;
+  return b11Pad(h) + ':' + b11Pad(mi) + ':' + b11Pad(s) + sep + b11Pad(milli, 3);
+}
+function b11SrtToVtt(srt) {
+  const body = String(srt).replace(/\r\n?/g, '\n').trim()
+    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+  return 'WEBVTT\n\n' + body + '\n';
+}
+function b11VttToSrt(vtt) {
+  let s = String(vtt).replace(/\r\n?/g, '\n').replace(/^WEBVTT[^\n]*\n/, '').trim();
+  s = s.replace(/^(NOTE|STYLE|REGION)[\s\S]*?(?=\n\n|$)/gm, '').trim();
+  const blocks = s.split(/\n{2,}/).filter(Boolean);
+  const out = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    const ti = lines.findIndex((l) => l.includes('-->'));
+    if (ti === -1) continue;
+    const timing = lines[ti].replace(/(\d{2}:\d{2}:\d{2})\.(\d{3})/g, '$1,$2')
+      .replace(/(\d{2}:\d{2})\.(\d{3})/g, '00:$1,$2').split(/\s+/).slice(0, 3).join(' ');
+    const text = lines.slice(ti + 1).join('\n').replace(/<[^>]+>/g, '');
+    out.push((out.length + 1) + '\n' + timing + '\n' + text);
+  }
+  return out.join('\n\n') + '\n';
+}
+function b11ShiftSrt(srt, shiftSeconds) {
+  return String(srt).replace(/(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})/g,
+    (all, a, b) => b11FormatTime(b11ParseTime(a) + shiftSeconds * 1000, ',') + ' --> ' +
+      b11FormatTime(b11ParseTime(b) + shiftSeconds * 1000, ','));
+}
+function b11Transpose(text, semitones) {
+  const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const flat = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' };
+  const shiftNote = (n) => {
+    const norm = flat[n] || n;
+    const i = notes.indexOf(norm);
+    return i === -1 ? n : notes[((i + semitones) % 12 + 12) % 12];
+  };
+  return String(text).replace(/(?<![A-Za-z])([A-G](?:#|b)?)((?:maj|min|m|dim|aug|sus[24]?|add\d+|\d+|°|ø)*)(?:\/([A-G](?:#|b)?))?(?![a-z])/g,
+    (all, root, suffix, bass) => shiftNote(root) + (suffix || '') + (bass ? '/' + shiftNote(bass) : ''));
+}
+function b11CaptionBreak(text, maxChars) {
+  const paras = String(text).split(/\n{2,}/);
+  return paras.map((p) => {
+    const words = p.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const lines = [];
+    let line = '';
+    for (const w of words) {
+      if (line && (line + ' ' + w).length > maxChars) { lines.push(line); line = w; }
+      else line = line ? line + ' ' + w : w;
+    }
+    if (line) lines.push(line);
+    const cues = [];
+    for (let i = 0; i < lines.length; i += 2) cues.push(lines.slice(i, i + 2).join('\n'));
+    return cues.join('\n\n');
+  }).join('\n\n');
+}
+const b11Emi = (p, annualRate, months) => {
+  const r = annualRate / 1200;
+  return r === 0 ? p / months : p * r * Math.pow(1 + r, months) / (Math.pow(1 + r, months) - 1);
+};
+function b11Loan(p, annualRate, months, feePct) {
+  const emi = b11Emi(p, annualRate, months);
+  const fee = p * feePct / 100;
+  return { emi, totalPaid: emi * months, interest: emi * months - p, fee,
+    totalCost: emi * months + fee };
+}
+function b11GoldLoan(weightG, ratePerGram24k, karat, ltvPct, annualRate, months) {
+  const value = weightG * ratePerGram24k * karat / 24;
+  const eligible = value * ltvPct / 100;
+  const emi = b11Emi(eligible, annualRate, months);
+  return { value, eligible, emi, bulletInterest: eligible * annualRate / 100 * months / 12 };
+}
+const b11SimpleInterest = (p, ratePct, years) => ({ interest: p * ratePct * years / 100, total: p + p * ratePct * years / 100 });
+// __PURE_END__
+
+const b11Num = (b, label, value, step) => b5Field(b, label, { type: 'number', value: String(value), step: step || 'any', min: '0' });
+const b11Calc = (b, fields, render) => { const out = b8Out(b); b6Listen(fields, () => render(out)); render(out); return out; };
+
+const BATCH11 = [
+  { id: 'heading-checker', cat: 'Developer', name: 'Heading Checker (H1–H6)', desc: 'Check a page\'s heading structure for SEO and accessibility problems.', page: 'heading-checker', run: (b) => {
+      const t = b8Text(b, 'Paste page HTML (or just the heading tags)', '<h1>Best Shoes</h1>\n<h2>Running shoes</h2>', 8);
+      t.value = '<h1>Best Running Shoes in India</h1>\n<h2>Top picks for beginners</h2>\n<h3>Budget shoes under ₹3,000</h3>\n<h2>How we tested</h2>\n<h4>Comfort scores</h4>';
+      const out = b8Out(b);
+      const render = () => {
+        const r = b11Headings(t.value);
+        const tree = r.list.map((h) => '  '.repeat(h.level - 1) + 'H' + h.level + '  ' + (h.text || '(empty)')).join('\n');
+        out.textContent = (tree || 'No headings found yet.') + '\n\n' +
+          (r.issues.length ? 'Issues to fix:\n• ' + r.issues.join('\n• ') : '✓ Structure looks good: one H1, no skipped levels, no duplicates.');
+      };
+      t.addEventListener('input', render);
+      b.append(copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'sitemap-validator', cat: 'Developer', name: 'Sitemap Validator', desc: 'Validate sitemap.xml for duplicate, relative and broken URLs.', page: 'sitemap-validator', run: (b) => {
+      const t = b8Text(b, 'Paste your sitemap.xml content', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset>…</urlset>', 8);
+      t.value = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://example.com/</loc><lastmod>2026-12-01</lastmod></url>\n  <url><loc>https://example.com/about</loc></url>\n  <url><loc>https://example.com/about</loc></url>\n</urlset>';
+      const out = b8Out(b);
+      const render = () => {
+        const r = b11Sitemap(t.value);
+        out.textContent = (r.isIndex ? 'Sitemap index' : 'Sitemap') + ': ' + r.count + ' URL(s), ' + r.lastmodCount + ' with lastmod dates.\n\n' +
+          (r.issues.length ? 'Issues to fix:\n• ' + r.issues.join('\n• ') : '✓ No problems found in the checks this tool runs.') +
+          (r.urls.length ? '\n\nFirst URLs:\n' + r.urls.slice(0, 10).join('\n') + (r.urls.length > 10 ? '\n… and ' + (r.urls.length - 10) + ' more' : '') : '');
+      };
+      t.addEventListener('input', render);
+      b.append(copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'schema-markup-validator', cat: 'Developer', name: 'Schema Markup Validator', desc: 'Check JSON-LD structured data for errors and missing properties.', page: 'schema-markup-validator', run: (b) => {
+      const t = b8Text(b, 'Paste JSON-LD (with or without the script tag)', '{"@context":"https://schema.org","@type":"FAQPage",…}', 8);
+      t.value = '{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is delivery free?","acceptedAnswer":{"@type":"Answer","text":"Yes, above ₹499."}}]}';
+      const out = b8Out(b);
+      const render = () => {
+        const results = b11Schema(t.value);
+        out.textContent = results.map((r, i) => r.ok
+          ? 'Block ' + (i + 1) + ': ✓ valid JSON — type(s): ' + (r.types.join(', ') || 'none') +
+            (r.warnings.length ? '\nWarnings:\n• ' + r.warnings.join('\n• ') : '\nNo warnings from the checks this tool runs.')
+          : 'Block ' + (i + 1) + ': ✗ invalid JSON — ' + r.error).join('\n\n') +
+          '\n\nThis checks syntax and common required properties locally. For rich-result eligibility, also test in Google\'s Rich Results Test.';
+      };
+      t.addEventListener('input', render);
+      b.append(copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'mutual-fund-returns-calculator', cat: 'Calculators', name: 'Mutual Fund Returns Calculator', desc: 'Absolute return and CAGR from invested amount, current value and years.', page: 'mutual-fund-returns-calculator', run: (b) => {
+      const inv = b11Num(b, 'Total invested (₹)', 300000);
+      const cur = b11Num(b, 'Current value (₹)', 452000);
+      const yrs = b11Num(b, 'Time held (years)', 4);
+      b11Calc(b, [inv, cur, yrs], (out) => {
+        const r = b11MfReturns(num(inv.value), num(cur.value), num(yrs.value));
+        out.textContent = 'Gain: ' + b6Money(r.gain) + '\nAbsolute return: ' + r.absPct.toFixed(2) + '%\nCAGR (annualised): ' + r.cagr.toFixed(2) + '% per year\n\n' +
+          'CAGR is the fair way to compare funds held for different periods. For monthly SIPs, XIRR is more accurate because each instalment was invested on a different date. Past returns do not guarantee future returns.';
+      });
+    } },
+  { id: 'leave-encashment-calculator', cat: 'Calculators', name: 'Leave Encashment Calculator', desc: 'Value of unused earned leave from basic pay plus DA.', page: 'leave-encashment-calculator', run: (b) => {
+      const pay = b11Num(b, 'Monthly basic pay + DA (₹)', 45000);
+      const days = b11Num(b, 'Unused leave days to encash', 18);
+      const divisor = b5Select(b, 'Divisor your company uses', [['30', '30 (most common)'], ['26', '26 (some companies)']], '30');
+      b11Calc(b, [pay, days, divisor], (out) => {
+        const amt = b11LeaveEncash(num(pay.value), num(days.value), +divisor.value);
+        out.textContent = 'Leave encashment: ' + b6Money(amt) + '\nPer day value: ' + b6Money(num(pay.value) / +divisor.value) +
+          '\n\nFormula: (basic + DA) ÷ ' + divisor.value + ' × leave days. Encashment during service is usually taxable; at retirement, exemption limits apply under income-tax rules — check with your payroll team.';
+      });
+    } },
+  { id: 'esi-calculator', cat: 'Calculators', name: 'ESI Calculator', desc: 'Employee and employer ESI contribution at 0.75% and 3.25%.', page: 'esi-calculator', run: (b) => {
+      const gross = b11Num(b, 'Monthly gross wages (₹)', 18000);
+      const limit = b5Select(b, 'Wage limit', [['21000', '₹21,000 (general)'], ['25000', '₹25,000 (persons with disability)']], '21000');
+      b11Calc(b, [gross, limit], (out) => {
+        const r = b11Esi(num(gross.value), +limit.value);
+        out.textContent = r.covered
+          ? 'Covered under ESI (wages within the limit).\nEmployee contribution (0.75%): ' + b6Money(r.employee) + ' per month\nEmployer contribution (3.25%): ' + b6Money(r.employer) + ' per month\nTotal to ESIC: ' + b6Money(r.total) + ' per month (' + b6Money(r.total * 12) + ' per year)\nTake-home after ESI deduction: ' + b6Money(num(gross.value) - r.employee)
+          : 'Gross wages are above the ₹' + (+limit.value).toLocaleString('en-IN') + ' limit, so ESI contribution is generally not payable for this employee (coverage can continue till the end of the contribution period if wages crossed the limit mid-period).';
+      });
+    } },
+  { id: 'professional-tax-calculator', cat: 'Calculators', name: 'Professional Tax Calculator', desc: 'Monthly professional tax for Maharashtra, Karnataka, West Bengal and Gujarat.', page: 'professional-tax-calculator', run: (b) => {
+      const state = b5Select(b, 'State', [['mh', 'Maharashtra'], ['ka', 'Karnataka'], ['wb', 'West Bengal'], ['gj', 'Gujarat']], 'mh');
+      const gross = b11Num(b, 'Monthly gross salary (₹)', 60000);
+      const female = b5Select(b, 'Employee', [['m', 'Male'], ['f', 'Female (Maharashtra exemption up to ₹25,000)']], 'm');
+      b11Calc(b, [state, gross, female], (out) => {
+        const monthly = b11ProfTax(state.value, num(gross.value), female.value === 'f', false);
+        const feb = b11ProfTax(state.value, num(gross.value), female.value === 'f', true);
+        const yearly = monthly * 11 + feb;
+        out.textContent = 'Professional tax: ' + b6Money(monthly) + ' per month' +
+          (feb !== monthly ? ' (' + b6Money(feb) + ' in February)' : '') +
+          '\nYearly total at this salary: ' + b6Money(yearly) +
+          '\n\nSlabs change by state notification — confirm the current slab with your payroll team before filing. Some states (like Delhi and Haryana) do not levy professional tax.';
+      });
+    } },
+  { id: 'depreciation-calculator', cat: 'Calculators', name: 'Depreciation Calculator', desc: 'Straight-line and written-down-value depreciation, year by year.', page: 'depreciation-calculator', run: (b) => {
+      const cost = b11Num(b, 'Asset cost (₹)', 500000);
+      const salvage = b11Num(b, 'Salvage / scrap value (₹)', 50000);
+      const life = b11Num(b, 'Useful life (years)', 5);
+      const method = b5Select(b, 'Method', [['slm', 'Straight line (equal every year)'], ['wdv', 'Written down value (percentage of book value)']], 'slm');
+      const rate = b11Num(b, 'WDV rate (% per year, only for WDV)', 40);
+      b11Calc(b, [cost, salvage, life, method, rate], (out) => {
+        const rows = b11Depreciation(num(cost.value), num(salvage.value), Math.max(1, Math.round(num(life.value))), method.value, num(rate.value));
+        out.textContent = rows.map((r) => 'Year ' + r.year + ': depreciation ' + b6Money(r.dep) + ' · book value ' + b6Money(r.book)).join('\n') +
+          '\n\nTotal depreciation: ' + b6Money(num(cost.value) - rows[rows.length - 1].book) +
+          '. Income-tax depreciation follows Income-tax Act blocks and rates, which can differ from this book calculation.';
+      });
+    } },
+  { id: 'eoq-calculator', cat: 'Business', name: 'EOQ Calculator', desc: 'Economic order quantity, order cycle and total inventory cost.', page: 'eoq-calculator', run: (b) => {
+      const demand = b11Num(b, 'Annual demand (units)', 12000);
+      const order = b11Num(b, 'Cost per order (₹)', 800);
+      const holding = b11Num(b, 'Holding cost per unit per year (₹)', 24);
+      b11Calc(b, [demand, order, holding], (out) => {
+        const r = b11Eoq(num(demand.value), num(order.value), num(holding.value));
+        out.textContent = 'Economic order quantity: ' + Math.round(r.eoq).toLocaleString('en-IN') + ' units per order\nOrders per year: ' + r.orders.toFixed(1) +
+          '\nOrder every: ' + Math.round(r.cycleDays) + ' days\nAnnual ordering cost: ' + b6Money(r.orderingCost) +
+          '\nAnnual holding cost: ' + b6Money(r.holdingCost) + '\nTotal relevant cost: ' + b6Money(r.totalCost) +
+          '\n\nEOQ balances ordering cost against storage cost. Add safety stock separately for demand or delivery delays.';
+      });
+    } },
+  { id: 'construction-cost-calculator', cat: 'Calculators', name: 'Construction Cost Calculator', desc: 'Estimate home construction cost from built-up area and rate per sq ft.', page: 'construction-cost-calculator', run: (b) => {
+      const area = b11Num(b, 'Built-up area (sq ft)', 1500);
+      const rate = b11Num(b, 'Construction rate (₹ per sq ft)', 2000);
+      b11Calc(b, [area, rate], (out) => {
+        const r = b11Construction(num(area.value), num(rate.value));
+        out.textContent = 'Estimated construction cost: ' + b6Money(r.total) +
+          '\n\nRough split:\n• Materials (~60%): ' + b6Money(r.materials) +
+          '\n• Labour (~25%): ' + b6Money(r.labour) +
+          '\n• Fittings and finishing (~10%): ' + b6Money(r.fittings) +
+          '\n• Miscellaneous (~5%): ' + b6Money(r.misc) +
+          '\n\nRates vary a lot by city and finish level (basic homes often ₹1,600–2,200/sq ft, premium higher). Land, approvals, compound wall and interiors are extra.';
+      });
+    } },
+  { id: 'tyre-size-calculator', cat: 'Calculators', name: 'Tyre Size Calculator', desc: 'Compare two tyre sizes: diameter, circumference and speedometer error.', page: 'tyre-size-calculator', run: (b) => {
+      const a = b5Field(b, 'Current tyre size', { type: 'text', value: '205/55 R16' });
+      const c = b5Field(b, 'New tyre size', { type: 'text', value: '225/45 R17' });
+      b11Calc(b, [a, c], (out) => {
+        const t1 = b11Tyre(a.value), t2 = b11Tyre(c.value);
+        if (!t1 || !t2) { out.textContent = 'Enter sizes like 205/55 R16 — width / sidewall % R rim inches, as printed on the tyre sidewall.'; return; }
+        const diff = (t2.diameter - t1.diameter) / t1.diameter * 100;
+        const speedAt100 = 100 * t2.diameter / t1.diameter;
+        out.textContent = 'Current: diameter ' + t1.diameter.toFixed(1) + ' mm · circumference ' + t1.circumference.toFixed(0) + ' mm · ' + t1.revPerKm.toFixed(0) + ' rev/km' +
+          '\nNew: diameter ' + t2.diameter.toFixed(1) + ' mm · circumference ' + t2.circumference.toFixed(0) + ' mm · ' + t2.revPerKm.toFixed(0) + ' rev/km' +
+          '\nDiameter difference: ' + (diff >= 0 ? '+' : '') + diff.toFixed(2) + '%' +
+          '\nWhen the speedometer shows 100 km/h, actual speed ≈ ' + speedAt100.toFixed(1) + ' km/h.' +
+          '\n\nStaying within about ±3% of the original diameter is the usual guidance. Check load index, speed rating and wheel-arch clearance before changing size.';
+      });
+    } },
+  { id: 'trip-cost-calculator', cat: 'Calculators', name: 'Trip Cost Calculator', desc: 'Fuel, toll, food and stay for a road trip, split per person.', page: 'trip-cost-calculator', run: (b) => {
+      const dist = b11Num(b, 'Total distance, both ways (km)', 800);
+      const mileage = b11Num(b, 'Vehicle mileage (km per litre)', 16);
+      const fuelPrice = b11Num(b, 'Fuel price (₹ per litre)', 105);
+      const toll = b11Num(b, 'Tolls and parking total (₹)', 1200);
+      const days = b11Num(b, 'Trip days', 3);
+      const food = b11Num(b, 'Food per person per day (₹)', 700);
+      const nights = b11Num(b, 'Hotel nights', 2);
+      const stay = b11Num(b, 'Stay per night, whole group (₹)', 2500);
+      const other = b11Num(b, 'Other costs (₹)', 1000);
+      const people = b11Num(b, 'People sharing', 4);
+      b11Calc(b, [dist, mileage, fuelPrice, toll, days, food, nights, stay, other, people], (out) => {
+        const r = b11Trip({ distance: num(dist.value), mileage: num(mileage.value), fuelPrice: num(fuelPrice.value),
+          toll: num(toll.value), days: num(days.value), foodPerDay: num(food.value), nights: num(nights.value),
+          stayPerNight: num(stay.value), other: num(other.value), people: Math.max(1, num(people.value)) });
+        out.textContent = 'Fuel: ' + r.fuelLitres.toFixed(1) + ' litres = ' + b6Money(r.fuel) +
+          '\nFood: ' + b6Money(r.food) + ' · Stay: ' + b6Money(r.stay) +
+          '\nTotal trip cost: ' + b6Money(r.total) + '\nPer person: ' + b6Money(r.perPerson) +
+          '\n\nAdd a buffer for detours, AC mileage drop and price changes on the way.';
+      });
+    } },
+  { id: 'blood-pressure-checker', cat: 'Calculators', name: 'Blood Pressure Checker', desc: 'See which category your systolic/diastolic reading falls into.', page: 'blood-pressure-checker', run: (b) => {
+      const sys = b11Num(b, 'Systolic — top number (mmHg)', 118);
+      const dia = b11Num(b, 'Diastolic — bottom number (mmHg)', 76);
+      b11Calc(b, [sys, dia], (out) => {
+        const r = b11Bp(num(sys.value), num(dia.value));
+        out.textContent = num(sys.value) + '/' + num(dia.value) + ' mmHg — ' + r.cat + '\n\n' + r.note +
+          '\n\nCategories follow the ACC/AHA ranges. This tool only labels a reading; it does not diagnose or treat anything. Measure seated, rested, with the cuff at heart level.';
+      });
+    } },
+  { id: 'waist-hip-ratio-calculator', cat: 'Calculators', name: 'Waist–Hip Ratio Calculator', desc: 'Waist-to-hip ratio with WHO cut-offs for central obesity risk.', page: 'waist-hip-ratio-calculator', run: (b) => {
+      const waist = b11Num(b, 'Waist circumference (cm)', 86);
+      const hip = b11Num(b, 'Hip circumference (cm)', 98);
+      const sex = b5Select(b, 'Sex', [['m', 'Male'], ['f', 'Female']], 'm');
+      b11Calc(b, [waist, hip, sex], (out) => {
+        const r = b11Whr(num(waist.value), num(hip.value), sex.value === 'f');
+        out.textContent = 'Waist–hip ratio: ' + r.ratio.toFixed(2) + '\nWHO cut-off for ' + (sex.value === 'f' ? 'women' : 'men') + ': ' + r.limit.toFixed(2) +
+          '\n' + r.risk + '.\n\nMeasure the waist at the navel level and hips at the widest point, tape snug but not tight. Ratio complements BMI because it shows where fat is stored.';
+      });
+    } },
+  { id: 'meditation-timer', cat: 'Productivity', name: 'Meditation Timer', desc: 'A calm countdown with a gentle bell at the start and end.', page: 'meditation-timer', run: (b) => {
+      const mins = b5Select(b, 'Session length', [['5', '5 minutes'], ['10', '10 minutes'], ['15', '15 minutes'], ['20', '20 minutes'], ['30', '30 minutes'], ['45', '45 minutes'], ['60', '60 minutes']], '10');
+      const bellEvery = b5Select(b, 'Interval bell', [['0', 'No interval bell'], ['5', 'Every 5 minutes'], ['10', 'Every 10 minutes']], '0');
+      const out = b8Out(b);
+      let timer = null, remaining = 0, audio = null;
+      const bell = () => {
+        try {
+          audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+          const o = audio.createOscillator(), g = audio.createGain();
+          o.frequency.value = 528; o.type = 'sine';
+          g.gain.setValueAtTime(0.25, audio.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 2.5);
+          o.connect(g); g.connect(audio.destination);
+          o.start(); o.stop(audio.currentTime + 2.5);
+        } catch (e) { /* sound is optional */ }
+      };
+      const show = () => { out.textContent = 'Time remaining: ' + b11Pad(Math.floor(remaining / 60)) + ':' + b11Pad(remaining % 60) + '\nSit comfortably, breathe naturally, and return attention to the breath when the mind wanders.'; };
+      const stop = () => { if (timer) clearInterval(timer); timer = null; };
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => {
+          stop(); remaining = +mins.value * 60; bell(); show();
+          timer = setInterval(() => {
+            remaining--;
+            if (+bellEvery.value && remaining > 0 && remaining % (+bellEvery.value * 60) === 0) bell();
+            if (remaining <= 0) { stop(); remaining = 0; bell(); out.textContent = 'Session complete. Open your eyes slowly. 🙏'; return; }
+            show();
+          }, 1000);
+        } }, 'Start meditation'),
+        el('button', { type: 'button', onclick: () => { stop(); out.textContent = 'Paused. Press Start to begin a fresh session.'; } }, 'Stop'), out);
+      out.textContent = 'Choose a length and press Start. A soft bell marks the beginning and the end — keep this tab open.';
+    } },
+  { id: 'target-cgpa-calculator', cat: 'Education', name: 'Target CGPA Calculator', desc: 'Find the SGPA you need in remaining semesters to hit a target CGPA.', page: 'target-cgpa-calculator', run: (b) => {
+      const cur = b11Num(b, 'Current CGPA (out of 10)', 7.8);
+      const done = b11Num(b, 'Credits completed so far', 80);
+      const target = b11Num(b, 'Target CGPA', 8.5);
+      const left = b11Num(b, 'Credits remaining', 80);
+      b11Calc(b, [cur, done, target, left], (out) => {
+        const r = b11TargetCgpa(num(cur.value), num(done.value), num(target.value), num(left.value));
+        out.textContent = r.alreadyThere
+          ? 'You are already at or above the target even before the remaining credits — maintain your current pace to stay there.'
+          : 'You need an average SGPA of ' + r.needed.toFixed(2) + ' across the remaining ' + num(left.value) + ' credits.\n' +
+            (r.possible ? 'That is achievable — plan subject-wise: protect high-credit subjects first, since they move the CGPA most.'
+              : 'That is above 10, so the target is not reachable in the remaining credits. The highest CGPA still possible is ' +
+                ((num(cur.value) * num(done.value) + 10 * num(left.value)) / (num(done.value) + num(left.value))).toFixed(2) + '.');
+      });
+    } },
+  { id: 'percentile-calculator', cat: 'Education', name: 'Percentile Calculator', desc: 'Percentile from rank, or from your score against a list of scores.', page: 'percentile-calculator', run: (b) => {
+      const rank = b11Num(b, 'Your rank', 450);
+      const total = b11Num(b, 'Total candidates', 100000);
+      const score = b11Num(b, 'Your score (for list mode)', 72);
+      const list = b8Text(b, 'Score list, comma or space separated (optional)', '55, 61, 72, 80, 72, 90', 3);
+      list.value = '42, 55, 61, 66, 72, 72, 78, 80, 85, 90';
+      b11Calc(b, [rank, total, score, list], (out) => {
+        const scores = (list.value.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+        out.textContent = 'From rank: ' + b11PercentileFromRank(num(rank.value), num(total.value)).toFixed(2) + ' percentile' +
+          ' (rank ' + num(rank.value).toLocaleString('en-IN') + ' of ' + num(total.value).toLocaleString('en-IN') + ')\n' +
+          (scores.length ? 'From score list: ' + b11ScorePercentile(scores, num(score.value)).toFixed(1) + ' percentile among ' + scores.length + ' scores' : '') +
+          '\n\nPercentile is not percentage: 99 percentile means you scored better than about 99% of candidates. Exams like CAT normalise scores across shifts, so official percentiles can differ slightly.';
+      });
+    } },
+  { id: 'negative-marking-calculator', cat: 'Education', name: 'Negative Marking Calculator', desc: 'Final score with negative marking for JEE, NEET, SSC and similar exams.', page: 'negative-marking-calculator', run: (b) => {
+      const totalQ = b11Num(b, 'Total questions', 100);
+      const correct = b11Num(b, 'Correct answers', 62);
+      const wrong = b11Num(b, 'Wrong answers', 18);
+      const marks = b11Num(b, 'Marks per correct answer', 4);
+      const penalty = b11Num(b, 'Negative marks per wrong answer', 1);
+      b11Calc(b, [totalQ, correct, wrong, marks, penalty], (out) => {
+        const r = b11Negative({ totalQ: num(totalQ.value), correct: num(correct.value), wrong: num(wrong.value),
+          marksPer: num(marks.value), penalty: num(penalty.value) });
+        out.textContent = 'Final score: ' + r.score + ' / ' + r.max + ' (' + r.pct.toFixed(1) + '%)' +
+          '\nAttempted: ' + r.attempted + ' · Unattempted: ' + r.unattempted +
+          '\nAccuracy: ' + r.accuracy.toFixed(1) + '% of attempted' +
+          '\nMarks lost to negative marking: ' + r.lostToPenalty +
+          '\n\nGuessing is worth it only when you can eliminate options: with +' + num(marks.value) + '/−' + num(penalty.value) +
+          ', a blind guess among 4 options breaks even only if your chance of being right beats ' +
+          (num(penalty.value) / (num(marks.value) + num(penalty.value)) * 100).toFixed(0) + '%.';
+      });
+    } },
+  { id: 'srt-to-vtt-converter', cat: 'Creator', name: 'SRT to VTT Converter', desc: 'Convert SubRip subtitles to WebVTT for HTML5 video players.', page: 'srt-to-vtt-converter', run: (b) => {
+      const t = b8Text(b, 'Paste SRT subtitles', '1\n00:00:01,000 --> 00:00:04,000\nHello world', 8);
+      t.value = '1\n00:00:01,000 --> 00:00:04,500\nWelcome to the channel.\n\n2\n00:00:05,000 --> 00:00:08,000\nToday we learn subtitles.';
+      const out = b8Out(b);
+      const render = () => { out.textContent = t.value.trim() ? b11SrtToVtt(t.value) : 'Paste SRT content above.'; };
+      t.addEventListener('input', render);
+      b.append(copyBtn(() => b11SrtToVtt(t.value)),
+        el('button', { type: 'button', onclick: () => download(new Blob([b11SrtToVtt(t.value)], { type: 'text/vtt;charset=utf-8' }), 'subtitles.vtt') }, 'Download .vtt file'));
+      render();
+    } },
+  { id: 'vtt-to-srt-converter', cat: 'Creator', name: 'VTT to SRT Converter', desc: 'Convert WebVTT subtitles to SRT for editors and uploads.', page: 'vtt-to-srt-converter', run: (b) => {
+      const t = b8Text(b, 'Paste WebVTT subtitles', 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nHello world', 8);
+      t.value = 'WEBVTT\n\n00:00:01.000 --> 00:00:04.500\nWelcome to the channel.\n\n00:00:05.000 --> 00:00:08.000\nToday we learn subtitles.';
+      const out = b8Out(b);
+      const render = () => { out.textContent = t.value.trim() ? b11VttToSrt(t.value) : 'Paste VTT content above.'; };
+      t.addEventListener('input', render);
+      b.append(copyBtn(() => b11VttToSrt(t.value)),
+        el('button', { type: 'button', onclick: () => download(new Blob([b11VttToSrt(t.value)], { type: 'text/plain;charset=utf-8' }), 'subtitles.srt') }, 'Download .srt file'));
+      render();
+    } },
+  { id: 'subtitle-shifter', cat: 'Creator', name: 'Subtitle Shifter', desc: 'Shift SRT subtitle timing forward or backward by seconds.', page: 'subtitle-shifter', run: (b) => {
+      const t = b8Text(b, 'Paste SRT subtitles', '1\n00:00:01,000 --> 00:00:04,000\nHello world', 8);
+      t.value = '1\n00:00:10,000 --> 00:00:13,500\nThis line appears ten seconds in.';
+      const shift = b5Field(b, 'Shift by seconds (negative = earlier, e.g. -2.5)', { type: 'number', value: '2.5', step: '0.1' });
+      const out = b8Out(b);
+      const render = () => { out.textContent = b11ShiftSrt(t.value, num(shift.value)); };
+      b6Listen([t, shift], render);
+      b.append(copyBtn(() => b11ShiftSrt(t.value, num(shift.value))),
+        el('button', { type: 'button', onclick: () => download(new Blob([b11ShiftSrt(t.value, num(shift.value))], { type: 'text/plain;charset=utf-8' }), 'subtitles-shifted.srt') }, 'Download shifted .srt'));
+      render();
+    } },
+  { id: 'chord-transposer', cat: 'Creator', name: 'Chord Transposer', desc: 'Transpose song chords up or down by semitones, instantly.', page: 'chord-transposer', run: (b) => {
+      const t = b8Text(b, 'Chords or chord sheet (chords in capitals work best)', 'C  Am  F  G', 6);
+      t.value = 'C          Am\nTum hi ho, ab tum hi ho\nF          G\nZindagi ab tum hi ho';
+      const semis = b5Select(b, 'Transpose by', [['-6', '−6 semitones'], ['-5', '−5'], ['-4', '−4'], ['-3', '−3'], ['-2', '−2 (whole step down)'], ['-1', '−1'], ['1', '+1'], ['2', '+2 (whole step up)'], ['3', '+3'], ['4', '+4'], ['5', '+5'], ['6', '+6 (tritone)']], '2');
+      const out = b8Out(b);
+      const render = () => { out.textContent = b11Transpose(t.value, +semis.value); };
+      b6Listen([t, semis], render);
+      b.append(copyBtn(() => b11Transpose(t.value, +semis.value)));
+      render();
+    } },
+  { id: 'caption-line-breaker', cat: 'Creator', name: 'Caption Line Breaker', desc: 'Break captions into short readable lines for Reels and Shorts.', page: 'caption-line-breaker', run: (b) => {
+      const t = b8Text(b, 'Caption text (blank line = new caption)', 'Type the words you want on screen…', 6);
+      t.value = 'This one small habit changed my mornings completely and it takes only five minutes every single day.';
+      const width = b5Select(b, 'Characters per line', [['24', '24 (big bold Shorts text)'], ['32', '32 (Reels / Shorts)'], ['42', '42 (standard subtitles)']], '32');
+      const out = b8Out(b);
+      const render = () => { out.textContent = b11CaptionBreak(t.value, +width.value); };
+      b6Listen([t, width], render);
+      b.append(copyBtn(() => b11CaptionBreak(t.value, +width.value)));
+      render();
+    } },
+  { id: 'resize-image-to-200kb', cat: 'Images', name: 'Resize Image to 200 KB', desc: 'Shrink a photo under 200 KB for forms and uploads.', page: 'resize-image-to-200kb', run: (b) => b4TargetKb(b, 200) },
+  { id: 'resize-image-to-500kb', cat: 'Images', name: 'Resize Image to 500 KB', desc: 'Compress a photo under 500 KB while keeping it clear.', page: 'resize-image-to-500kb', run: (b) => b4TargetKb(b, 500) },
+  { id: 'resize-image-to-1mb', cat: 'Images', name: 'Resize Image to 1 MB', desc: 'Bring a large photo under 1 MB (1,024 KB) for email and portals.', page: 'resize-image-to-1mb', run: (b) => b4TargetKb(b, 1024) },
+  { id: 'personal-loan-emi-calculator', cat: 'Calculators', name: 'Personal Loan EMI Calculator', desc: 'EMI, total interest and processing-fee cost of a personal loan.', page: 'personal-loan-emi-calculator', run: (b) => {
+      const p = b11Num(b, 'Loan amount (₹)', 300000);
+      const rate = b11Num(b, 'Interest rate (% per year)', 13);
+      const months = b11Num(b, 'Tenure (months)', 36);
+      const fee = b11Num(b, 'Processing fee (% of loan)', 2);
+      b11Calc(b, [p, rate, months, fee], (out) => {
+        const r = b11Loan(num(p.value), num(rate.value), Math.max(1, num(months.value)), num(fee.value));
+        out.textContent = 'Monthly EMI: ' + b6Money(r.emi) +
+          '\nTotal interest: ' + b6Money(r.interest) +
+          '\nProcessing fee: ' + b6Money(r.fee) + ' (plus GST on the fee)' +
+          '\nTotal cost of the loan: ' + b6Money(r.totalCost) +
+          '\n\nPersonal loans are unsecured, so rates are higher than home or gold loans. Compare the total cost, not just the EMI — a longer tenure lowers the EMI but raises total interest.';
+      });
+    } },
+  { id: 'gold-loan-calculator', cat: 'Calculators', name: 'Gold Loan Calculator', desc: 'Eligible gold loan amount from weight, purity and LTV, with EMI.', page: 'gold-loan-calculator', run: (b) => {
+      const weight = b11Num(b, 'Gold weight (grams)', 20);
+      const rateG = b11Num(b, 'Today\'s 24K gold rate (₹ per gram)', 7800);
+      const karat = b5Select(b, 'Purity', [['22', '22 karat (most jewellery)'], ['24', '24 karat'], ['18', '18 karat'], ['14', '14 karat']], '22');
+      const ltv = b11Num(b, 'Loan-to-value the lender offers (%)', 75);
+      const rate = b11Num(b, 'Interest rate (% per year)', 11);
+      const months = b11Num(b, 'Tenure (months)', 12);
+      b11Calc(b, [weight, rateG, karat, ltv, rate, months], (out) => {
+        const r = b11GoldLoan(num(weight.value), num(rateG.value), +karat.value, num(ltv.value), num(rate.value), Math.max(1, num(months.value)));
+        out.textContent = 'Gold value at entered rate: ' + b6Money(r.value) +
+          '\nEligible loan at ' + num(ltv.value) + '% LTV: ' + b6Money(r.eligible) +
+          '\nEMI option: ' + b6Money(r.emi) + ' per month' +
+          '\nBullet repayment interest for the full tenure: ' + b6Money(r.bulletInterest) + ' (pay interest + principal at the end)' +
+          '\n\nEnter today\'s rate from your jeweller or bank. Stones and making charges are not counted in gold value, and lenders cap LTV by RBI rules.';
+      });
+    } },
+  { id: 'simple-interest-calculator', cat: 'Calculators', name: 'Simple Interest Calculator', desc: 'Simple interest and maturity amount for loans and deposits.', page: 'simple-interest-calculator', run: (b) => {
+      const p = b11Num(b, 'Principal (₹)', 100000);
+      const rate = b11Num(b, 'Rate (% per year)', 8);
+      const years = b11Num(b, 'Time (years)', 3);
+      b11Calc(b, [p, rate, years], (out) => {
+        const r = b11SimpleInterest(num(p.value), num(rate.value), num(years.value));
+        const compound = num(p.value) * Math.pow(1 + num(rate.value) / 100, num(years.value));
+        out.textContent = 'Simple interest: ' + b6Money(r.interest) + '\nTotal amount: ' + b6Money(r.total) +
+          '\nInterest per year: ' + b6Money(num(p.value) * num(rate.value) / 100) +
+          '\n\nFor comparison, yearly compounding at the same rate would give ' + b6Money(compound) +
+          ' — the gap grows with time, which is why compounding matters for savings.';
+      });
+    } },
+  { id: 'home-loan-emi-calculator', cat: 'Calculators', name: 'Home Loan EMI Calculator', desc: 'Home loan EMI, total interest and the share of your income it takes.', page: 'home-loan-emi-calculator', run: (b) => {
+      const p = b11Num(b, 'Home loan amount (₹)', 4000000);
+      const rate = b11Num(b, 'Interest rate (% per year)', 8.7);
+      const years = b11Num(b, 'Tenure (years)', 20);
+      const income = b11Num(b, 'Monthly take-home income (₹, optional)', 90000);
+      b11Calc(b, [p, rate, years, income], (out) => {
+        const months = Math.max(1, Math.round(num(years.value) * 12));
+        const r = b11Loan(num(p.value), num(rate.value), months, 0);
+        const share = num(income.value) > 0 ? r.emi / num(income.value) * 100 : 0;
+        out.textContent = 'Monthly EMI: ' + b6Money(r.emi) +
+          '\nTotal interest over ' + num(years.value) + ' years: ' + b6Money(r.interest) +
+          '\nTotal repayment: ' + b6Money(r.totalPaid) +
+          (share ? '\nEMI is ' + share.toFixed(0) + '% of your take-home income' + (share > 40 ? ' — above the ~40% level lenders and planners usually treat as comfortable.' : ' — within the ~40% level usually treated as comfortable.') : '') +
+          '\n\nEven a small rate difference or a part-prepayment in the early years saves lakhs, because early EMIs are mostly interest. Registration, stamp duty and insurance are extra.';
+      });
+    } },
+];
+TOOLS.push(...BATCH11);
+for (const t of BATCH11) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
