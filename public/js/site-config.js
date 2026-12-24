@@ -71,7 +71,7 @@ export const SITE_CONFIG = {
     // To remove the ad, delete poster/video from public/ads on GitHub.
     // While no poster/video file exists, the campaigns below run instead.
     simple: {
-      link: '',
+      link: 'https://www.youtube.com/@gopalesprit',
       headline: '',
       // Ad position: 'top' (below the header, above the tool) or
       // 'bottom' (above the footer). Change the word to switch.
