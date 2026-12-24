@@ -632,3 +632,9 @@ Things that do not survive a fresh deploy (they live outside Git by design): the
 5. Add the slug to `server/tools.js` so it appears in `GET /api/tools` and the admin toggles.
 
 A tool that needs the server (like PDF to Word and OCR) goes in `server/routes-convert.js` instead: multipart upload, memory storage only, check the tool is enabled, rate-limit it, and record the event. See the two existing routes before adding a third.
+
+## Copyright and licence
+
+Copyright © 2026 Gopal Kumar. All rights reserved.
+
+YourTool is proprietary software, not open source. No copying, redistribution, cloning, scraping, hosting or commercial use of this code, design, text or branding is permitted without prior written permission from Gopal Kumar. See [LICENSE](LICENSE). Third-party open-source libraries used by some tools remain under their own licences; see [NOTICE](NOTICE) and [docs/open-source-credits.md](docs/open-source-credits.md).

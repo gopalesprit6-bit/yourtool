@@ -129,6 +129,9 @@ function addBranding() {
     link.href = siteUrl('../icons/apple-touch-icon.png');
     document.head.appendChild(link);
   }
+  // Copyright notice in the footer, on every page.
+  const rights = document.querySelector('.footer-bottom span');
+  if (rights) rights.textContent = '© 2026 Gopal Kumar. All rights reserved.';
   // Advertise link in the footer's YourTool column.
   const footerLinks = document.querySelector('.site-footer .footer-col:last-of-type ul');
   if (footerLinks && !footerLinks.querySelector('a[href$="advertise.html"]')) {

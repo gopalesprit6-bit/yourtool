@@ -1,0 +1,25 @@
+YourTool
+Copyright (c) 2026 Gopal Kumar. All rights reserved.
+See LICENSE for the proprietary terms covering YourTool itself.
+
+Third-party open-source libraries
+----------------------------------
+YourTool loads the following libraries from pinned CDN versions when a
+tool needs them. Each library remains under its own licence, copyright
+belongs to its authors, and the attributions below must be kept with
+any permitted use of those libraries. Full details, versions and
+project links are in docs/open-source-credits.md.
+
+- PDF.js (Mozilla) — Apache License 2.0
+- pdf-lib (@cantoo fork) — MIT License
+- mammoth — BSD 2-Clause License
+- SheetJS (xlsx) — Apache License 2.0
+- JSZip — MIT License (elected from its dual MIT/GPL offer)
+- marked — MIT License
+- Tesseract.js — Apache License 2.0
+- qrcode — MIT License
+- jsQR — Apache License 2.0
+- JsBarcode — MIT License
+
+No library code is copied into this repository. The presence of these
+open-source libraries does not make YourTool itself open source.
