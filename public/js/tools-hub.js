@@ -2391,6 +2391,745 @@ const BATCH4 = [
 TOOLS.push(...BATCH4);
 for (const t of BATCH4) SLUGS[t.id] = t.page;
 
+// ---------- batch 5 tools ----------
+function b5Canvas(w, h) { const c = el('canvas', { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) }); c.style.maxWidth = '100%'; c.style.height = 'auto'; c.style.borderRadius = '8px'; c.style.marginTop = '.6rem'; return c; }
+function b5ImageInput(b, label) {
+  const f = el('input', { type: 'file', accept: 'image/*' });
+  b.append(el('label', {}, label || 'Image'), f);
+  return f;
+}
+async function b5Bitmap(f, out) {
+  const file = f.files && f.files[0];
+  if (!file) { out.textContent = 'Please pick an image first.'; return null; }
+  try { return { file, bmp: await createImageBitmap(file) }; }
+  catch (e) { out.textContent = 'Could not read that image: ' + e.message; return null; }
+}
+function b5Save(canvas, name, out, img) {
+  canvas.toBlob((blob) => {
+    if (!blob) { out.textContent = 'Could not create the image file.'; return; }
+    download(blob, name);
+    if (img) img.src = URL.createObjectURL(blob);
+    out.textContent = 'Done — ' + name + ' has downloaded.';
+  }, 'image/png');
+}
+const b5Base = (name) => (name || 'image').replace(/\.[^.]+$/, '');
+function b5HexToRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+const b5RgbToHex = (r, g, b) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+function b5RgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, l * 100];
+  const d = max - min, s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h;
+  if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return [h * 60, s * 100, l * 100];
+}
+function b5HslToHex(h, s, l) {
+  h = ((h % 360) + 360) % 360; s = Math.max(0, Math.min(100, s)) / 100; l = Math.max(0, Math.min(100, l)) / 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  let rgb;
+  if (h < 60) rgb = [c, x, 0]; else if (h < 120) rgb = [x, c, 0]; else if (h < 180) rgb = [0, c, x];
+  else if (h < 240) rgb = [0, x, c]; else if (h < 300) rgb = [x, 0, c]; else rgb = [c, 0, x];
+  return b5RgbToHex((rgb[0] + m) * 255, (rgb[1] + m) * 255, (rgb[2] + m) * 255);
+}
+function b5Select(b, label, options, value) {
+  const s = el('select', {}, '');
+  for (const [v, t] of options) s.append(el('option', { value: v }, t));
+  s.value = value != null ? value : options[0][0];
+  b.append(el('label', {}, label), s);
+  return s;
+}
+function b5Field(b, label, attrs) {
+  const i = el('input', attrs || {});
+  b.append(el('label', {}, label), i);
+  return i;
+}
+const b5Fmt = (n, d = 2) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: d });
+
+const BATCH5 = [
+  { id: 'image-blur-pixelate', cat: 'Images', name: 'Blur / Pixelate Image', desc: 'Blur or pixelate a photo to hide faces, plates or details.', page: 'image-blur-pixelate', run: (b) => {
+      const f = b5ImageInput(b);
+      const mode = b5Select(b, 'Effect', [['blur', 'Blur'], ['pixelate', 'Pixelate']]);
+      const strength = b5Field(b, 'Strength', { type: 'range', min: '2', max: '60', value: '18' });
+      const out = el('output', {}, 'Pick an image, choose blur or pixelate, then download. The effect covers the whole image.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const got = await b5Bitmap(f, out); if (!got) return;
+        const { file, bmp } = got, s = +strength.value;
+        const canvas = b5Canvas(bmp.width, bmp.height), ctx = canvas.getContext('2d');
+        if (mode.value === 'pixelate') {
+          const block = Math.max(2, s);
+          const small = b5Canvas(Math.max(1, Math.round(bmp.width / block)), Math.max(1, Math.round(bmp.height / block)));
+          small.getContext('2d').drawImage(bmp, 0, 0, small.width, small.height);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(small, 0, 0, bmp.width, bmp.height);
+        } else {
+          ctx.filter = 'blur(' + s + 'px)';
+          ctx.drawImage(bmp, -s, -s, bmp.width + 2 * s, bmp.height + 2 * s);
+          ctx.filter = 'none';
+        }
+        b5Save(canvas, b5Base(file.name) + '-' + mode.value + '.png', out, img);
+      } }, 'Apply & download'), out, img);
+    } },
+  { id: 'circle-crop-image', cat: 'Images', name: 'Circle Crop Image', desc: 'Crop a photo into a circle with a transparent background.', page: 'circle-crop-image', run: (b) => {
+      const f = b5ImageInput(b);
+      const out = el('output', {}, 'Pick an image — the centre square is cropped into a transparent PNG circle, ready for profile pictures.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const got = await b5Bitmap(f, out); if (!got) return;
+        const { file, bmp } = got, side = Math.min(bmp.width, bmp.height);
+        const canvas = b5Canvas(side, side), ctx = canvas.getContext('2d');
+        ctx.beginPath(); ctx.arc(side / 2, side / 2, side / 2, 0, Math.PI * 2); ctx.clip();
+        ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, side, side);
+        b5Save(canvas, b5Base(file.name) + '-circle.png', out, img);
+      } }, 'Crop to circle & download'), out, img);
+    } },
+  { id: 'image-border-maker', cat: 'Images', name: 'Image Border Maker', desc: 'Add a clean coloured border or frame around any photo.', page: 'image-border-maker', run: (b) => {
+      const f = b5ImageInput(b);
+      const color = b5Field(b, 'Border colour', { type: 'color', value: '#0f5257' });
+      const width = b5Field(b, 'Border width (% of image width)', { type: 'range', min: '1', max: '20', value: '4' });
+      const out = el('output', {}, 'Pick an image, choose a colour and width, then download the framed PNG.');
+      const img = el('img', { class: 'preview', alt: '' }); img.style.maxWidth = '100%';
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const got = await b5Bitmap(f, out); if (!got) return;
+        const { file, bmp } = got, bw = Math.max(1, Math.round(bmp.width * (+width.value) / 100));
+        const canvas = b5Canvas(bmp.width + 2 * bw, bmp.height + 2 * bw), ctx = canvas.getContext('2d');
+        ctx.fillStyle = color.value; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bmp, bw, bw);
+        b5Save(canvas, b5Base(file.name) + '-border.png', out, img);
+      } }, 'Add border & download'), out, img);
+    } },
+  { id: 'color-palette-generator', cat: 'Images', name: 'Color Palette Generator', desc: 'Generate harmonious colour palettes from one base colour.', page: 'color-palette-generator', run: (b) => {
+      const base = b5Field(b, 'Base colour', { type: 'color', value: '#0f5257' });
+      const harmony = b5Select(b, 'Harmony', [['analogous', 'Analogous'], ['complementary', 'Complementary'], ['triadic', 'Triadic'], ['monochrome', 'Monochrome'], ['shades', 'Tints & shades']]);
+      const swatches = el('div', { class: 'row' }); swatches.style.display = 'flex'; swatches.style.gap = '.5rem'; swatches.style.flexWrap = 'wrap'; swatches.style.marginTop = '.6rem';
+      const out = el('output');
+      const render = () => {
+        const rgb = b5HexToRgb(base.value); if (!rgb) return;
+        const [h, s, l] = b5RgbToHsl(rgb[0], rgb[1], rgb[2]);
+        let cols;
+        if (harmony.value === 'complementary') cols = [[h, s, l], [h, s, Math.min(85, l + 25)], [h + 180, s, l], [h + 180, s, Math.max(15, l - 20)], [h + 180, Math.max(10, s - 30), Math.min(85, l + 30)]];
+        else if (harmony.value === 'triadic') cols = [[h, s, l], [h + 120, s, l], [h + 240, s, l], [h, Math.max(10, s - 25), Math.min(85, l + 28)], [h + 120, s, Math.max(15, l - 18)]];
+        else if (harmony.value === 'monochrome') cols = [18, 34, 50, 66, 84].map((ll) => [h, s, ll]);
+        else if (harmony.value === 'shades') cols = [[h, s, Math.max(8, l - 30)], [h, s, Math.max(12, l - 15)], [h, s, l], [h, Math.max(8, s - 20), Math.min(88, l + 18)], [h, Math.max(5, s - 35), Math.min(94, l + 34)]];
+        else cols = [[h - 40, s, l], [h - 20, s, Math.min(85, l + 12)], [h, s, l], [h + 20, s, Math.max(15, l - 12)], [h + 40, s, l]];
+        const hexes = cols.map(([hh, ss, ll]) => b5HslToHex(hh, ss, ll).toUpperCase());
+        swatches.textContent = '';
+        for (const hex of hexes) {
+          const card = el('button', { type: 'button', title: 'Copy ' + hex, onclick: async (e) => { await navigator.clipboard.writeText(hex); e.target.textContent = 'Copied ✓'; setTimeout(() => { e.target.textContent = hex; }, 1200); } }, hex);
+          card.style.background = hex; card.style.color = '#fff'; card.style.textShadow = '0 1px 3px rgba(0,0,0,.7)';
+          card.style.minWidth = '96px'; card.style.minHeight = '72px'; card.style.borderRadius = '8px'; card.style.border = '1px solid rgba(0,0,0,.2)';
+          swatches.append(card);
+        }
+        out.textContent = hexes.join('  ·  ') + '\nClick any swatch to copy its HEX code.';
+      };
+      base.addEventListener('input', render); harmony.addEventListener('change', render);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => { base.value = b5HslToHex(Math.random() * 360, 45 + Math.random() * 45, 35 + Math.random() * 30); render(); } }, 'Random palette'), swatches, out, copyBtn(() => out.textContent.split('\n')[0].replace(/  ·  /g, ', ')));
+      render();
+    } },
+  { id: 'color-palette-extractor', cat: 'Images', name: 'Color Palette Extractor', desc: 'Extract the main colours from any image as HEX codes.', page: 'color-palette-extractor', run: (b) => {
+      const f = b5ImageInput(b);
+      const swatches = el('div', { class: 'row' }); swatches.style.display = 'flex'; swatches.style.gap = '.5rem'; swatches.style.flexWrap = 'wrap'; swatches.style.marginTop = '.6rem';
+      const out = el('output', {}, 'Pick an image to pull out its six most common colours.');
+      b.append(el('button', { class: 'primary', type: 'button', onclick: async () => {
+        const got = await b5Bitmap(f, out); if (!got) return;
+        const { bmp } = got, W = 120, H = Math.max(1, Math.round(120 * bmp.height / bmp.width));
+        const canvas = b5Canvas(W, H), ctx = canvas.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, W, H);
+        let data;
+        try { data = ctx.getImageData(0, 0, W, H).data; } catch (e) { out.textContent = 'Could not read pixels from that image.'; return; }
+        const buckets = new Map(); let total = 0;
+        for (let i = 0; i < data.length; i += 16) {
+          if (data[i + 3] < 128) continue;
+          const key = [data[i], data[i + 1], data[i + 2]].map((v) => Math.round(v / 32) * 32).join(',');
+          const cur = buckets.get(key) || { n: 0, r: 0, g: 0, bl: 0 };
+          cur.n++; cur.r += data[i]; cur.g += data[i + 1]; cur.bl += data[i + 2];
+          buckets.set(key, cur); total++;
+        }
+        const top = [...buckets.values()].sort((a, c) => c.n - a.n).slice(0, 6);
+        swatches.textContent = '';
+        const lines = top.map((t) => {
+          const hex = b5RgbToHex(t.r / t.n, t.g / t.n, t.bl / t.n).toUpperCase();
+          const pct = total ? Math.round(1000 * t.n / total) / 10 : 0;
+          const card = el('button', { type: 'button', title: 'Copy ' + hex, onclick: async (e) => { await navigator.clipboard.writeText(hex); e.target.textContent = 'Copied ✓'; setTimeout(() => { e.target.textContent = hex; }, 1200); } }, hex);
+          card.style.background = hex; card.style.color = '#fff'; card.style.textShadow = '0 1px 3px rgba(0,0,0,.7)';
+          card.style.minWidth = '96px'; card.style.minHeight = '72px'; card.style.borderRadius = '8px'; card.style.border = '1px solid rgba(0,0,0,.2)';
+          swatches.append(card);
+          return hex + ' — about ' + pct + '% of the image';
+        });
+        out.textContent = lines.join('\n') + '\nClick any swatch to copy its HEX code.';
+      } }, 'Extract colours'), swatches, out);
+    } },
+  { id: 'contrast-checker', cat: 'Developer', name: 'Contrast Checker (WCAG)', desc: 'Check text/background contrast against WCAG AA and AAA.', page: 'contrast-checker', run: (b) => {
+      const fg = b5Field(b, 'Text colour', { type: 'color', value: '#ffffff' });
+      const bg = b5Field(b, 'Background colour', { type: 'color', value: '#0f5257' });
+      const preview = el('div', {}, 'The quick brown fox jumps over the lazy dog. 1234567890');
+      preview.style.padding = '1rem'; preview.style.borderRadius = '8px'; preview.style.marginTop = '.6rem'; preview.style.fontSize = '1.1rem';
+      const out = el('output');
+      const lum = (hex) => {
+        const rgb = b5HexToRgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      };
+      const render = () => {
+        preview.style.color = fg.value; preview.style.background = bg.value;
+        const l1 = lum(fg.value), l2 = lum(bg.value);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        const mark = (need) => (ratio >= need ? 'PASS' : 'FAIL') + ' (needs ' + need + ':1)';
+        out.textContent = 'Contrast ratio: ' + ratio.toFixed(2) + ':1\n' +
+          'AA normal text: ' + mark(4.5) + '\nAA large text (18pt+ / 14pt bold): ' + mark(3) + '\n' +
+          'AAA normal text: ' + mark(7) + '\nAAA large text: ' + mark(4.5);
+      };
+      fg.addEventListener('input', render); bg.addEventListener('input', render);
+      b.append(el('button', { type: 'button', onclick: () => { const t = fg.value; fg.value = bg.value; bg.value = t; render(); } }, 'Swap colours'), preview, out);
+      render();
+    } },
+  { id: 'css-flexbox-generator', cat: 'Developer', name: 'CSS Flexbox Generator', desc: 'Build flexbox layouts visually and copy the CSS.', page: 'css-flexbox-generator', run: (b) => {
+      const dir = b5Select(b, 'flex-direction', [['row', 'row'], ['row-reverse', 'row-reverse'], ['column', 'column'], ['column-reverse', 'column-reverse']]);
+      const justify = b5Select(b, 'justify-content', [['flex-start', 'flex-start'], ['center', 'center'], ['flex-end', 'flex-end'], ['space-between', 'space-between'], ['space-around', 'space-around'], ['space-evenly', 'space-evenly']]);
+      const align = b5Select(b, 'align-items', [['stretch', 'stretch'], ['flex-start', 'flex-start'], ['center', 'center'], ['flex-end', 'flex-end'], ['baseline', 'baseline']]);
+      const wrap = b5Select(b, 'flex-wrap', [['nowrap', 'nowrap'], ['wrap', 'wrap'], ['wrap-reverse', 'wrap-reverse']]);
+      const gap = b5Field(b, 'gap (px)', { type: 'number', value: '12', min: '0' });
+      const preview = el('div'); preview.style.display = 'flex'; preview.style.border = '1px dashed currentColor';
+      preview.style.borderRadius = '8px'; preview.style.padding = '.6rem'; preview.style.minHeight = '120px'; preview.style.marginTop = '.6rem';
+      for (let i = 1; i <= 4; i++) {
+        const box = el('div', {}, String(i));
+        box.style.background = '#0f5257'; box.style.color = '#fff'; box.style.padding = '1rem 1.4rem'; box.style.borderRadius = '6px';
+        preview.append(box);
+      }
+      const out = el('output');
+      const render = () => {
+        preview.style.flexDirection = dir.value; preview.style.justifyContent = justify.value;
+        preview.style.alignItems = align.value; preview.style.flexWrap = wrap.value;
+        preview.style.gap = (Math.max(0, num(gap.value))) + 'px';
+        out.textContent = '.container {\n  display: flex;\n  flex-direction: ' + dir.value + ';\n  justify-content: ' + justify.value +
+          ';\n  align-items: ' + align.value + ';\n  flex-wrap: ' + wrap.value + ';\n  gap: ' + Math.max(0, num(gap.value)) + 'px;\n}';
+      };
+      for (const s of [dir, justify, align, wrap]) s.addEventListener('change', render);
+      gap.addEventListener('input', render);
+      b.append(preview, out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'css-grid-generator', cat: 'Developer', name: 'CSS Grid Generator', desc: 'Build CSS grid layouts visually and copy the CSS.', page: 'css-grid-generator', run: (b) => {
+      const cols = b5Field(b, 'Columns', { type: 'number', value: '3', min: '1', max: '12' });
+      const rows = b5Field(b, 'Rows (preview boxes)', { type: 'number', value: '2', min: '1', max: '8' });
+      const gap = b5Field(b, 'gap (px)', { type: 'number', value: '12', min: '0' });
+      const justify = b5Select(b, 'justify-items', [['stretch', 'stretch'], ['start', 'start'], ['center', 'center'], ['end', 'end']]);
+      const align = b5Select(b, 'align-items', [['stretch', 'stretch'], ['start', 'start'], ['center', 'center'], ['end', 'end']]);
+      const preview = el('div'); preview.style.display = 'grid'; preview.style.border = '1px dashed currentColor';
+      preview.style.borderRadius = '8px'; preview.style.padding = '.6rem'; preview.style.marginTop = '.6rem';
+      const out = el('output');
+      const render = () => {
+        const c = Math.max(1, Math.min(12, Math.round(num(cols.value, 3))));
+        const r = Math.max(1, Math.min(8, Math.round(num(rows.value, 2))));
+        preview.style.gridTemplateColumns = 'repeat(' + c + ', 1fr)';
+        preview.style.gap = Math.max(0, num(gap.value)) + 'px';
+        preview.style.justifyItems = justify.value; preview.style.alignItems = align.value;
+        preview.textContent = '';
+        for (let i = 1; i <= c * r; i++) {
+          const box = el('div', {}, String(i));
+          box.style.background = '#0f5257'; box.style.color = '#fff'; box.style.padding = '1rem'; box.style.borderRadius = '6px'; box.style.textAlign = 'center';
+          preview.append(box);
+        }
+        out.textContent = '.container {\n  display: grid;\n  grid-template-columns: repeat(' + c + ', 1fr);\n  gap: ' +
+          Math.max(0, num(gap.value)) + 'px;\n  justify-items: ' + justify.value + ';\n  align-items: ' + align.value + ';\n}';
+      };
+      for (const s of [justify, align]) s.addEventListener('change', render);
+      for (const i of [cols, rows, gap]) i.addEventListener('input', render);
+      b.append(preview, out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'markdown-table-generator', cat: 'Developer', name: 'Markdown Table Generator', desc: 'Turn pasted rows (tabs or commas) into a Markdown table.', page: 'markdown-table-generator', run: (b) => {
+      const t = el('textarea', { rows: '7', placeholder: 'Name, Price, Stock\nPen, 10, 50\nNotebook, 60, 20' });
+      const align = b5Select(b, 'Column alignment', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]);
+      const out = el('output', {}, 'Paste rows above — the first row becomes the header. Commas or tabs both work.');
+      const render = () => {
+        const lines = t.value.split('\n').map((l) => l.trim()).filter(Boolean);
+        if (!lines.length) { out.textContent = 'Paste rows above — the first row becomes the header.'; return; }
+        const rows = lines.map((l) => (l.includes('\t') ? l.split('\t') : l.split(',')).map((c) => c.trim().replace(/\|/g, '\\|')));
+        const width = Math.max(...rows.map((r) => r.length));
+        const pad = (r) => { const x = r.slice(); while (x.length < width) x.push(''); return x; };
+        const sep = { left: ':---', center: ':---:', right: '---:' }[align.value];
+        const md = ['| ' + pad(rows[0]).join(' | ') + ' |', '| ' + Array(width).fill(sep).join(' | ') + ' |']
+          .concat(rows.slice(1).map((r) => '| ' + pad(r).join(' | ') + ' |'));
+        out.textContent = md.join('\n');
+      };
+      t.addEventListener('input', render); align.addEventListener('change', render);
+      b.append(el('label', {}, 'Rows (first row = header)'), t, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'cron-expression-generator', cat: 'Developer', name: 'Cron Expression Generator', desc: 'Build a cron schedule and read it in plain English.', page: 'cron-expression-generator', run: (b) => {
+      const preset = b5Select(b, 'Preset', [['custom', 'Custom fields below'], ['min', 'Every minute'], ['hour', 'Every hour'], ['daily', 'Daily at 09:00'], ['weekday', 'Weekdays at 09:00'], ['weekly', 'Weekly (Monday 09:00)'], ['monthly', 'Monthly (1st, 09:00)']], 'daily');
+      const minute = b5Field(b, 'Minute (0–59)', { value: '0' });
+      const hour = b5Field(b, 'Hour (0–23)', { value: '9' });
+      const dom = b5Field(b, 'Day of month (1–31)', { value: '*' });
+      const month = b5Field(b, 'Month (1–12)', { value: '*' });
+      const dow = b5Field(b, 'Day of week (0–6, 0 = Sunday)', { value: '*' });
+      const out = el('output');
+      const presets = { min: ['*', '*', '*', '*', '*'], hour: ['0', '*', '*', '*', '*'], daily: ['0', '9', '*', '*', '*'], weekday: ['0', '9', '*', '*', '1-5'], weekly: ['0', '9', '*', '*', '1'], monthly: ['0', '9', '1', '*', '*'] };
+      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const describe = (f) => {
+        const [mi, h, d, mo, w] = f;
+        const time = /^\d+$/.test(mi) && /^\d+$/.test(h) ? 'at ' + String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0') : null;
+        if (f.every((x) => x === '*')) return 'Runs every minute.';
+        if (mi === '0' && h === '*' && d === '*' && mo === '*' && w === '*') return 'Runs at the start of every hour.';
+        if (time && d === '*' && mo === '*' && w === '*') return 'Runs every day ' + time + '.';
+        if (time && d === '*' && mo === '*' && w === '1-5') return 'Runs Monday to Friday ' + time + '.';
+        if (time && d === '*' && mo === '*' && /^[0-6]$/.test(w)) return 'Runs every ' + days[+w] + ' ' + time + '.';
+        if (time && /^\d+$/.test(d) && mo === '*' && w === '*') return 'Runs on day ' + d + ' of every month ' + time + '.';
+        return 'Custom schedule — fields are minute, hour, day of month, month, day of week. * means every value; */n means every n; a-b is a range; commas list values.';
+      };
+      const valid = (v, lo, hi) => /^(\*|\*\/\d+|\d+|\d+-\d+|\d+(,\d+)*)$/.test(v) &&
+        v.split(/[,\/-]/).filter((x) => x && x !== '*').every((x) => +x >= lo && +x <= hi);
+      const render = () => {
+        if (preset.value !== 'custom') {
+          const p = presets[preset.value];
+          [minute, hour, dom, month, dow].forEach((input, i) => { input.value = p[i]; });
+        }
+        const f = [minute, hour, dom, month, dow].map((i) => i.value.trim() || '*');
+        const ranges = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 6]];
+        const bad = f.findIndex((v, i) => !valid(v, ranges[i][0], ranges[i][1]));
+        out.textContent = bad >= 0
+          ? 'Field ' + (bad + 1) + ' ("' + f[bad] + '") is not valid here. Use *, a number in range, a range like 1-5, a list like 1,15, or a step like */15.'
+          : f.join(' ') + '\n' + describe(f) + '\nTimes follow the server clock (usually UTC on cloud hosts) — check your host timezone.';
+      };
+      preset.addEventListener('change', render);
+      for (const i of [minute, hour, dom, month, dow]) i.addEventListener('input', () => { preset.value = 'custom'; render(); });
+      b.append(out, copyBtn(() => out.textContent.split('\n')[0]));
+      render();
+    } },
+  { id: 'timestamp-converter', cat: 'Developer', name: 'Timestamp Converter', desc: 'Convert Unix timestamps to dates and dates to timestamps.', page: 'timestamp-converter', run: (b) => {
+      const epoch = b5Field(b, 'Unix timestamp (seconds or milliseconds)', { placeholder: 'e.g. 1766534400' });
+      const when = b5Field(b, 'Date & time', { type: 'datetime-local' });
+      const out = el('output');
+      const show = (ms, label) => {
+        const d = new Date(ms);
+        out.textContent = label + '\nLocal: ' + d.toLocaleString('en-IN') + '\nUTC: ' + d.toUTCString() +
+          '\nISO 8601: ' + d.toISOString() + '\nSeconds: ' + Math.floor(ms / 1000) + '\nMilliseconds: ' + ms;
+      };
+      const render = () => {
+        const v = epoch.value.trim();
+        if (v) {
+          const n = Number(v);
+          if (!isFinite(n)) { out.textContent = 'Enter a numeric timestamp, or pick a date below.'; return; }
+          show(Math.abs(n) < 1e12 ? n * 1000 : n, 'That timestamp is:');
+          return;
+        }
+        if (when.value) { show(new Date(when.value).getTime(), 'That date is:'); return; }
+        show(Date.now(), 'Right now:');
+      };
+      epoch.addEventListener('input', render); when.addEventListener('input', () => { epoch.value = ''; render(); });
+      b.append(el('button', { class: 'primary', type: 'button', onclick: () => { epoch.value = ''; when.value = ''; render(); } }, 'Use current time'), out, copyBtn(() => out.textContent));
+      render();
+    } },
+  { id: 'html-entity-encode-decode', cat: 'Developer', name: 'HTML Entity Encode / Decode', desc: 'Encode text to HTML entities or decode entities back.', page: 'html-entity-encode-decode', run: (b) => {
+      const t = el('textarea', { rows: '6', placeholder: 'Type or paste text / HTML entities…' });
+      const mode = b5Select(b, 'Direction', [['encode', 'Encode to entities'], ['decode', 'Decode entities to text']]);
+      const out = el('output', {}, 'Your result appears here as you type.');
+      const render = () => {
+        if (!t.value) { out.textContent = 'Your result appears here as you type.'; return; }
+        if (mode.value === 'encode') {
+          out.textContent = t.value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+            .replace(/[^\x00-\x7F]/g, (c) => '&#' + c.codePointAt(0) + ';');
+        } else {
+          const ta = document.createElement('textarea');
+          ta.innerHTML = t.value;
+          out.textContent = ta.value;
+        }
+      };
+      t.addEventListener('input', render); mode.addEventListener('change', render);
+      b.append(el('label', {}, 'Text'), t, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'calorie-calculator', cat: 'Calculators', name: 'Calorie Calculator', desc: 'Daily calorie needs (BMR & TDEE) from age, weight and activity.', page: 'calorie-calculator', run: (b) => {
+      const sex = b5Select(b, 'Sex', [['male', 'Male'], ['female', 'Female']]);
+      const age = b5Field(b, 'Age (years)', { type: 'number', value: '25', min: '10', max: '100' });
+      const weight = b5Field(b, 'Weight (kg)', { type: 'number', value: '65', min: '20' });
+      const height = b5Field(b, 'Height (cm)', { type: 'number', value: '170', min: '100' });
+      const activity = b5Select(b, 'Activity level', [['1.2', 'Sedentary (desk job, little exercise)'], ['1.375', 'Light (exercise 1–3 days/week)'], ['1.55', 'Moderate (exercise 3–5 days/week)'], ['1.725', 'Active (exercise 6–7 days/week)'], ['1.9', 'Very active (athlete / physical job)']], '1.375');
+      const out = el('output');
+      const render = () => {
+        const a = num(age.value), w = num(weight.value), h = num(height.value);
+        if (!a || !w || !h) { out.textContent = 'Enter your age, weight and height.'; return; }
+        const bmr = 10 * w + 6.25 * h - 5 * a + (sex.value === 'male' ? 5 : -161);
+        const tdee = bmr * parseFloat(activity.value);
+        out.textContent = 'BMR (calories at complete rest): ' + b5Fmt(bmr, 0) + ' kcal/day\n' +
+          'Maintenance (TDEE): ' + b5Fmt(tdee, 0) + ' kcal/day\n' +
+          'Mild weight loss (−250 kcal): ' + b5Fmt(tdee - 250, 0) + ' kcal/day\n' +
+          'Weight loss (−500 kcal): ' + b5Fmt(tdee - 500, 0) + ' kcal/day\n' +
+          'Weight gain (+300 kcal): ' + b5Fmt(tdee + 300, 0) + ' kcal/day\n' +
+          'Estimate from the Mifflin-St Jeor equation — individual needs vary. This is general information, not medical advice.';
+      };
+      for (const i of [sex, activity]) i.addEventListener('change', render);
+      for (const i of [age, weight, height]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'water-intake-calculator', cat: 'Calculators', name: 'Water Intake Calculator', desc: 'How much water to drink daily for your weight and activity.', page: 'water-intake-calculator', run: (b) => {
+      const weight = b5Field(b, 'Weight (kg)', { type: 'number', value: '65', min: '20' });
+      const exercise = b5Field(b, 'Exercise (minutes per day)', { type: 'number', value: '30', min: '0' });
+      const climate = b5Select(b, 'Climate', [['normal', 'Normal'], ['hot', 'Hot / humid']]);
+      const out = el('output');
+      const render = () => {
+        const w = num(weight.value);
+        if (!w) { out.textContent = 'Enter your weight.'; return; }
+        let ml = w * 35 + num(exercise.value) * 12;
+        if (climate.value === 'hot') ml *= 1.1;
+        out.textContent = 'Suggested water: about ' + (ml / 1000).toFixed(1) + ' litres per day (' + b5Fmt(ml, 0) + ' ml), roughly ' +
+          Math.round(ml / 250) + ' glasses of 250 ml.\n' +
+          'Based on ~35 ml per kg of body weight, plus extra for exercise' + (climate.value === 'hot' ? ' and hot weather' : '') +
+          '. Food also provides water, and thirst is a good guide. General guidance only, not medical advice.';
+      };
+      climate.addEventListener('change', render);
+      for (const i of [weight, exercise]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'fuel-cost-calculator', cat: 'Calculators', name: 'Fuel Cost Calculator', desc: 'Trip fuel cost from distance, mileage and fuel price.', page: 'fuel-cost-calculator', run: (b) => {
+      const dist = b5Field(b, 'Distance (km)', { type: 'number', value: '300', min: '0' });
+      const mileage = b5Field(b, 'Mileage (km per litre)', { type: 'number', value: '18', min: '1' });
+      const price = b5Field(b, 'Fuel price (₹ per litre)', { type: 'number', value: '95', min: '0' });
+      const people = b5Field(b, 'Split between (people)', { type: 'number', value: '1', min: '1' });
+      const out = el('output');
+      const render = () => {
+        const d = num(dist.value), m = num(mileage.value), p = num(price.value);
+        if (!d || !m) { out.textContent = 'Enter the distance and your vehicle mileage.'; return; }
+        const litres = d / m, cost = litres * p, n = Math.max(1, Math.round(num(people.value, 1)));
+        out.textContent = 'Fuel needed: ' + litres.toFixed(1) + ' litres\nTotal cost: ' + inr(cost) +
+          '\nCost per km: ₹' + (cost / d).toFixed(2) +
+          (n > 1 ? '\nPer person (' + n + ' people): ' + inr(cost / n) : '') +
+          '\nRound trip would be about ' + inr(cost * 2) + ' and ' + (litres * 2).toFixed(1) + ' litres.';
+      };
+      for (const i of [dist, mileage, price, people]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'electricity-bill-calculator', cat: 'Calculators', name: 'Electricity Bill Calculator', desc: 'Estimate your electricity bill from units and your tariff.', page: 'electricity-bill-calculator', run: (b) => {
+      const units = b5Field(b, 'Units used (kWh)', { type: 'number', value: '250', min: '0' });
+      const rate = b5Field(b, 'Rate (₹ per unit, from your bill)', { type: 'number', value: '7', min: '0' });
+      const fixed = b5Field(b, 'Fixed / meter charge (₹)', { type: 'number', value: '100', min: '0' });
+      const duty = b5Field(b, 'Electricity duty / tax (%)', { type: 'number', value: '5', min: '0' });
+      const out = el('output');
+      const render = () => {
+        const u = num(units.value), r = num(rate.value), fx = num(fixed.value), du = num(duty.value);
+        const energy = u * r, tax = (energy + fx) * du / 100, total = energy + fx + tax;
+        out.textContent = 'Energy charges: ' + inr(energy) + ' (' + b5Fmt(u, 0) + ' units × ₹' + r + ')\n' +
+          'Fixed charge: ' + inr(fx) + '\nDuty/tax (' + du + '%): ' + inr(tax) +
+          '\nEstimated bill: ' + inr(total) + '\nAverage cost per unit: ₹' + (u ? (total / u).toFixed(2) : '0') +
+          '\nTariffs use slabs that differ by state and provider, so enter the average rate from your last bill for a close estimate. Your official bill may differ.';
+      };
+      for (const i of [units, rate, fixed, duty]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'date-calculator', cat: 'Calculators', name: 'Date Calculator', desc: 'Add or subtract days, weeks, months and years from a date.', page: 'date-calculator', run: (b) => {
+      const start = b5Field(b, 'Start date', { type: 'date' });
+      start.value = new Date().toISOString().slice(0, 10);
+      const mode = b5Select(b, 'Operation', [['add', 'Add'], ['subtract', 'Subtract']]);
+      const days = b5Field(b, 'Days', { type: 'number', value: '30', min: '0' });
+      const weeks = b5Field(b, 'Weeks', { type: 'number', value: '0', min: '0' });
+      const months = b5Field(b, 'Months', { type: 'number', value: '0', min: '0' });
+      const years = b5Field(b, 'Years', { type: 'number', value: '0', min: '0' });
+      const out = el('output');
+      const render = () => {
+        if (!start.value) { out.textContent = 'Pick a start date.'; return; }
+        const sign = mode.value === 'add' ? 1 : -1;
+        const d = new Date(start.value + 'T00:00:00');
+        d.setFullYear(d.getFullYear() + sign * Math.round(num(years.value)));
+        d.setMonth(d.getMonth() + sign * Math.round(num(months.value)));
+        d.setDate(d.getDate() + sign * (Math.round(num(days.value)) + 7 * Math.round(num(weeks.value))));
+        const nice = d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        out.textContent = 'Result: ' + nice + '\nISO date: ' + d.toISOString().slice(0, 10);
+      };
+      mode.addEventListener('change', render);
+      for (const i of [start, days, weeks, months, years]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'business-days-calculator', cat: 'Calculators', name: 'Business Days Calculator', desc: 'Count working days between two dates, excluding weekends.', page: 'business-days-calculator', run: (b) => {
+      const start = b5Field(b, 'Start date', { type: 'date' });
+      const end = b5Field(b, 'End date', { type: 'date' });
+      const today = new Date(), later = new Date(Date.now() + 30 * 864e5);
+      start.value = today.toISOString().slice(0, 10);
+      end.value = later.toISOString().slice(0, 10);
+      const out = el('output');
+      const render = () => {
+        if (!start.value || !end.value) { out.textContent = 'Pick both dates.'; return; }
+        let a = new Date(start.value + 'T00:00:00'), c = new Date(end.value + 'T00:00:00');
+        if (c < a) { const t = a; a = c; c = t; }
+        let business = 0, weekend = 0;
+        for (let d = new Date(a); d <= c; d.setDate(d.getDate() + 1)) {
+          if (d.getDay() === 0 || d.getDay() === 6) weekend++; else business++;
+        }
+        out.textContent = 'Business days (Mon–Fri, both dates included): ' + business +
+          '\nWeekend days: ' + weekend + '\nTotal days: ' + (business + weekend) +
+          '\nPublic holidays are not subtracted — check your local holiday list for deadlines.';
+      };
+      for (const i of [start, end]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'aspect-ratio-calculator', cat: 'Calculators', name: 'Aspect Ratio Calculator', desc: 'Simplify a width:height ratio and scale dimensions.', page: 'aspect-ratio-calculator', run: (b) => {
+      const w = b5Field(b, 'Width', { type: 'number', value: '1920', min: '1' });
+      const h = b5Field(b, 'Height', { type: 'number', value: '1080', min: '1' });
+      const newW = b5Field(b, 'New width (optional)', { type: 'number', value: '1280', min: '0' });
+      const out = el('output');
+      const gcd = (a, c) => (c ? gcd(c, a % c) : a);
+      const render = () => {
+        const W = num(w.value), H = num(h.value);
+        if (!W || !H) { out.textContent = 'Enter a width and height.'; return; }
+        const g = gcd(Math.round(W), Math.round(H));
+        const ratio = W / H;
+        const common = [[16, 9], [4, 3], [3, 2], [1, 1], [9, 16], [21, 9], [2.39, 1]].find(([a, c]) => Math.abs(ratio - a / c) < 0.01);
+        out.textContent = 'Aspect ratio: ' + Math.round(W / g) + ':' + Math.round(H / g) + '  (' + ratio.toFixed(3) + ':1)' +
+          (common ? '\nThis matches the common ' + common[0] + ':' + common[1] + ' ratio.' : '') +
+          (num(newW.value) ? '\nAt width ' + b5Fmt(num(newW.value), 0) + ', height = ' + b5Fmt(num(newW.value) / ratio, 1) +
+            '\nAt height ' + b5Fmt(num(newW.value), 0) + ', width = ' + b5Fmt(num(newW.value) * ratio, 1) : '');
+      };
+      for (const i of [w, h, newW]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'ppi-calculator', cat: 'Calculators', name: 'PPI Calculator', desc: 'Screen pixel density (PPI) from size and resolution.', page: 'ppi-calculator', run: (b) => {
+      const diag = b5Field(b, 'Screen size (inches, diagonal)', { type: 'number', value: '6.7', min: '1' });
+      const w = b5Field(b, 'Resolution width (px)', { type: 'number', value: '1080', min: '1' });
+      const h = b5Field(b, 'Resolution height (px)', { type: 'number', value: '2400', min: '1' });
+      const out = el('output');
+      const render = () => {
+        const d = num(diag.value), W = num(w.value), H = num(h.value);
+        if (!d || !W || !H) { out.textContent = 'Enter the screen size and resolution.'; return; }
+        const ppi = Math.hypot(W, H) / d;
+        out.textContent = 'Pixel density: ' + Math.round(ppi) + ' PPI\n' +
+          'Dot pitch: ' + (25.4 / ppi).toFixed(3) + ' mm\n' +
+          'Screen size: ' + (d * W / Math.hypot(W, H) * 2.54).toFixed(1) + ' × ' + (d * H / Math.hypot(W, H) * 2.54).toFixed(1) + ' cm\n' +
+          (ppi >= 300 ? 'At 300+ PPI, individual pixels are very hard to see at normal phone distance.' :
+           ppi >= 200 ? 'Sharp for a laptop or tablet at arm\'s length.' : 'Pixels may be visible up close; fine for TVs viewed from a distance.');
+      };
+      for (const i of [diag, w, h]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'download-time-calculator', cat: 'Calculators', name: 'Download Time Calculator', desc: 'How long a download takes at your internet speed.', page: 'download-time-calculator', run: (b) => {
+      const size = b5Field(b, 'File size', { type: 'number', value: '1.5', min: '0' });
+      const unit = b5Select(b, 'Size unit', [['MB', 'MB'], ['GB', 'GB'], ['KB', 'KB']], 'GB');
+      const speed = b5Field(b, 'Internet speed (Mbps)', { type: 'number', value: '50', min: '0' });
+      const out = el('output');
+      const nice = (sec) => {
+        if (sec < 60) return Math.ceil(sec) + ' seconds';
+        if (sec < 3600) return Math.floor(sec / 60) + ' min ' + Math.ceil(sec % 60) + ' sec';
+        return Math.floor(sec / 3600) + ' hr ' + Math.round((sec % 3600) / 60) + ' min';
+      };
+      const render = () => {
+        const mult = { KB: 1e3, MB: 1e6, GB: 1e9 }[unit.value];
+        const bits = num(size.value) * mult * 8, mbps = num(speed.value);
+        if (!bits || !mbps) { out.textContent = 'Enter the file size and your speed in Mbps.'; return; }
+        out.textContent = 'At ' + mbps + ' Mbps: about ' + nice(bits / (mbps * 1e6)) +
+          '\nFor comparison — 10 Mbps: ' + nice(bits / 1e7) + ' · 100 Mbps: ' + nice(bits / 1e8) + ' · 1 Gbps: ' + nice(bits / 1e9) +
+          '\nReal downloads are usually a little slower than the plan speed.';
+      };
+      unit.addEventListener('change', render);
+      for (const i of [size, speed]) i.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'statistics-calculator', cat: 'Calculators', name: 'Statistics Calculator', desc: 'Mean, median, mode, standard deviation and more.', page: 'statistics-calculator', run: (b) => {
+      const t = el('textarea', { rows: '5', placeholder: 'Paste numbers separated by commas, spaces or lines\ne.g. 12, 15, 15, 20, 23, 42' });
+      const out = el('output', {}, 'Paste your numbers — results update as you type.');
+      const render = () => {
+        const xs = (t.value.match(/-?\d+(\.\d+)?/g) || []).map(Number);
+        if (!xs.length) { out.textContent = 'Paste your numbers — results update as you type.'; return; }
+        const sorted = [...xs].sort((a, c) => a - c), n = xs.length;
+        const sum = xs.reduce((a, c) => a + c, 0), mean = sum / n;
+        const median = n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+        const freq = new Map(); xs.forEach((x) => freq.set(x, (freq.get(x) || 0) + 1));
+        const maxF = Math.max(...freq.values());
+        const modes = [...freq.entries()].filter(([, f]) => f === maxF).map(([x]) => x);
+        const varPop = xs.reduce((a, x) => a + (x - mean) ** 2, 0) / n;
+        const varSample = n > 1 ? xs.reduce((a, x) => a + (x - mean) ** 2, 0) / (n - 1) : 0;
+        const q = (p) => sorted[Math.min(n - 1, Math.floor(p * n))];
+        out.textContent = 'Count: ' + n + '\nSum: ' + b5Fmt(sum) + '\nMean (average): ' + b5Fmt(mean, 4) +
+          '\nMedian: ' + b5Fmt(median, 4) + '\nMode: ' + (maxF > 1 ? modes.join(', ') + ' (×' + maxF + ')' : 'none — every value appears once') +
+          '\nMin: ' + sorted[0] + ' · Max: ' + sorted[n - 1] + ' · Range: ' + b5Fmt(sorted[n - 1] - sorted[0]) +
+          '\nQ1: ' + q(0.25) + ' · Q3: ' + q(0.75) +
+          '\nStandard deviation (population): ' + b5Fmt(Math.sqrt(varPop), 4) +
+          '\nStandard deviation (sample): ' + b5Fmt(Math.sqrt(varSample), 4) +
+          '\nVariance (population): ' + b5Fmt(varPop, 4);
+      };
+      t.addEventListener('input', render);
+      b.append(el('label', {}, 'Numbers'), t, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'prime-number-checker', cat: 'Calculators', name: 'Prime Number Checker', desc: 'Check if a number is prime, with its factors.', page: 'prime-number-checker', run: (b) => {
+      const input = b5Field(b, 'Number', { type: 'number', value: '97', min: '0' });
+      const out = el('output');
+      const isPrime = (n) => {
+        if (n < 2) return false;
+        if (n % 2 === 0) return n === 2;
+        for (let i = 3; i * i <= n; i += 2) if (n % i === 0) return false;
+        return true;
+      };
+      const render = () => {
+        const n = Math.floor(num(input.value));
+        if (!n || n < 1) { out.textContent = 'Enter a whole number above zero.'; return; }
+        if (n > 1e12) { out.textContent = 'Please keep it at or below 1,000,000,000,000 so the check stays instant.'; return; }
+        const prime = isPrime(n);
+        let extra = '';
+        if (!prime && n > 1) {
+          const factors = [];
+          for (let i = 1; i * i <= n && factors.length < 24; i++) if (n % i === 0) { factors.push(i); if (i !== n / i) factors.push(n / i); }
+          extra = '\nFactors include: ' + factors.sort((a, c) => a - c).join(', ') + (factors.length >= 24 ? ', …' : '');
+        }
+        let next = n + 1; while (!isPrime(next)) next++;
+        let prev = n - 1; while (prev >= 2 && !isPrime(prev)) prev--;
+        out.textContent = n.toLocaleString('en-IN') + (prime ? ' is a prime number ✓' : ' is not a prime number.') + extra +
+          '\nNext prime: ' + next.toLocaleString('en-IN') + (prev >= 2 ? '\nPrevious prime: ' + prev.toLocaleString('en-IN') : '');
+      };
+      input.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'gcd-lcm-calculator', cat: 'Calculators', name: 'GCD & LCM Calculator', desc: 'Greatest common divisor and least common multiple.', page: 'gcd-lcm-calculator', run: (b) => {
+      const input = b5Field(b, 'Numbers (comma or space separated)', { value: '24, 36, 60' });
+      const out = el('output');
+      const gcd2 = (a, c) => (c === 0n ? a : gcd2(c, a % c));
+      const render = () => {
+        const parts = input.value.split(/[\s,]+/).filter(Boolean);
+        let nums;
+        try { nums = parts.map((p) => { const v = BigInt(p); return v < 0n ? -v : v; }).filter((v) => v > 0n); }
+        catch (e) { out.textContent = 'Enter whole numbers only, like 24, 36, 60.'; return; }
+        if (nums.length < 2) { out.textContent = 'Enter at least two whole numbers.'; return; }
+        const g = nums.reduce((a, c) => gcd2(a, c));
+        const l = nums.reduce((a, c) => (a / gcd2(a, c)) * c);
+        out.textContent = 'Numbers: ' + nums.join(', ') + '\nGCD (HCF): ' + g.toString() + '\nLCM: ' + l.toString();
+      };
+      input.addEventListener('input', render);
+      b.append(out);
+      render();
+    } },
+  { id: 'passphrase-generator', cat: 'Security', name: 'Passphrase Generator', desc: 'Memorable word passphrases, generated securely on-device.', page: 'passphrase-generator', run: (b) => {
+      const WORDS = 'river mountain silver garden window planet orange bridge castle forest meadow thunder velvet harbor lantern compass marble pillow rocket saddle timber umbrella valley walnut yellow zephyr anchor basket candle dolphin ember falcon glacier hammer island jungle kitten ladder magnet needle ocean palace quartz ribbon sunset temple urban violet whisper xenon yogurt zebra amber beacon cinder desert echo feather granite horizon ivory jasmine kettle lagoon mirror nectar oasis pepper quiver raven saffron topaz unity voyage willow breezewood almond breeze cedar dune elm fjord grove hazel indigo juniper krill lotus maple nutmeg onyx pine quince rowan spruce tulip ursa vine wren yarrow zinc atlas birch clover delta ester flint garnet heather iris jade kelp lilac mint opal pearl quest reed sage thyme umber vervain wheat xylem yucca zinnia'.split(' ');
+      const count = b5Field(b, 'Words', { type: 'number', value: '5', min: '3', max: '10' });
+      const sep = b5Select(b, 'Separator', [['-', 'Hyphen (-)'], [' ', 'Space'], ['.', 'Dot (.)'], ['_', 'Underscore (_)']]);
+      const cap = b5Select(b, 'Capitalise first letter of each word', [['yes', 'Yes'], ['no', 'No']]);
+      const digit = b5Select(b, 'Add a random number at the end', [['yes', 'Yes'], ['no', 'No']]);
+      const out = el('output');
+      const rand = (max) => {
+        const arr = new Uint32Array(1);
+        const limit = Math.floor(4294967296 / max) * max;
+        do { crypto.getRandomValues(arr); } while (arr[0] >= limit);
+        return arr[0] % max;
+      };
+      const generate = () => {
+        const n = Math.max(3, Math.min(10, Math.round(num(count.value, 5))));
+        const words = [];
+        for (let i = 0; i < n; i++) {
+          let w = WORDS[rand(WORDS.length)];
+          if (cap.value === 'yes') w = w[0].toUpperCase() + w.slice(1);
+          words.push(w);
+        }
+        let phrase = words.join(sep.value);
+        if (digit.value === 'yes') phrase += sep.value + rand(100);
+        const bits = Math.round(n * Math.log2(WORDS.length) + (digit.value === 'yes' ? Math.log2(100) : 0));
+        out.textContent = phrase + '\nAbout ' + bits + ' bits of entropy from a ' + WORDS.length +
+          '-word list. Generated with your browser\'s secure random source — it never leaves this device. Store it in a password manager.';
+      };
+      for (const s of [sep, cap, digit]) s.addEventListener('change', generate);
+      count.addEventListener('input', generate);
+      b.append(el('button', { class: 'primary', type: 'button', onclick: generate }, 'Generate new passphrase'), out,
+        copyBtn(() => out.textContent.split('\n')[0]));
+      generate();
+    } },
+  { id: 'email-extractor', cat: 'Text', name: 'Email Extractor', desc: 'Pull every email address out of pasted text, de-duplicated.', page: 'email-extractor', run: (b) => {
+      const t = el('textarea', { rows: '8', placeholder: 'Paste any text containing email addresses…' });
+      const out = el('output', {}, 'Found addresses appear here, one per line.');
+      const render = () => {
+        const found = t.value.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+        const unique = [...new Set(found.map((e) => e.toLowerCase()))];
+        out.textContent = unique.length
+          ? unique.join('\n') + '\n— ' + unique.length + ' unique address(es) from ' + found.length + ' match(es).'
+          : 'No email addresses found in that text yet.';
+      };
+      t.addEventListener('input', render);
+      b.append(el('label', {}, 'Text'), t, out, copyBtn(() => out.textContent.replace(/\n— .*$/, '')),
+        el('button', { type: 'button', onclick: () => download(new Blob([out.textContent.replace(/\n— .*$/, '')], { type: 'text/plain' }), 'emails.txt') }, 'Download .txt'));
+    } },
+  { id: 'hex-to-text-converter', cat: 'Developer', name: 'Hex to Text Converter', desc: 'Convert hex bytes to text and text back to hex (UTF-8).', page: 'hex-to-text-converter', run: (b) => {
+      const t = el('textarea', { rows: '5', placeholder: 'e.g. 48656c6c6f  or  Hello' });
+      const mode = b5Select(b, 'Direction', [['hex2text', 'Hex → Text'], ['text2hex', 'Text → Hex']]);
+      const out = el('output', {}, 'Your result appears here as you type.');
+      const render = () => {
+        const v = t.value.trim();
+        if (!v) { out.textContent = 'Your result appears here as you type.'; return; }
+        try {
+          if (mode.value === 'text2hex') {
+            out.textContent = [...new TextEncoder().encode(t.value)].map((x) => x.toString(16).padStart(2, '0')).join(' ');
+          } else {
+            const clean = v.replace(/0x/gi, '').replace(/[\s,;-]/g, '');
+            if (!/^[0-9a-fA-F]+$/.test(clean) || clean.length % 2) throw new Error('That is not valid hex — use pairs of 0–9 / a–f, like 48 65 6c 6c 6f.');
+            const bytes = new Uint8Array(clean.match(/../g).map((h) => parseInt(h, 16)));
+            out.textContent = new TextDecoder().decode(bytes);
+          }
+        } catch (e) { out.textContent = e.message; }
+      };
+      t.addEventListener('input', render); mode.addEventListener('change', render);
+      b.append(el('label', {}, 'Input'), t, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'rot13-caesar-cipher', cat: 'Text', name: 'ROT13 & Caesar Cipher', desc: 'Encode and decode ROT13 / Caesar-shifted text.', page: 'rot13-caesar-cipher', run: (b) => {
+      const t = el('textarea', { rows: '5', placeholder: 'Type your message…' });
+      const shift = b5Field(b, 'Shift (13 = ROT13)', { type: 'range', min: '0', max: '25', value: '13' });
+      const mode = b5Select(b, 'Direction', [['encode', 'Encode'], ['decode', 'Decode']]);
+      const out = el('output', {}, 'Shifted text appears here. This is a puzzle cipher, not real encryption.');
+      const render = () => {
+        const s = (+shift.value) * (mode.value === 'encode' ? 1 : -1);
+        out.textContent = t.value.replace(/[a-z]/gi, (c) => {
+          const base = c <= 'Z' ? 65 : 97;
+          return String.fromCharCode(((c.charCodeAt(0) - base + s) % 26 + 26) % 26 + base);
+        }) || 'Shifted text appears here. This is a puzzle cipher, not real encryption.';
+      };
+      t.addEventListener('input', render); shift.addEventListener('input', render); mode.addEventListener('change', render);
+      b.append(el('label', {}, 'Text'), t, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'strikethrough-text-generator', cat: 'Text', name: 'Strikethrough Text Generator', desc: 'S̶t̶r̶i̶k̶e̶t̶h̶r̶o̶u̶g̶h̶ and underline text for social posts.', page: 'strikethrough-text-generator', run: (b) => {
+      const t = el('textarea', { rows: '4', placeholder: 'Type your text…' });
+      const style = b5Select(b, 'Style', [['strike', 'Strikethrough'], ['under', 'Underline'], ['double', 'Double underline']]);
+      const out = el('output', {}, 'Styled text appears here — copy it into WhatsApp, Instagram, X or Discord.');
+      const marks = { strike: '̶', under: '̲', double: '̳' };
+      const render = () => {
+        const mark = marks[style.value];
+        out.textContent = t.value ? [...t.value].map((c) => (c === '\n' ? c : c + mark)).join('')
+          : 'Styled text appears here — copy it into WhatsApp, Instagram, X or Discord.';
+      };
+      t.addEventListener('input', render); style.addEventListener('change', render);
+      b.append(el('label', {}, 'Text'), t, out, copyBtn(() => out.textContent));
+    } },
+  { id: 'remove-html-tags', cat: 'Text', name: 'Remove HTML Tags', desc: 'Strip HTML tags and keep clean, readable plain text.', page: 'remove-html-tags', run: (b) => {
+      const t = el('textarea', { rows: '8', placeholder: 'Paste HTML here, e.g. <p>Hello <b>world</b></p>' });
+      const out = el('output', {}, 'Clean text appears here.');
+      const render = () => {
+        if (!t.value.trim()) { out.textContent = 'Clean text appears here.'; return; }
+        let s = t.value
+          .replace(/<script[\s\S]*?<\/script>/gi, '')
+          .replace(/<style[\s\S]*?<\/style>/gi, '')
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, '\n')
+          .replace(/<[^>]+>/g, '');
+        const ta = document.createElement('textarea');
+        ta.innerHTML = s;
+        s = ta.value.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+        const words = s ? s.split(/\s+/).length : 0;
+        out.textContent = s + '\n— ' + words + ' word(s), ' + s.length + ' character(s).';
+      };
+      t.addEventListener('input', render);
+      b.append(el('label', {}, 'HTML'), t, out, copyBtn(() => out.textContent.replace(/\n— .*$/, '')));
+    } },
+];
+TOOLS.push(...BATCH5);
+for (const t of BATCH5) SLUGS[t.id] = t.page;
+
 // ---------- single tool page mode (tools/<slug>.html) ----------
 const pageToolId = document.body.dataset.tool;
 if (pageToolId) {
