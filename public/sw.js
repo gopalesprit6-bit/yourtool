@@ -25,7 +25,7 @@
 // worker skip waiting and the page reload. Old caches are deleted on
 // activation.
 
-const VERSION = 'v15';
+const VERSION = 'v16';
 const SHELL_CACHE = `yourtool-shell-${VERSION}`;
 const RUNTIME_CACHE = `yourtool-runtime-${VERSION}`;
 const OFFLINE_URL = './offline.html';
@@ -198,7 +198,11 @@ async function handleFresh(event) {
 function isFreshPath(pathname) {
   return pathname.includes('/ads/') ||
     pathname.endsWith('/js/site-config.js') ||
-    pathname.endsWith('/js/campaigns.js');
+    pathname.endsWith('/js/campaigns.js') ||
+    // Boot + consent logic: a stale copy once meant the cookie
+    // banner never appeared, so these are network-first too.
+    pathname.endsWith('/js/site.js') ||
+    pathname.endsWith('/js/common.js');
 }
 
 self.addEventListener('fetch', (event) => {

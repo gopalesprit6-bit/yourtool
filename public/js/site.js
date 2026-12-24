@@ -35,6 +35,7 @@ import {
   t,
 } from './i18n.js';
 import { initAnalytics, trackEvent } from './analytics.js';
+import { getCookieChoice, showCookieBanner } from './common.js';
 import { initCampaigns } from './campaigns.js';
 
 const THEME_KEY = 'yourtool_theme';
@@ -242,6 +243,17 @@ function watchInstallPrompt() {
 // reloads once, onto the new version.
 function offerUpdate(registration) {
   if (document.getElementById('update-banner')) return;
+  // The cookie notice comes first: a first-time visitor must see
+  // Accept/Decline clearly, not have it covered or crowded out by
+  // the update bar. Offer the update once they have answered.
+  if (!getCookieChoice()) {
+    document.addEventListener(
+      'yourtool:cookies-choice',
+      () => offerUpdate(registration),
+      { once: true },
+    );
+    return;
+  }
   const banner = document.createElement('div');
   banner.id = 'update-banner';
   banner.className = 'update-banner';
@@ -317,6 +329,11 @@ function registerServiceWorker() {
 
 await initI18n({ onThemeToggle: toggleTheme });
 addBranding();
+// First-visit cookie notice (Accept/Decline). Analytics and ad
+// code stay off until the visitor accepts; the choice is stored
+// so the banner shows only once. This call was missing, so the
+// banner never appeared and analytics never started.
+showCookieBanner();
 buildOfflineBanner();
 watchInstallPrompt();
 registerServiceWorker();

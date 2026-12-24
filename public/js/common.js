@@ -397,6 +397,9 @@ export async function showCookieBanner() {
     // Accepting after the page loaded is the only moment the ad
     // panel can start: custom-ad.js listens for this and loads
     // Firebase then, instead of waiting for a reload.
+    document.dispatchEvent(
+      new CustomEvent('yourtool:cookies-choice', { detail: choice }),
+    );
     if (choice === 'accepted') {
       document.dispatchEvent(new Event('yourtool:cookies-accepted'));
     }
