@@ -68,7 +68,7 @@ try {
     check(`${url} status`, status, 200);
     check(`${url} h1`, body.includes(`<h1 id="family-name">${h1}</h1>`), true);
     check(`${url} title`, body.includes(`<title>${h1} — Free Online | YourTool</title>`), true);
-    check(`${url} canonical`, body.includes(`<link rel="canonical" href="https://pdfkaro.app${url}">`), true);
+    check(`${url} canonical`, body.includes(`<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public${url}">`), true);
     check(`${url} deep from`, body.includes(`data-deep-from="${from}"`), true);
     check(`${url} deep to`, body.includes(`data-deep-to="${to}"`), true);
     check(`${url} json-ld`, body.includes('"@type":"WebApplication"'), true);
@@ -88,7 +88,7 @@ try {
     );
     check(
       '/pdf-to-word canonical',
-      body.includes('<link rel="canonical" href="https://pdfkaro.app/pdf-to-word">'),
+      body.includes('<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/pdf-to-word">'),
       true,
     );
   }
@@ -106,7 +106,7 @@ try {
     // second page) — and is out of the sitemap (see below).
     check(
       '/convert/pdf-to-word canonical is tool page',
-      body.includes('<link rel="canonical" href="https://pdfkaro.app/pdf-to-word">'),
+      body.includes('<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/pdf-to-word">'),
       true,
     );
   }
@@ -120,7 +120,7 @@ try {
     const { status, body } = await get(url);
     check(`${url} status`, status, 200);
     check(`${url} title`, body.includes(titlePart), true);
-    check(`${url} canonical`, body.includes(`<link rel="canonical" href="https://pdfkaro.app${url}">`), true);
+    check(`${url} canonical`, body.includes(`<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public${url}">`), true);
     check(`${url} json-ld`, body.includes('"@type":"WebApplication"'), true);
   }
 
@@ -145,7 +145,7 @@ try {
     check('/convert/word-to-ppt status', status, 200);
     check(
       '/convert/word-to-ppt canonical is short url',
-      body.includes('<link rel="canonical" href="https://pdfkaro.app/word-to-ppt">'),
+      body.includes('<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/word-to-ppt">'),
       true,
     );
     check('/convert/word-to-ppt deep from', body.includes('data-deep-from="docx"'), true);
@@ -159,7 +159,7 @@ try {
     check('sitemap content type', type.includes('xml'), true);
     const urls = seoUrls();
     const missing = urls.filter(
-      (url) => !body.includes(`<loc>https://pdfkaro.app${url.replace(/&/g, '&amp;')}</loc>`),
+      (url) => !body.includes(`<loc>https://gopalesprit6-bit.github.io/yourtool/public${url.replace(/&/g, '&amp;')}</loc>`),
     );
     check('sitemap has every seo url', missing.length, 0);
     if (missing.length) console.log('  missing from sitemap:', missing.slice(0, 5));
@@ -174,7 +174,7 @@ try {
       (body.match(/<loc>https:\/\/yourtool\.app\/advertise<\/loc>/g) || []).length,
       1,
     );
-    check('sitemap excludes /convert/pdf-to-word', body.includes('<loc>https://pdfkaro.app/convert/pdf-to-word</loc>'), false);
+    check('sitemap excludes /convert/pdf-to-word', body.includes('<loc>https://gopalesprit6-bit.github.io/yourtool/public/convert/pdf-to-word</loc>'), false);
     // The only query-string URLs are the ten category pages;
     // nothing else (no ?lang=, no ?from=&to=) is listed.
     check(
@@ -192,7 +192,7 @@ try {
   {
     const { status, body } = await get('/robots.txt');
     check('robots status', status, 200);
-    check('robots sitemap', body.includes('Sitemap: https://pdfkaro.app/sitemap.xml'), true);
+    check('robots sitemap', body.includes('Sitemap: https://gopalesprit6-bit.github.io/yourtool/public/sitemap.xml'), true);
     check('robots disallow admin', body.includes('Disallow: /admin'), true);
     check('robots disallow api', body.includes('Disallow: /api/'), true);
   }
@@ -208,7 +208,7 @@ try {
     check(
       '/advertise WebPage url',
       blocks.find((b) => b['@type'] === 'WebPage')?.url,
-      'https://pdfkaro.app/advertise',
+      'https://gopalesprit6-bit.github.io/yourtool/public/advertise',
     );
     check(
       '/advertise has BreadcrumbList JSON-LD',
@@ -218,7 +218,7 @@ try {
     const filePage = await get('/advertise.html');
     check(
       '/advertise.html has no self canonical',
-      filePage.body.includes('href="https://pdfkaro.app/advertise.html"'),
+      filePage.body.includes('href="https://gopalesprit6-bit.github.io/yourtool/public/advertise.html"'),
       false,
     );
   }
@@ -313,12 +313,12 @@ try {
     check(`category ${cat} h1`, body.includes(`<h1 id="family-name">${h1}</h1>`), true);
     check(
       `category ${cat} canonical`,
-      body.includes(`<link rel="canonical" href="https://pdfkaro.app/tools/convert.html?cat=${cat}">`),
+      body.includes(`<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/convert.html?cat=${cat}">`),
       true,
     );
     check(
       `category ${cat} hreflang hi`,
-      body.includes(`hreflang="hi" href="https://pdfkaro.app/tools/convert.html?cat=${cat}&amp;lang=hi"`),
+      body.includes(`hreflang="hi" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/convert.html?cat=${cat}&amp;lang=hi"`),
       true,
     );
     check(
@@ -350,7 +350,7 @@ try {
     // A ?cat= family view (and the ?from=&to= query form) still serve.
     const { status, body } = await get('/tools/convert.html?cat=convert-documents');
     check('category converter status', status, 200);
-    check('category converter canonical', body.includes('<link rel="canonical" href="https://pdfkaro.app/tools/convert.html?cat=convert-documents">'), true);
+    check('category converter canonical', body.includes('<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/convert.html?cat=convert-documents">'), true);
   }
   {
     // The hub ignores ?cat=, so a ?cat= on /convert.html redirects
@@ -441,9 +441,9 @@ try {
       );
       check(`${url} FAQ questions answered`, answered, true);
     }
-    check(`${url} hreflang en`, body.includes(`hreflang="en" href="https://pdfkaro.app${url}?lang=en"`), true);
-    check(`${url} hreflang hi`, body.includes(`hreflang="hi" href="https://pdfkaro.app${url}?lang=hi"`), true);
-    check(`${url} hreflang x-default`, body.includes(`hreflang="x-default" href="https://pdfkaro.app${url}"`), true);
+    check(`${url} hreflang en`, body.includes(`hreflang="en" href="https://gopalesprit6-bit.github.io/yourtool/public${url}?lang=en"`), true);
+    check(`${url} hreflang hi`, body.includes(`hreflang="hi" href="https://gopalesprit6-bit.github.io/yourtool/public${url}?lang=hi"`), true);
+    check(`${url} hreflang x-default`, body.includes(`hreflang="x-default" href="https://gopalesprit6-bit.github.io/yourtool/public${url}"`), true);
     check(`${url} seo section`, body.includes('<section class="seo-content">'), true);
     check(`${url} related links`, (body.match(/<li><a href="\/[a-z0-9-]+"/g) || []).length >= 3, true);
   }
@@ -463,7 +463,7 @@ try {
     const types = blocks.map((b) => b['@type']);
     check(`${url} has FAQPage`, types.includes('FAQPage'), true);
     check(`${url} has HowTo`, types.includes('HowTo'), true);
-    check(`${url} hreflang hi`, body.includes(`hreflang="hi" href="https://pdfkaro.app${url}?lang=hi"`), true);
+    check(`${url} hreflang hi`, body.includes(`hreflang="hi" href="https://gopalesprit6-bit.github.io/yourtool/public${url}?lang=hi"`), true);
     check(`${url} seo section`, body.includes('<section class="seo-content">'), true);
     const faq = blocks.find((b) => b['@type'] === 'FAQPage');
     if (faq) faqFirstQuestions.push(faq.mainEntity[0]?.name);
@@ -495,7 +495,7 @@ try {
     check('merge-pdf hi faq in raw html', body.includes('क्या PDF मर्ज करना मुफ्त है?'), true);
     check('merge-pdf hi faq json-ld', body.includes('"@type":"FAQPage"') && body.includes('क्या PDF मर्ज करना मुफ्त है?'), true);
     check('merge-pdf hi uses in raw html', body.includes('रिपोर्ट के अलग-अलग चैप्टर'), true);
-    check('merge-pdf hi canonical stays clean', body.includes('<link rel="canonical" href="https://pdfkaro.app/merge-pdf">'), true);
+    check('merge-pdf hi canonical stays clean', body.includes('<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/merge-pdf">'), true);
   }
   {
     const { body } = await get('/merge-pdf?lang=hi');
@@ -524,7 +524,7 @@ try {
   {
     // The homepage is server-rendered in Hindi too.
     const { body } = await get('/', { 'Accept-Language': 'hi' });
-    check('home hi hreflang', body.includes('hreflang="hi" href="https://pdfkaro.app/?lang=hi"'), true);
+    check('home hi hreflang', body.includes('hreflang="hi" href="https://gopalesprit6-bit.github.io/yourtool/public/?lang=hi"'), true);
     check('home hi lede in raw html', body.includes('बिना अपनी फ़ाइलें कहीं अपलोड किए'), true);
   }
 
@@ -560,7 +560,7 @@ try {
     check('category og:url', status, 200);
     check(
       'category og:url value',
-      body.includes('<meta property="og:url" content="https://pdfkaro.app/tools/convert.html?cat=convert-documents">'),
+      body.includes('<meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/convert.html?cat=convert-documents">'),
       true,
     );
     const blocks = jsonLdBlocks(body);
@@ -701,7 +701,7 @@ try {
 
   // --- Advertise page (ad-sales frontend) ---------------------------
   // Served at /advertise (and /advertise.html) with the canonical
-  // https://pdfkaro.app/advertise. The page fills its rates from
+  // https://gopalesprit6-bit.github.io/yourtool/public/advertise. The page fills its rates from
   // /api/site in the browser, so the raw HTML carries the honest
   // fallbacks: "Contact for pricing" for every package, and the
   // "payment details are added soon" line with the UPI pay block
@@ -710,7 +710,7 @@ try {
     const { status, body } = await get(url);
     check(`${url} status`, status, 200);
     check(`${url} title`, body.includes(`<title>${enStrings['seo.advertise.title']}</title>`), true);
-    check(`${url} canonical`, body.includes('<link rel="canonical" href="https://pdfkaro.app/advertise">'), true);
+    check(`${url} canonical`, body.includes('<link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/advertise">'), true);
     check(`${url} h1`, body.includes('data-i18n="advertise.title"'), true);
     check(`${url} rates fall back to contact pricing`, body.includes('Contact for pricing'), true);
     check(`${url} no zero price`, body.includes('₹0'), false);

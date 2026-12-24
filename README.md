@@ -106,7 +106,7 @@ reachable through the query form.
   sends the sitemap URLs to Bing/Yandex (and through Bing,
   DuckDuckGo) so changed pages are picked up without waiting for
   the next crawl. The key is `INDEXNOW_KEY` in `server/seo.js`,
-  served as plain text at `https://pdfkaro.app/<key>.txt` — the
+  served as plain text at `https://gopalesprit6-bit.github.io/yourtool/public/<key>.txt` — the
   key is public by design (it is a verification file, not a
   secret) and must not change between deploys. Verify it at
   go-live in Bing Webmaster Tools (see the checklist below).
@@ -186,18 +186,18 @@ and this README does not.
 The site currently runs on localhost, which Google cannot index.
 This phase is the groundwork; on go-live day:
 
-1. Buy the domain (`pdfkaro.app`) and point its DNS at the host.
+1. Buy the domain (`yourtool.app`) and point its DNS at the host.
 2. Deploy the site (see "Deploy it" below) and set `SITE_URL` to
-   the live address (e.g. `https://pdfkaro.app`) — canonical URLs
+   the live address (e.g. `https://gopalesprit6-bit.github.io/yourtool/public`) — canonical URLs
    and the sitemap use it. Until it is set they default to
-   `https://pdfkaro.app`.
+   `https://gopalesprit6-bit.github.io/yourtool/public`.
 3. In Google Search Console, add the site and submit
-   `https://pdfkaro.app/sitemap.xml`. Full steps (Gopal's action at
+   `https://gopalesprit6-bit.github.io/yourtool/public/sitemap.xml`. Full steps (Gopal's action at
    go-live, free — do not sign up for anything before the site is
    live):
    a. Go to search.google.com/search-console and sign in with the
       Google account that owns the site. Add property →
-      URL prefix → `https://pdfkaro.app` → Continue.
+      URL prefix → `https://gopalesprit6-bit.github.io/yourtool/public` → Continue.
    b. Verify ownership by DNS: Search Console shows a TXT record —
       add it at the domain registrar (Hostinger → DNS / Zone Editor
       → add TXT record, host `@`, value as shown), then click Verify.
@@ -205,7 +205,7 @@ This phase is the groundwork; on go-live day:
       redeploys; the HTML file would need re-uploading.)
    c. Left menu → Sitemaps → enter `sitemap.xml` → Submit. Status
       should turn to "Success" and show 279 URLs discovered. If it
-      shows errors, check `https://pdfkaro.app/sitemap.xml` opens
+      shows errors, check `https://gopalesprit6-bit.github.io/yourtool/public/sitemap.xml` opens
       and every `<loc>` returns 200.
    d. Wait for the first crawl (usually 1–3 days), then check
       Pages → "Why pages aren't indexed" and fix whatever it lists
@@ -226,7 +226,7 @@ This phase is the groundwork; on go-live day:
       same DNS TXT record → submit the same sitemap URL under
       Sitemaps. Bing also feeds DuckDuckGo, so this covers more than
       Bing alone. Then verify the IndexNow key: in Bing Webmaster
-      Tools the key file `https://pdfkaro.app/<key>.txt` (key in
+      Tools the key file `https://gopalesprit6-bit.github.io/yourtool/public/<key>.txt` (key in
       `server/seo.js`, `INDEXNOW_KEY`) must answer with the key
       itself — and after every deploy run `node
       scripts/indexnow-submit.mjs` so Bing learns about changed
@@ -236,12 +236,12 @@ This phase is the groundwork; on go-live day:
       guarantee #1 (see the Phase 7 section).
 4. Publish the Google OAuth app (it is still in Testing mode — only
    the test user can sign in) and add the production redirect URI
-   `https://pdfkaro.app/api/auth/google/callback` to the OAuth
+   `https://gopalesprit6-bit.github.io/yourtool/public/api/auth/google/callback` to the OAuth
    client (see the `GOOGLE_CLIENT_ID` row below). Then sign in once
    with a Google account that is NOT the test user, to prove it
    works end to end.
 5. In the Razorpay Dashboard → Settings → Webhooks, add
-   `https://pdfkaro.app/api/payments/webhook` (tick
+   `https://gopalesprit6-bit.github.io/yourtool/public/api/payments/webhook` (tick
    `payment.captured` and `payment.failed`) and put the webhook
    secret in `.env` as `RAZORPAY_WEBHOOK_SECRET`. Without this, a
    payment whose browser tab closes mid-checkout takes the money
@@ -256,7 +256,7 @@ This phase is the groundwork; on go-live day:
    cron on Linux — and keep a copy off the machine (a second drive
    or Backblaze B2, free for the first 10 GB).
 8. Add a free uptime monitor (UptimeRobot, free tier: 50 monitors,
-   5-minute checks) on `https://pdfkaro.app/api/health`, so a
+   5-minute checks) on `https://gopalesprit6-bit.github.io/yourtool/public/api/health`, so a
    crashed server is noticed in minutes instead of days.
 9. Optional: upgrade Firebase to Blaze (no base fee — it only bills
    above the free quotas, about $0.45 a month at 100,000 page views
@@ -377,7 +377,7 @@ headers on, `/api/health` for monitoring, real visitor IPs via
 `X-Forwarded-For` when `NODE_ENV=production`):
 
 1. Create a free account at cloudflare.com and add the domain
-   (pdfkaro.app) — Cloudflare scans the DNS records; check it found
+   (yourtool.app) — Cloudflare scans the DNS records; check it found
    the ones the host needs.
 2. Point the domain's A record at the VPS IP (the host gives it).
    Keep the record proxied (orange cloud) so traffic flows through
@@ -458,7 +458,7 @@ auto-restart — do not use it any more.
 
 Google AdSense is wired in (`public/js/adsense.js`, admin dashboard → "Advertising (AdSense)", CSP in `server/server.js` already allows Google's ad domains). What is still missing is all on Google's side, and it only works once the site is live:
 
-- **Approval: the site must be live on its domain first.** AdSense does not approve localhost sites. Once `pdfkaro.app` is live, sign up at adsense.google.com, add the site, and wait for Google's review of the live site — approval typically takes days (sometimes longer), and Google can refuse a site with too little content or traffic. Only after approval does Google give a publisher ID (`ca-pub-…`) and slot IDs to paste into the admin dashboard.
+- **Approval: the site must be live on its domain first.** AdSense does not approve localhost sites. Once `yourtool.app` is live, sign up at adsense.google.com, add the site, and wait for Google's review of the live site — approval typically takes days (sometimes longer), and Google can refuse a site with too little content or traffic. Only after approval does Google give a publisher ID (`ca-pub-…`) and slot IDs to paste into the admin dashboard.
 - **How the code runs.** With the publisher ID and slot IDs saved and advertising enabled, the AdSense loader runs only for visitors who accepted the cookie banner — no ad request happens before consent, and declining the banner means no ads at all. With Auto ads on, Google places the ads itself and the slot IDs are ignored; with Auto ads off, each page's `.ad-slot` is filled with the slot ID for that page type (home / tool / converter), falling back to the tool slot when a type has no ID.
 - **Honest earnings note.** Ads pay per 1,000 views (RPM), and India traffic RPM is low — a small tools site earns very little, and zero traffic means zero earnings. AdSense pays by bank transfer only after the balance reaches the $100 threshold, which can take a long time at low traffic. The bank details and PAN are entered by the owner in his own AdSense account — never by Muse, and never in this repo or in chat.
 - **Video ads need video content.** A tools site earns from display/banner ads, not video ads — there is no video on the site for a video ad to play in. With Auto ads on, Google can also show vignette/interstitial ads (full-screen ads between page views). The YouTube channel earns separately through the YouTube Partner Programme, not through this site — the two never mix.
@@ -602,7 +602,7 @@ Environment variables (set these on the host; locally they live in `.env`, which
 
 | Variable | What it does |
 | --- | --- |
-| `SITE_URL` | Public address the canonical URLs and sitemap use (default `https://pdfkaro.app`). Set it to the live domain on go-live. |
+| `SITE_URL` | Public address the canonical URLs and sitemap use (default `https://gopalesprit6-bit.github.io/yourtool/public`). Set it to the live domain on go-live. |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | Admin login for `/admin`. Set both, then run `node scripts/setup-admin.js` once on the host (or once locally — the admin lives in `data/pdfkaro.db`, which is not in Git, so a fresh host needs its own setup run). |
 | `SESSION_SECRET` | Random string mixed into session token hashes — at least 32 characters in production; the server refuses to start without one. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Changing it signs everyone out. |
 | `PORT` | Port to listen on (hosts usually set this themselves; default 3000). |
@@ -615,9 +615,9 @@ Environment variables (set these on the host; locally they live in `.env`, which
 | `NODE_ENV` | Set to `production` on a host (the start-prod script does this). The server then trusts one proxy hop, so rate limits see real visitor IPs. |
 | `GEMINI_API_KEY` | Google Gemini API key for the AI chat (free tier, from Google AI Studio). Without it the chat answers "not set up yet". Never in code or Git. |
 | `GEMINI_MODEL` | Gemini model for the chat (default `gemini-3.5-flash-lite`). The old default `gemini-3.5-flash` allows only about 20 free requests a day for the whole site, so it was changed — `flash-lite` allows about 15 a minute / 500 a day. Set this to switch models. |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client for "Continue with Google". Without them the button is hidden. `GOOGLE_REDIRECT_URI` overrides the callback address (default: the site's own address + `/api/auth/google/callback`). While the OAuth consent screen is in Testing mode, only listed test users can sign in. When the domain goes live, add the production redirect URI `https://pdfkaro.app/api/auth/google/callback` to the OAuth client in Google Cloud Console (APIs & Services → Credentials), or Google sign-in will fail on the live site. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client for "Continue with Google". Without them the button is hidden. `GOOGLE_REDIRECT_URI` overrides the callback address (default: the site's own address + `/api/auth/google/callback`). While the OAuth consent screen is in Testing mode, only listed test users can sign in. When the domain goes live, add the production redirect URI `https://gopalesprit6-bit.github.io/yourtool/public/api/auth/google/callback` to the OAuth client in Google Cloud Console (APIs & Services → Credentials), or Google sign-in will fail on the live site. |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Razorpay merchant keys for Premium checkout. Without them payments stay switched off. |
-| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook secret (Dashboard → Settings → Webhooks, URL `https://pdfkaro.app/api/payments/webhook`, tick `payment.captured` + `payment.failed`). Without it, a payment whose browser tab closes mid-checkout takes the money and never activates Premium. |
+| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook secret (Dashboard → Settings → Webhooks, URL `https://gopalesprit6-bit.github.io/yourtool/public/api/payments/webhook`, tick `payment.captured` + `payment.failed`). Without it, a payment whose browser tab closes mid-checkout takes the money and never activates Premium. |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SMTP for the admin "Email users" box and for password-reset emails (Gmail app password is the free way). Without them the email box says so and the CSV export is the way to mail users, and the "Forgot password?" form tells the user to contact the admin instead. |
 | `AI_CHAT_MOCK` | Set to `1` (never in production) to answer chat with a canned reply instead of calling Google — for browser tests only. |
 

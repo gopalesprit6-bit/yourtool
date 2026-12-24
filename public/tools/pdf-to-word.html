@@ -3,82 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PDF to Word Converter — Free Online | {{BRAND_NAME}}</title>
-  <meta name="description" content="Convert PDF to Word (.docx) online for free — turn a PDF into an editable Word document. No sign-up needed.">
+  <title>PDF to Word Converter — Free Online | YourTool</title>
+  <meta name="description" content="PDF to Word on YourTool — coming soon. Free PDF and everyday tools that run in your browser in the meantime.>
   <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  // flashes the wrong theme. The full theme code lives in ../js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="manifest" href="../manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://pdfkaro.app/pdf-to-word">
-  <meta property="og:title" content="PDF to Word Converter — Free Online | {{BRAND_NAME}}">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/pdf-to-word.html">
+  <meta property="og:title" content="PDF to Word Converter — Free Online | YourTool">
   <meta property="og:description" content="Convert PDF to Word (.docx) online for free — turn a PDF into an editable Word document. No sign-up needed.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://pdfkaro.app/pdf-to-word">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"PDF to Word Converter — Free Online | {{BRAND_NAME}}","description":"Convert PDF to Word (.docx) online for free — turn a PDF into an editable Word document. No sign-up needed.","url":"https://pdfkaro.app/pdf-to-word","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"provider":{"@type":"Organization","name":"{{BRAND_NAME}}"}}</script>
+  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/pdf-to-word.html">
+  
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <a class="logo" href="../index.html">YourTool</a>
   <nav>
-    <a href="/index.html" data-i18n="nav.home">Home</a>
-    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
-    <a href="/split-pdf" data-i18n="nav.split">Split</a>
-    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
-    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
-    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
-    <a href="/about.html" data-i18n="nav.about">About</a>
-    <a href="/account.html" data-i18n="nav.account">Account</a>
+    <a href="../index.html" data-i18n="nav.home">Home</a>
+    <a href="../tools-hub.html">Tools Hub</a>
+    <a href="../tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="../tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="../tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="../tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="../about.html" data-i18n="nav.about">About</a>
   </nav>
 </header>
   <main>
-    <h1 data-i18n="page.pdfToWord.title">PDF to Word</h1>
-    <p class="lede" data-i18n="page.pdfToWord.lede">Turn a PDF into an editable Word (.docx) file. Headings, paragraphs, and page breaks are kept; simple tables are rebuilt where the layout is clear.</p>
-
-    <section class="drop-zone" id="drop-zone">
-      <p><strong data-i18n="common.dropPdfOne">Drop your PDF file here</strong></p>
-      <p data-i18n="common.or">or <span class="link-btn" data-i18n="common.chooseFile">choose a file</span></p>
-      <p class="hint" data-i18n="common.hintServerPdf">PDF files only · up to 25 MB · converted on our server</p>
-      <input type="file" id="file-input" accept=".pdf" hidden>
-      <ul class="file-list"></ul>
-    </section>
-
-
-    <button type="button" id="run-btn" class="btn-primary" disabled data-i18n="page.pdfToWord.run">Convert to Word</button>
-    <p id="status" class="status" role="status"></p>
-    <section id="result" class="result" hidden></section>
-
-    <!-- Ad slot. Hidden until ads are switched on in the admin dashboard. -->
-    <div class="ad-slot" data-ad-slot="leaderboard" data-ad-page="tool" hidden><span data-i18n="common.advertisement">Advertisement</span></div>
-
-    <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
-         site/ads document is enabled; stays hidden otherwise. -->
-    <div class="custom-ad" hidden></div>
-
-    <section class="how-it-works">
-      <h2 data-i18n="common.howItWorks">How it works</h2>
-      <ol data-i18n-list="page.pdfToWord.step1,page.pdfToWord.step2,page.pdfToWord.step3">
-        <li>Add one PDF.</li>
-        <li>Click Convert to Word.</li>
-        <li>Download the .docx file and edit it in Word or Google Docs.</li>
-      </ol>
-      <p data-i18n="page.pdfToWord.note">Complex tables and exact page layout may not survive the conversion — the Word file keeps your text, headings, and page breaks, not the original design.</p>
-    </section>
-    <p class="privacy-note" data-i18n="page.pdfToWord.privacyNote">This tool uploads your PDF to our server for conversion. The file is held in a temporary folder on the server only while it converts, then deleted — nothing is kept afterwards.</p>
+    <h1>PDF to Word</h1>
+    <p class="lede">Turning a PDF into an editable Word document is not available on YourTool yet. It needs heavier processing than a browser tab can do well today, so rather than offer a broken tool, I am leaving it out until it can run properly on your device.</p>
+    <p>In the meantime, the PDF tools and the <a href="../tools-hub.html">Tools Hub</a> all run in your browser and are free to use — your files never leave your device.</p>
+    <p><a class="btn-primary" href="../index.html">Browse the tools</a></p>
   </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
+  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="../about.html" data-i18n="nav.about">About</a><a href="../privacy.html" data-i18n="footer.privacy">Privacy</a><a href="../terms.html" data-i18n="footer.terms">Terms</a><a href="../contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
 </footer>
-  <script type="module" src="/js/tools/pdf-to-word.js"></script>
-  <script type="module" src="/js/custom-ad.js"></script>
-<script type="module" src="/js/site.js"></script>
-<script type="module" src="/js/chat.js"></script>
+<script type="module" src="../js/site.js"></script>
 </body>
 </html>

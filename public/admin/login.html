@@ -3,12 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="manifest" href="/manifest.json">
+  <link rel="manifest" href="../manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  // flashes the wrong theme. The full theme code lives in ../js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
 
@@ -71,6 +70,6 @@
     errorBox.hidden = false;
   });
 </script>
-<script type="module" src="/js/site.js"></script>
+<script type="module" src="../js/site.js"></script>
 </body>
 </html>

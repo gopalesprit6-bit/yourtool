@@ -1,1 +1,18 @@
-{"background_color":"#f7f9f9","description":"Free PDF tools that run in your browser — merge, split, compress, protect and convert files, with no uploads for the PDF tools.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"/icons/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"/icons/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icons/icon-maskable-512.png","type":"image/png"}],"name":"YourTool — Free PDF Tools","scope":"/","short_name":"YourTool","start_url":"/","theme_color":"#0f5257"}
+{
+  "name": "YourTool \u2014 Free PDF & Everyday Tools",
+  "short_name": "YourTool",
+  "description": "Free PDF and everyday tools that run in your browser. Your files stay on your device.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f7f9f9",
+  "theme_color": "#0f5257",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

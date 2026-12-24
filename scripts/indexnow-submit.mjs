@@ -5,11 +5,11 @@
 //   node scripts/indexnow-submit.mjs
 //
 // The key is the one in server/seo.js (INDEXNOW_KEY), which is
-// served at https://pdfkaro.app/<key>.txt — IndexNow checks that
+// served at https://gopalesprit6-bit.github.io/yourtool/public/<key>.txt — IndexNow checks that
 // file to prove the submission comes from the site owner. The key
 // itself is verified at go-live in Bing Webmaster Tools; until the
 // domain is live this script has nothing to prove against, so run
-// it after every deploy once the site is on pdfkaro.app.
+// it after every deploy once the site is on yourtool.app.
 //
 // The URL list comes from seoUrls() — the same list the sitemap
 // serves — so the submission and the sitemap can never disagree.

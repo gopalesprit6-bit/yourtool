@@ -11,7 +11,7 @@ IndexNow key file: `d8aefdc7709cbd412e4f0204b24f0c53.txt` at the site root; subm
 - [ ] Fix root-absolute paths (`/css/...`, `/js/...`, `/merge-pdf`) for the
       `/yourtool/public/` prefix, or move the site to the repo root.
 - [ ] Point canonical and Open Graph URLs at the live address (they still
-      say pdfkaro.app).
+      say yourtool.app).
 - [ ] Remove or rewrite claims about server processing, accounts and
       Premium until those features actually run on the static site.
 

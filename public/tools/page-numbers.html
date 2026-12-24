@@ -3,46 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Add Page Numbers to PDF Online — Free | {{BRAND_NAME}}</title>
+  <title>Add Page Numbers to PDF Online — Free | YourTool</title>
   <meta name="description" content="Add page numbers to a PDF online for free — number every page, centred at the bottom, in your browser, no upload.">
   <script>
   // Apply the saved/OS theme before first paint, so the page never
-  // flashes the wrong theme. The full theme code lives in /js/site.js.
+  // flashes the wrong theme. The full theme code lives in ../js/site.js.
   try { var __t = localStorage.getItem('yourtool_theme'); if (!__t) __t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', __t); } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="manifest" href="../manifest.json">
   <meta name="theme-color" content="#0f5257">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <script type="importmap">
 {
   "imports": {
-    "pdf-lib": "/vendor/pdf-lib.esm.js",
-    "@cantoo/pdf-lib": "/vendor/pdf-lib.esm.js",
-    "pdfjs-dist": "/vendor/pdf.mjs"
+    "pdf-lib": "https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.esm.js",
+    "@cantoo/pdf-lib": "https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.esm.js",
+    "pdfjs-dist": "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs"
   }
 }
 </script>
-  <link rel="canonical" href="https://pdfkaro.app/page-numbers">
-  <meta property="og:title" content="Add Page Numbers to PDF Online — Free | {{BRAND_NAME}}">
+  <link rel="canonical" href="https://gopalesprit6-bit.github.io/yourtool/public/tools/page-numbers.html">
+  <meta property="og:title" content="Add Page Numbers to PDF Online — Free | YourTool">
   <meta property="og:description" content="Add page numbers to a PDF online for free — number every page, centred at the bottom, in your browser, no upload.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://pdfkaro.app/page-numbers">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Add Page Numbers to PDF Online — Free | {{BRAND_NAME}}","description":"Add page numbers to a PDF online for free — number every page, centred at the bottom, in your browser, no upload.","url":"https://pdfkaro.app/page-numbers","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"provider":{"@type":"Organization","name":"{{BRAND_NAME}}"}}</script>
+  <meta property="og:url" content="https://gopalesprit6-bit.github.io/yourtool/public/tools/page-numbers.html">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Add Page Numbers to PDF Online — Free | YourTool","description":"Add page numbers to a PDF online for free — number every page, centred at the bottom, in your browser, no upload.","url":"https://gopalesprit6-bit.github.io/yourtool/public/tools/page-numbers.html","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"provider":{"@type":"Organization","name":"Gopal Kumar"}}</script>
 </head>
 <body>
 <header class="site-header">
-  <a class="logo" href="/index.html">{{BRAND_NAME}}</a>
+  <a class="logo" href="../index.html">YourTool</a>
   <nav>
-    <a href="/index.html" data-i18n="nav.home">Home</a>
-    <a href="/merge-pdf" data-i18n="nav.merge">Merge</a>
-    <a href="/split-pdf" data-i18n="nav.split">Split</a>
-    <a href="/compress-pdf" data-i18n="nav.compress">Compress</a>
-    <a href="/protect-pdf" data-i18n="nav.protect">Protect</a>
-    <a href="/convert.html" data-i18n="nav.converter">Converter</a>
-    <a href="/about.html" data-i18n="nav.about">About</a>
-    <a href="/account.html" data-i18n="nav.account">Account</a>
+    <a href="../index.html" data-i18n="nav.home">Home</a>
+    <a href="../tools-hub.html">Tools Hub</a>
+    <a href="../tools/merge.html" data-i18n="nav.merge">Merge</a>
+    <a href="../tools/split.html" data-i18n="nav.split">Split</a>
+    <a href="../tools/compress.html" data-i18n="nav.compress">Compress</a>
+    <a href="../tools/protect.html" data-i18n="nav.protect">Protect</a>
+    <a href="../about.html" data-i18n="nav.about">About</a>
   </nav>
 </header>
   <main>
@@ -70,13 +68,6 @@
     <p id="status" class="status" role="status"></p>
     <section id="result" class="result" hidden></section>
 
-    <!-- Ad slot. Hidden until ads are switched on in the admin dashboard. -->
-    <div class="ad-slot" data-ad-slot="leaderboard" data-ad-page="tool" hidden><span data-i18n="common.advertisement">Advertisement</span></div>
-
-    <!-- Custom ad (Firebase). Filled by /js/custom-ad.js when the
-         site/ads document is enabled; stays hidden otherwise. -->
-    <div class="custom-ad" hidden></div>
-
     <section class="how-it-works">
       <h2 data-i18n="common.howItWorks">How it works</h2>
       <ol data-i18n-list="page.pageNumbers.step1,page.pageNumbers.step2,page.pageNumbers.step3">
@@ -88,13 +79,11 @@
     <p class="privacy-note" data-i18n="common.privacyBrowser">Your files never leave your device. Everything on this page runs in your browser — nothing is uploaded, and closing the tab deletes your files from memory.</p>
   </main>
 <footer class="site-footer">
-  <p><span data-brand-name>{{BRAND_NAME}}</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
-  <p><a href="/about.html" data-i18n="nav.about">About</a><a href="/privacy.html" data-i18n="footer.privacy">Privacy</a><a href="/terms.html" data-i18n="footer.terms">Terms</a><a href="/refund.html" data-i18n="footer.refund">Refund Policy</a><a href="/contact.html" data-i18n="footer.contact">Contact</a></p>
-  <p data-i18n="footer.supportLine" data-requires="support-email">Support: {{SUPPORT_EMAIL}}</p>
+  <p><span data-brand-name>YourTool</span> <span data-i18n="footer.tagline">— free PDF tools that run in your browser.</span></p>
+  <p><a href="../about.html" data-i18n="nav.about">About</a><a href="../privacy.html" data-i18n="footer.privacy">Privacy</a><a href="../terms.html" data-i18n="footer.terms">Terms</a><a href="../contact.html" data-i18n="footer.contact">Contact</a></p>
+  <p data-i18n="footer.supportLine" data-requires="support-email">Support: gopalesprit6@gmail.com</p>
 </footer>
-  <script type="module" src="/js/tools/page-numbers.js"></script>
-  <script type="module" src="/js/custom-ad.js"></script>
-<script type="module" src="/js/site.js"></script>
-<script type="module" src="/js/chat.js"></script>
+  <script type="module" src="../js/tools/page-numbers.js"></script>
+<script type="module" src="../js/site.js"></script>
 </body>
 </html>

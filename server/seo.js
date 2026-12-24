@@ -38,7 +38,7 @@ import { projectRoot } from './paths.js';
 
 // IndexNow key (SEO pass, 29 Nov 2026): a random 32-hex string.
 // Crawlers that support IndexNow (Bing, Yandex — and through Bing,
-// DuckDuckGo) fetch https://pdfkaro.app/<key>.txt to prove the site
+// DuckDuckGo) fetch https://gopalesprit6-bit.github.io/yourtool/public/<key>.txt to prove the site
 // owns the key; scripts/indexnow-submit.mjs then tells them about
 // changed URLs. The key is public by design (it is served at a
 // public URL), not a secret — but it must stay the same across
@@ -146,7 +146,7 @@ export function localiseHtml(html, req) {
 }
 
 export function siteUrl() {
-  return (process.env.SITE_URL || 'https://pdfkaro.app').replace(/\/$/, '');
+  return (process.env.SITE_URL || 'https://gopalesprit6-bit.github.io/yourtool/public').replace(/\/$/, '');
 }
 
 // Pretty URL per tool slug, and the static file it serves.
@@ -1124,7 +1124,7 @@ export function seoRouter(db = null) {
 
   // "Advertise With Us": the pretty /advertise URL serves the same
   // public/advertise.html file as /advertise.html, under the one
-  // canonical https://pdfkaro.app/advertise (the pair-page alias
+  // canonical https://gopalesprit6-bit.github.io/yourtool/public/advertise (the pair-page alias
   // pattern). A missing file falls through to the 404.
   router.get('/advertise', (req, res, next) => {
     if (!serveAdvertisePage(res, '/advertise', db, req)) next();
@@ -1161,7 +1161,7 @@ export function seoRouter(db = null) {
     );
   }
 
-  // IndexNow key file: https://pdfkaro.app/<key>.txt must answer
+  // IndexNow key file: https://gopalesprit6-bit.github.io/yourtool/public/<key>.txt must answer
   // with the key itself, plain text, so Bing/Yandex can verify the
   // site owns the key before accepting URL submissions (see
   // scripts/indexnow-submit.mjs).

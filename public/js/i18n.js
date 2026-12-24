@@ -113,7 +113,7 @@ async function loadJson(url) {
 export async function loadLanguages() {
   if (languageList) return languageList;
   try {
-    const data = await loadJson('/i18n/languages.json');
+    const data = await loadJson(new URL('../i18n/languages.json', import.meta.url));
     languageList = Array.isArray(data.languages) ? data.languages : [];
   } catch {
     languageList = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -122,21 +122,13 @@ export async function loadLanguages() {
 }
 
 async function loadStrings(code) {
-  const data = await loadJson(`/i18n/${code}.json`);
+  const data = await loadJson(new URL(`../i18n/${code}.json`, import.meta.url));
   return data.strings || {};
 }
 
-function setVarsFromSite(site) {
-  if (!site) return;
-  siteVars = {
-    brand: site.name || 'YourTool',
-    legal: site.legalName || site.name || 'YourTool',
-    monthly: Number.isInteger(site.premiumMonthlyRupees) ? site.premiumMonthlyRupees : 99,
-    yearly: Number.isInteger(site.premiumYearlyRupees) ? site.premiumYearlyRupees : 799,
-  };
-  siteVars.priceMonthly = `₹${siteVars.monthly}`;
-  siteVars.priceYearly = `₹${siteVars.yearly}`;
-  siteVars.supportEmail = site.supportEmail || '';
+function setVarsFromSite() {
+  // Static site: brand values are fixed here, no server to ask.
+  siteVars = { brand: 'YourTool', legal: 'Gopal Kumar', supportEmail: 'gopalesprit6@gmail.com' };
 }
 
 // Fill every marked element on the page from the loaded strings.
@@ -301,12 +293,9 @@ export async function initI18n({ onThemeToggle, themeLabel } = {}) {
   // parallel instead of one after another. Each keeps its old
   // failure behaviour: a failed English load leaves no strings, a
   // failed /api/site leaves the default prices.
-  const [list, enStrings, site] = await Promise.all([
+  const [list, enStrings] = await Promise.all([
     loadLanguages(),
     loadStrings('en').catch(() => ({})),
-    fetch('/api/site')
-      .then((res) => res.json())
-      .catch(() => null),
   ]);
   const supported = list.map((l) => l.code);
   englishStrings = enStrings;
@@ -314,9 +303,7 @@ export async function initI18n({ onThemeToggle, themeLabel } = {}) {
   // The English strings are in (or the load failed and there are
   // none) — pages waiting on englishReady can render now.
   if (resolveEnglishReady) resolveEnglishReady();
-  // Prices for {monthly}/{yearly} placeholders come from /api/site
-  // (the settings table) — never hardcoded here.
-  setVarsFromSite(site);
+  setVarsFromSite();
   const browserLangs =
     typeof navigator !== 'undefined'
       ? [...(navigator.languages || []), navigator.language].filter(Boolean)
