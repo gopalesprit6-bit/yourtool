@@ -36,6 +36,51 @@ function safeUrl(value) {
   return url;
 }
 
+// --- Click tracking -------------------------------------------------
+// Every sponsor link carries UTM tags so the advertiser can see
+// YourTool visits in their own analytics, and every click is sent to
+// Google Analytics (when the visitor accepted cookies and gtag is
+// loaded) as an "ad_click" event. Impressions are sent the same way
+// as "ad_impression" when the poster is rendered. Nothing is sent
+// before consent, because gtag itself only loads after consent.
+export function campaignSlug(campaign) {
+  const raw = String(campaign?.name || campaign?.headline || 'sponsor')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return (raw || 'sponsor').slice(0, 60);
+}
+
+export function withUtm(link, campaign) {
+  if (!link) return link;
+  try {
+    const url = new URL(link, 'https://yourtool.invalid/');
+    if (!url.searchParams.has('utm_source')) url.searchParams.set('utm_source', 'yourtool');
+    if (!url.searchParams.has('utm_medium')) url.searchParams.set('utm_medium', 'poster');
+    if (!url.searchParams.has('utm_campaign')) url.searchParams.set('utm_campaign', campaignSlug(campaign));
+    // Relative links stay relative; absolute links keep their origin.
+    if (/^https:\/\//i.test(link)) return url.href;
+    const basePath = link.split(/[?#]/)[0];
+    return basePath + url.search + url.hash;
+  } catch {
+    return link;
+  }
+}
+
+export function trackAdEvent(eventName, campaign, placement) {
+  try {
+    const params = {
+      ad_name: campaignSlug(campaign),
+      ad_placement: placement || campaign?.position || 'top',
+      ad_type: campaign?.type || '',
+      link_url: campaign?.link || '',
+    };
+    if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
+      window.gtag('event', eventName, params);
+    } else if (typeof window !== 'undefined' && Array.isArray(window.dataLayer)) {
+      window.dataLayer.push({ event: eventName, ...params });
+    }
+  } catch { /* tracking must never break the page */ }
+}
+
 function validDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
     ? value.trim()
@@ -63,6 +108,7 @@ export function normalizeCampaign(raw, today) {
     src,
     poster: safeUrl(raw.poster),
     headline,
+    name: typeof raw.name === 'string' ? raw.name.trim().slice(0, 60) : '',
     body: typeof raw.body === 'string' ? raw.body.trim().slice(0, 240) : '',
     cta: typeof raw.cta === 'string' ? raw.cta.trim().slice(0, 48) : '',
     style: raw.style === 'poster' ? 'poster' : '',
@@ -174,7 +220,7 @@ function rememberShown(campaign, today) {
 // designed poster card (headline, body line, call-to-action button),
 // and a close button. The close button sits outside the link so
 // dismissing never opens the advertiser page.
-export function buildCampaignElement(campaign) {
+export function buildCampaignElement(campaign, placement) {
   const card = document.createElement('figure');
   card.className = 'custom-ad-card campaign-card' +
     (campaign.style === 'poster' ? ' campaign-poster' : '');
@@ -238,7 +284,8 @@ export function buildCampaignElement(campaign) {
   wrap.className = 'campaign-wrap';
   if (campaign.link) {
     const link = document.createElement('a');
-    link.href = campaign.link;
+    link.href = withUtm(campaign.link, campaign);
+    link.addEventListener('click', () => trackAdEvent('ad_click', campaign, placement));
     link.target = '_blank';
     link.rel = 'sponsored noopener';
     link.appendChild(card);
@@ -299,6 +346,7 @@ export async function detectSimpleAd(simple) {
           type, src: base + name + (version ? `?v=${version}` : ''), poster: '',
           headline: typeof simple?.headline === 'string' ? simple.headline.trim().slice(0,160) : '',
           body: '', cta: '', style: '',
+          name: typeof simple?.name === 'string' ? simple.name.trim().slice(0, 60) : '',
           link: safeUrl(simple?.link),
           start: '', end: '', placement: 'both',
           frequency: 'always', dismiss: 'session', maxPerPage: 1,
@@ -325,7 +373,8 @@ export async function initCampaigns(ads) {
   wrap.className = 'campaigns';
   wrap.setAttribute('aria-label', 'Advertisement');
   for (const campaign of campaigns) {
-    wrap.appendChild(buildCampaignElement(campaign));
+    wrap.appendChild(buildCampaignElement(campaign, placement || campaign.position));
+    trackAdEvent('ad_impression', campaign, placement || campaign.position);
     rememberShown(campaign, today);
   }
   // Default position is the top of the page: below the header,

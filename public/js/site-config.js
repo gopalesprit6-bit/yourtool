@@ -73,6 +73,10 @@ export const SITE_CONFIG = {
     simple: {
       link: 'https://www.youtube.com/@gopalesprit',
       headline: '',
+      // Sponsor name used in click tracking and UTM tags
+      // (utm_campaign). Set it to the advertiser's name when a paid
+      // poster runs, e.g. name: 'acme-coaching'.
+      name: 'gopalesprit',
       // Ad position: 'top' (below the header, above the tool) or
       // 'bottom' (above the footer). Change the word to switch.
       position: 'top',
@@ -91,6 +95,7 @@ export const SITE_CONFIG = {
     //              Not needed for text campaigns.
     //   poster     optional poster image URL for video campaigns.
     //   headline   short text shown with the ad (required for text).
+//   name       sponsor name for click tracking / UTM campaign tag.
     //   body       optional second line (text/poster campaigns).
     //   cta        optional button text, e.g. 'Watch on YouTube'.
     //   style      'poster' for a designed text card (no image file
