@@ -59,7 +59,9 @@ export const SITE_CONFIG = {
 
     // Show at most this many ads (network slots and direct campaigns
     // combined are capped separately per type) on one page.
-    maxPerPage: 1,
+    // One top poster + one bottom poster on tool pages;
+    // the homepage shows only its own top poster.
+    maxPerPage: 2,
 
     // ===== EASIEST WAY TO RUN AN AD (no code) =====
     // 1. On GitHub open the public/ads folder > Add file > Upload files.
@@ -71,6 +73,10 @@ export const SITE_CONFIG = {
     // To remove the ad, delete poster/video from public/ads on GitHub.
     // While no poster/video file exists, the campaigns below run instead.
     simple: {
+      // Off while the three placement campaigns below run, so the
+      // single uploaded poster.jpg does not replace them. Set to
+      // true (or remove this line) to go back to the one-poster way.
+      enabled: false,
       link: 'https://www.youtube.com/@gopalesprit',
       headline: '',
       // Sponsor name used in click tracking and UTM tags
@@ -123,6 +129,43 @@ export const SITE_CONFIG = {
     //   maxPerPage: 1,
     //   enabled: true,
     // },
-    campaigns: [],
+    campaigns: [
+      {
+        type: 'image',
+        src: '../ads/poster-home.svg',
+        headline: 'gopalesprit - new English songs every Monday',
+        name: 'gopalesprit-home',
+        link: 'https://www.youtube.com/@gopalesprit',
+        placement: 'homepage',
+        position: 'top',
+        frequency: 'always',
+        dismiss: 'session',
+        enabled: true,
+      },
+      {
+        type: 'image',
+        src: '../ads/poster-tool-top.svg',
+        headline: 'gopalesprit - new English songs every Monday',
+        name: 'gopalesprit-tool-top',
+        link: 'https://www.youtube.com/@gopalesprit',
+        placement: 'belowTool',
+        position: 'top',
+        frequency: 'always',
+        dismiss: 'session',
+        enabled: true,
+      },
+      {
+        type: 'image',
+        src: '../ads/poster-tool-bottom.svg',
+        headline: 'gopalesprit - listen on YouTube',
+        name: 'gopalesprit-tool-bottom',
+        link: 'https://www.youtube.com/@gopalesprit',
+        placement: 'belowTool',
+        position: 'bottom',
+        frequency: 'always',
+        dismiss: 'session',
+        enabled: true,
+      },
+    ],
   },
 };

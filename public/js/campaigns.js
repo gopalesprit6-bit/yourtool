@@ -363,26 +363,42 @@ export async function initCampaigns(ads) {
   if (window.location.pathname.includes('/admin')) return;
   const placement = placementForPath(window.location.pathname);
   const today = localToday();
-  const simpleAd = await detectSimpleAd(ads?.simple);
+  const simpleAd = ads?.simple?.enabled === false ? null : await detectSimpleAd(ads?.simple);
   const campaigns = (simpleAd ? [simpleAd]
     : pickCampaigns(ads?.campaigns, placement, today, ads?.maxPerPage))
     .filter((campaign) => frequencyAllows(campaign, today) && notDismissed(campaign));
   if (!campaigns.length) return;
 
-  const wrap = document.createElement('div');
-  wrap.className = 'campaigns';
-  wrap.setAttribute('aria-label', 'Advertisement');
+  // Campaign image paths in the config are relative to this file
+  // (public/js/), so '../ads/poster-home.svg' works from the
+  // homepage and from tool pages at any depth, and after the
+  // custom domain replaces the github.io sub-path.
   for (const campaign of campaigns) {
-    wrap.appendChild(buildCampaignElement(campaign, placement || campaign.position));
-    trackAdEvent('ad_impression', campaign, placement || campaign.position);
-    rememberShown(campaign, today);
+    if (campaign.src && !/^https:\/\//i.test(campaign.src)) {
+      try { campaign.src = new URL(campaign.src, import.meta.url).href; } catch { /* keep as-is */ }
+    }
   }
-  // Default position is the top of the page: below the header,
-  // above the tool, never covering it. position: 'bottom' in the
-  // config moves the ad above the footer instead.
+
+  // Placement-specific rendering: 'top' campaigns go below the
+  // header (above the tool), 'bottom' campaigns above the footer
+  // (below the tool, near the result/download area). A page can
+  // carry one of each; the homepage carries only its top poster.
   const header = document.querySelector('.site-header, header');
   const footer = document.querySelector('.site-footer');
-  if (campaigns[0]?.position !== 'bottom' && header) header.after(wrap);
-  else if (footer) footer.before(wrap);
-  else document.body.appendChild(wrap);
+  for (const position of ['top', 'bottom']) {
+    const group = campaigns.filter((c) => (c.position === 'bottom' ? 'bottom' : 'top') === position);
+    if (!group.length) continue;
+    const wrap = document.createElement('div');
+    wrap.className = 'campaigns campaigns-' + position;
+    wrap.setAttribute('aria-label', 'Advertisement');
+    for (const campaign of group) {
+      const slot = (placement || 'page') + '-' + position;
+      wrap.appendChild(buildCampaignElement(campaign, slot));
+      trackAdEvent('ad_impression', campaign, slot);
+      rememberShown(campaign, today);
+    }
+    if (position === 'top' && header) header.after(wrap);
+    else if (footer) footer.before(wrap);
+    else document.body.appendChild(wrap);
+  }
 }
