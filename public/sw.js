@@ -25,7 +25,7 @@
 // worker skip waiting and the page reload. Old caches are deleted on
 // activation.
 
-const VERSION = 'v16';
+const VERSION = 'v17';
 const SHELL_CACHE = `yourtool-shell-${VERSION}`;
 const RUNTIME_CACHE = `yourtool-runtime-${VERSION}`;
 const OFFLINE_URL = './offline.html';
@@ -41,10 +41,8 @@ const CORE = [
   './manifest.json',
   './favicon.svg',
   './logo.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png',
+  './icons/icon-maskable.svg',
+  './icons/apple-touch-icon.svg',
   './css/style.css',
   './css/tools-hub.css',
   './js/site.js',

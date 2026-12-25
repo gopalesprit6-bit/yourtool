@@ -127,7 +127,7 @@ function addBranding() {
   if (!document.querySelector('link[rel="apple-touch-icon"]')) {
     const link = document.createElement('link');
     link.rel = 'apple-touch-icon';
-    link.href = siteUrl('../icons/apple-touch-icon.png');
+    link.href = siteUrl('../icons/apple-touch-icon.svg');
     document.head.appendChild(link);
   }
   // Copyright notice in the footer, on every page.
