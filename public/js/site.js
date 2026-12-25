@@ -333,16 +333,21 @@ function registerServiceWorker() {
 // a photo they just took. Every file input that accepts images
 // (image to PDF, compressor, editor, passport photo, OCR, the
 // universal opener and the rest) therefore also gets a separate
-// "Take photo" button. It opens the camera directly through a
-// capture="environment" input, which needs no account, no backup
-// setting and no storage permission; the captured photo is then
-// handed to the tool's own input, so the tool works exactly as
-// if the photo had been chosen from files. Choosing from files
-// stays as it was. Inputs that only take PDFs, audio or other
-// non-image files are left alone. Tools render their inputs at
-// different times (some are static HTML, the hub builds its UI
-// after load), so new inputs are watched for and enhanced as
-// they appear.
+// "Take photo" button. On phones it opens the camera directly
+// through a capture="environment" input, which needs no account,
+// no backup setting and no storage permission. Desktop browsers
+// ignore the capture attribute and would just open the file
+// picker, so on a computer the button opens a webcam view
+// instead (live preview, Capture, Cancel) using getUserMedia;
+// if there is no camera or permission is refused, it falls back
+// to choosing a file. Either way the captured photo is handed to
+// the tool's own input, so the tool works exactly as if the
+// photo had been chosen from files. Choosing from files stays as
+// it was. Inputs that only take PDFs, audio or other non-image
+// files are left alone. Tools render their inputs at different
+// times (some are static HTML, the hub builds its UI after
+// load), so new inputs are watched for and enhanced as they
+// appear.
 function acceptsImages(input) {
   const accept = (input.getAttribute('accept') || '').toLowerCase();
   if (!accept || accept.includes('*/*') || accept.includes('image')) {
@@ -354,6 +359,186 @@ function acceptsImages(input) {
 function cameraLabel() {
   const label = t('common.takePhoto');
   return label === 'common.takePhoto' ? 'Take photo' : label;
+}
+
+// Phones and tablets honour capture="environment" and open the
+// real camera app; desktop browsers ignore it. A coarse pointer
+// with touch is the reliable sign of the first group — a laptop
+// with a touchscreen still reports a fine primary pointer.
+function prefersNativeCamera() {
+  const coarse =
+    typeof matchMedia === 'function' &&
+    matchMedia('(pointer: coarse)').matches;
+  const touch = (navigator.maxTouchPoints || 0) > 0;
+  const mobileUa = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  return (coarse && touch) || mobileUa;
+}
+
+function deliverPhotos(input, files) {
+  if (!files.length) return false;
+  try {
+    const transfer = new DataTransfer();
+    files.forEach((file) => transfer.items.add(file));
+    input.files = transfer.files;
+  } catch {
+    // A browser too old to set input.files cannot receive the
+    // photo this way; choosing from files still works there.
+    return false;
+  }
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+}
+
+// One webcam dialog shared by every photo tool on the page.
+let webcam = null;
+
+function closeWebcam() {
+  if (!webcam) return;
+  webcam.stream?.getTracks().forEach((track) => track.stop());
+  webcam.overlay.remove();
+  document.removeEventListener('keydown', webcam.onKey, true);
+  webcam = null;
+}
+
+function openWebcam(input, fallbackInput) {
+  closeWebcam();
+
+  const overlay = document.createElement('div');
+  overlay.className = 'webcam-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', cameraLabel());
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;' +
+    'justify-content:center;padding:16px;background:rgba(0,0,0,.72)';
+
+  const card = document.createElement('div');
+  card.style.cssText =
+    'width:min(560px,100%);background:#111827;color:#f9fafb;border-radius:14px;' +
+    'padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.45);text-align:center';
+
+  const title = document.createElement('p');
+  title.textContent = cameraLabel();
+  title.style.cssText = 'margin:0 0 12px;font-size:18px;font-weight:600';
+
+  const video = document.createElement('video');
+  video.autoplay = true;
+  video.muted = true;
+  video.playsInline = true;
+  video.style.cssText =
+    'width:100%;max-height:60vh;background:#000;border-radius:10px;display:block';
+
+  const status = document.createElement('p');
+  status.textContent = 'Starting your camera…';
+  status.setAttribute('role', 'status');
+  status.style.cssText = 'margin:12px 0 0;font-size:14px;opacity:.85';
+
+  const row = document.createElement('div');
+  row.style.cssText =
+    'display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px';
+
+  const captureBtn = document.createElement('button');
+  captureBtn.type = 'button';
+  captureBtn.className = 'btn-primary';
+  captureBtn.textContent = 'Capture';
+  captureBtn.disabled = true;
+
+  const fileBtn = document.createElement('button');
+  fileBtn.type = 'button';
+  fileBtn.className = 'btn-secondary';
+  fileBtn.textContent = 'Choose a file instead';
+  fileBtn.hidden = true;
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn-secondary';
+  cancelBtn.textContent = 'Cancel';
+
+  row.append(captureBtn, fileBtn, cancelBtn);
+  card.append(title, video, status, row);
+  overlay.append(card);
+  document.body.append(overlay);
+
+  const state = { overlay, stream: null, onKey: null };
+  webcam = state;
+  state.onKey = (event) => {
+    if (event.key === 'Escape') closeWebcam();
+  };
+  document.addEventListener('keydown', state.onKey, true);
+  overlay.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (event.target === overlay) closeWebcam();
+  });
+  cancelBtn.addEventListener('click', closeWebcam);
+  fileBtn.addEventListener('click', () => {
+    closeWebcam();
+    fallbackInput.click();
+  });
+  cancelBtn.focus();
+
+  const showFallback = (message) => {
+    status.textContent = message;
+    captureBtn.hidden = true;
+    fileBtn.hidden = false;
+    fileBtn.focus();
+  };
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showFallback('This browser cannot open a camera here. You can choose a photo file instead.');
+    return;
+  }
+
+  navigator.mediaDevices
+    .getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+    .then((stream) => {
+      if (webcam !== state) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      state.stream = stream;
+      video.srcObject = stream;
+      return video.play();
+    })
+    .then(() => {
+      if (webcam !== state || !state.stream) return;
+      status.textContent = 'Line up your photo, then tap Capture.';
+      captureBtn.disabled = false;
+      captureBtn.focus();
+    })
+    .catch(() => {
+      if (webcam !== state) return;
+      state.stream?.getTracks().forEach((track) => track.stop());
+      state.stream = null;
+      showFallback(
+        'The camera could not be opened — it may be missing, busy, or permission was not allowed. You can choose a photo file instead.',
+      );
+    });
+
+  captureBtn.addEventListener('click', () => {
+    if (!video.videoWidth || !video.videoHeight) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          showFallback('That photo could not be saved. Please try again, or choose a photo file instead.');
+          return;
+        }
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const photo = new File([blob], `photo-${stamp}.jpg`, {
+          type: 'image/jpeg',
+          lastModified: Date.now(),
+        });
+        closeWebcam();
+        deliverPhotos(input, [photo]);
+      },
+      'image/jpeg',
+      0.92,
+    );
+  });
 }
 
 function addCameraButton(input) {
@@ -388,24 +573,17 @@ function addCameraButton(input) {
   button.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
-    capture.click();
+    // Phones open their camera app through the capture input.
+    // Computers ignore that attribute, so they get the webcam
+    // view, with the same input as the choose-a-file fallback.
+    if (prefersNativeCamera()) capture.click();
+    else openWebcam(input, capture);
   });
 
   capture.addEventListener('change', () => {
     const picked = [...capture.files];
     capture.value = '';
-    if (!picked.length) return;
-    try {
-      const transfer = new DataTransfer();
-      picked.forEach((file) => transfer.items.add(file));
-      input.files = transfer.files;
-    } catch {
-      // A browser too old to set input.files cannot receive the
-      // photo this way; choosing from files still works there.
-      return;
-    }
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    deliverPhotos(input, picked);
   });
 
   const zone = input.closest('.drop-zone, .dropzone, .upload-zone, .file-drop');
