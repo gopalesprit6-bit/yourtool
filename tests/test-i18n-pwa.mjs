@@ -1,6 +1,6 @@
 // i18n (22 languages), dark mode wiring and PWA. Starts the real app
 // on an ephemeral port with a temporary database — never the real .env
-// or the real data/pdfkaro.db. Exits non-zero if any check fails.
+// or the real data/yourtool.db. Exits non-zero if any check fails.
 //
 //   node tests/test-i18n-pwa.mjs
 //

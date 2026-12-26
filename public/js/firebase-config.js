@@ -1,5 +1,5 @@
 // Firebase web config for the custom ad panel. This is the live
-// config for the pdfkaro-4d9c3 project, taken from the Firebase
+// config for the Firebase project, taken from the Firebase
 // console (Project settings > Your apps > Web app).
 //
 // These keys are public by design: they only identify the project, they

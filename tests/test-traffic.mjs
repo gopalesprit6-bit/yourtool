@@ -2,7 +2,7 @@
 // gzip + cache headers, /api/health, and a load test that fires 20
 // concurrent conversions at a real server. Starts the real app on
 // ephemeral ports with temporary databases — never the real .env or
-// the real data/pdfkaro.db. Exits non-zero if any check fails.
+// the real data/yourtool.db. Exits non-zero if any check fails.
 //
 //   node tests/test-traffic.mjs
 //

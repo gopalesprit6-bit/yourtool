@@ -5,7 +5,7 @@ import { projectRoot } from './paths.js';
 import { readBrand } from './brand.js';
 import { TOOLS } from './tools.js';
 
-export const defaultDbPath = path.join(projectRoot, 'data', 'pdfkaro.db');
+export const defaultDbPath = path.join(projectRoot, 'data', 'yourtool.db');
 
 // Runs fn() inside a transaction: either every write lands, or none
 // does. node:sqlite has no .transaction() helper (unlike

@@ -1,6 +1,6 @@
 // Admin end-to-end checks. Starts the real app on ephemeral ports with
 // a temporary database and temporary credentials — never the real .env
-// or the real data/pdfkaro.db. Exits non-zero if any check fails.
+// or the real data/yourtool.db. Exits non-zero if any check fails.
 //
 //   node tests/test-admin.mjs
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

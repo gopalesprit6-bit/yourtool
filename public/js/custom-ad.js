@@ -49,7 +49,7 @@ async function ensureFirebase() {
 }
 
 // True when the config holds a real project. The live config in
-// firebase-config.js points at the pdfkaro-4d9c3 project, so this is
+// firebase-config.js points at the Firebase project, so this is
 // true on the live site; it is false only if the config is ever
 // cleared back to empty values.
 export function isConfigured(config = FIREBASE_CONFIG) {

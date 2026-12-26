@@ -1,6 +1,6 @@
 // SEO deep links, sitemap and robots. Starts the real app on an
 // ephemeral port with a temporary database — never the real .env or
-// the real data/pdfkaro.db. Exits non-zero if any check fails.
+// the real data/yourtool.db. Exits non-zero if any check fails.
 //
 //   node tests/test-seo.mjs
 import { mkdtemp, rm, readFile } from 'node:fs/promises';

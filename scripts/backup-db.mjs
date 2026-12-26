@@ -15,7 +15,7 @@
 //   node -e "const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync('data/restore-test.db'); console.log(db.prepare('SELECT count(*) AS users FROM users').get());"
 //
 // To restore for real: stop the server, copy the newest backup over
-// data/pdfkaro.db, start the server again.
+// data/yourtool.db, start the server again.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';

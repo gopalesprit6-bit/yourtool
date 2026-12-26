@@ -1,7 +1,7 @@
 // Converter route checks: the generic /api/convert endpoint, the
 // archive/compress/speech endpoints, /api/convert/supported, and the
 // OCR format parameter. Starts the real app on an ephemeral port with
-// a temporary database — never the real .env or data/pdfkaro.db.
+// a temporary database — never the real .env or data/yourtool.db.
 // Exits non-zero if any check fails.
 //
 //   node tests/test-convert-routes.mjs
