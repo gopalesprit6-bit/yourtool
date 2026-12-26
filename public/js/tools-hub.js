@@ -170,7 +170,7 @@ const TOOLS = [
       const p = el('input', { type: 'number', value: '18' });
       const n = el('input', { type: 'number', value: '1000' });
       const out = el('output');
-      const calc = () => { const pv = +p.value || 0, nv = +n.value || 0; out.textContent = `${pv}% of ${nv} = ${nv * pv / 100}\n${nv} + ${pv}% = ${nv * (1 + pv / 100)}\n${nv} − ${pv}% = ${nv * (1 - pv / 100)}`; };
+      const calc = () => { const pv = +p.value || 0, nv = +n.value || 0; const r = (x) => Math.round(x * 1e10) / 1e10; out.textContent = `${pv}% of ${nv} = ${r(nv * pv / 100)}\n${nv} + ${pv}% = ${r(nv * (1 + pv / 100))}\n${nv} − ${pv}% = ${r(nv * (1 - pv / 100))}`; };
       p.oninput = n.oninput = calc;
       const row = el('div', { class: 'row' }); row.append(p, n);
       b.append(el('label', {}, 'Percent %'), el('label', {}, 'of number'), row, out); calc();
@@ -903,8 +903,10 @@ const EDU = [
         el('button', { class: 'primary', type: 'button', onclick: () => {
           const parts = [];
           for (const line of t.value.split('\n')) {
-            const [scored, total, weight] = line.split(/[,\s]+/).filter(Boolean).map(Number);
-            if (line.trim()) parts.push(scored + '/' + total + '/' + weight);
+            if (!line.trim()) continue;
+            const nums = line.split(/[,\s]+/).filter(Boolean).map(Number);
+            if (nums.length !== 3 || nums.some((x) => !isFinite(x))) { out.textContent = 'Check "' + line.trim() + '" — enter lines like: 18, 20, 30 (obtained, maximum, weight %).'; return; }
+            parts.push(nums.join('/'));
           }
           const m = gsParseMarks(parts.join(', '));
           if (m.error) { out.textContent = m.error.replace('Enter marks like 82/100, or components like 18/20/30, 72/100/70.', 'Enter lines like: 18, 20, 30'); return; }
